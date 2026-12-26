@@ -180,10 +180,9 @@ pub fn reveal(tx: &mut Tx, section: &'static str) {
 }
 
 fn list(app: &App, section: &'static str, rail: bool) -> El {
-    let secrets = index::has_secrets(app);
     let current = sections::parent(section).map_or(section, |parent| parent.id);
     let groups = GROUPS.iter().map(|group| {
-        let shown = group.sections.iter().filter(|section| section.id != "secrets" || secrets);
+        let shown = group.sections.iter().filter(|section| index::has_section(app, section.id));
         let heading = (!group.quiet && !rail).then(|| {
             let name = text(t(app, group.heading, &[])).font(font::SMALL_MEDIUM);
             row().h(24.0).px(8.0).items_center().child(name.color(app.colors.text_faint).truncate())

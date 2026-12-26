@@ -8,7 +8,6 @@ mod footer;
 mod minimap;
 mod place;
 mod rows;
-mod select;
 mod state;
 mod view;
 
@@ -17,6 +16,7 @@ use t3_core::intent::{Navigate, RevealItem};
 use t3_core::{App, ChatPane, Panes, SideThread, Slot, ThreadRef};
 use t3_store::{DetailChanged, MessageSending, ShellChanged};
 use t3_timeline_cards::SetupChanged;
+use t3_timeline_user::select;
 
 pub use state::viewport_key;
 

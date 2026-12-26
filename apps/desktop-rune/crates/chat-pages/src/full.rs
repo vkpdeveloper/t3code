@@ -12,7 +12,7 @@ use crate::html_page::HtmlPage;
 use crate::pages::{self, Pages, Stage, What};
 use crate::tool_app;
 
-const DIALOG: &str = "html-page";
+pub(crate) const DIALOG: &str = "html-page";
 /// The dialog's width in the web app.
 const WIDTH: f32 = 1176.0;
 const ZOOMS: [f32; 2] = [0.5, 2.0];
@@ -118,7 +118,6 @@ fn page(app: &App, cx: &Cx<App>, shown: &Shown) -> El {
     let frame = el()
         .key(key.clone())
         .w_full()
-        .h(shown.page.height_at(width, known) * shown.zoom)
         .on_mount({
             let (key, what) = (key.clone(), what.clone());
             move |app: &mut App, tx: &mut Tx| pages::enter(app, tx, &key, what.clone(), true)
@@ -127,6 +126,12 @@ fn page(app: &App, cx: &Cx<App>, shown: &Shown) -> El {
             let key = key.clone();
             move |app: &mut App, tx: &mut Tx| pages::stop(app, tx, &key)
         });
+    if let Some(document) = running.and_then(|page| page.document.as_ref()) {
+        let host = document.draw(app, (width - 48.0).max(1.0), shown.zoom);
+        let area = frame.px(24.0).pb(20.0).child(host);
+        return t3_timeline_user::select::area(app, area, &shown.thread, ":full", Some(DIALOG));
+    }
+    let frame = frame.h(shown.page.height_at(width, known) * shown.zoom);
     let Some(running) = running else { return frame };
     match &running.view {
         Some(view) => {

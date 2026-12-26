@@ -10,13 +10,14 @@ use t3_ui::{
 };
 
 use crate::accounts::{self, Account, Auth, Interaction, account_mut};
-use crate::catalog::ACP_REGISTRY;
-use crate::fields::{email, error_line};
+use crate::catalog::{ACP_REGISTRY, COPILOT, find};
+use crate::fields::{self, email, error_line};
 use crate::instances::{Target, driver_label};
 use crate::page::environment_label;
 
 pub fn can_manage(provider: &ServerProvider) -> bool {
     setup_flag(provider, "canAuthenticate") == Some(true)
+        || provider.auth.rest.get("canLogout").is_some_and(|v| v == true)
         || (provider.driver == ACP_REGISTRY && provider.installed)
 }
 
@@ -50,23 +51,36 @@ pub fn view(app: &App, target: &Target, provider: &ServerProvider) -> El {
         && matches!(provider.auth.kind.as_deref(), Some("gemini-api-key" | "agent-platform"));
 
     let says = Words { active, signed_in, discovering, external, by_key };
+    let borrowed = provider.driver == COPILOT
+        && provider.auth.status == AuthStatus::Authenticated
+        && !active
+        && provider.auth.rest.get("canLogout").is_some_and(|v| v == false)
+        && setup_flag(provider, "canAuthenticate") != Some(false);
     let mut setting = SettingsRow::new(target.key("account"), t!(app, "Account"));
     let address = provider.auth.email.as_deref().map(str::trim).filter(|email| !email.is_empty());
     let failure = auth.filter(|auth| auth.phase == "failed").and_then(|auth| auth.message.clone());
+    let borrowed = borrowed.then(|| {
+        t!(
+            app,
+            "Copilot is using your GitHub CLI login, so you can't sign out here. Use Switch account to give Copilot its own login."
+        )
+    });
+    let failure = failure.or(borrowed);
     let failure = failure.map(|why| text(why).font(font::SMALL).color(c.text_muted).wrap());
     if let Some(address) = address.filter(|_| signed_in && !active) {
         let words = text(t!(app, "Signed in as")).font(font::SMALL).color(c.text_muted);
         let line = row().gap(4.0).items_center().child(words).child(email(app, address));
         setting = setting.status(col().gap(2.0).child(line).children(failure));
     } else {
-        setting = setting.description(says.description(app, target, auth));
+        setting = setting.description(says.description(app, provider, auth));
         if let Some(failure) = failure {
             setting = setting.status(failure);
         }
     }
     let disabled = account.pending || account.lost || discovering;
     let controls = controls(app, target, provider, account, &says, disabled);
-    setting = setting.control(row().gap(6.0).items_center().flex_wrap().children(controls));
+    setting =
+        setting.control(row().max_w_full().gap(6.0).items_center().flex_wrap().children(controls));
     match below(app, target, provider, account, disabled) {
         Some(below) => setting.below(below).build(app),
         None => setting.build(app),
@@ -84,11 +98,16 @@ struct Words {
 }
 
 impl Words {
-    fn description(&self, app: &App, target: &Target, auth: Option<&Auth>) -> String {
-        let environment = environment_label(app, &target.env);
+    fn description(&self, app: &App, provider: &ServerProvider, auth: Option<&Auth>) -> String {
         if let Some(auth) = auth.filter(|_| self.active) {
             let said = auth.message.clone();
-            if auth.phase == "starting" {
+            if matches!(auth.interaction, Some(Interaction::Unknown)) {
+                return t!(
+                    app,
+                    "This sign-in step needs a newer version of T3 Code. Update the app and try again."
+                );
+            }
+            if auth.phase == "starting" && auth.interaction.is_none() {
                 let words = if self.by_key { "Connecting…" } else { "Starting sign-in…" };
                 return said.unwrap_or_else(|| t!(app, words));
             }
@@ -102,20 +121,30 @@ impl Words {
                     "Complete sign-in in the terminal below."
                 }
                 (Some(Interaction::Credentials { .. }), _) => "Enter your credentials below.",
+                (Some(Interaction::PlaintextStorage { .. }), _) => {
+                    "Choose how to save your sign-in."
+                }
                 _ => "Finish signing in in your browser.",
             };
             return t!(app, words);
         }
+        let name = provider_name(provider);
         if self.signed_in {
             t!(app, "Signed in.")
+        } else if !provider.enabled {
+            t!(app, "Turn on {provider} to sign in.", provider = name)
         } else if self.discovering {
-            t!(app, "Discovering sign-in methods…")
+            t!(app, "Checking how to sign in…")
         } else if self.external {
-            t!(app, "No in-app sign-in advertised. Follow the provider's docs to finish setup.")
+            t!(app, "If {provider} needs an account, sign in outside T3 Code.", provider = name)
+        } else if !provider.installed {
+            t!(app, "Install {provider} to sign in.", provider = name)
         } else if self.by_key {
-            t!(app, "Connect on {environment} to load models.", environment = environment)
+            t!(app, "Not connected.")
+        } else if provider.auth.status == AuthStatus::Unknown {
+            t!(app, "T3 Code can't tell whether you're signed in.")
         } else {
-            t!(app, "Sign in on {environment}.", environment = environment)
+            t!(app, "Sign in to use it here.")
         }
     }
 
@@ -124,7 +153,7 @@ impl Words {
         t!(
             app,
             match (self.signed_in, again, self.by_key) {
-                (true, ..) => "Change account",
+                (true, ..) => "Switch account",
                 (_, true, true) => "Retry connection",
                 (_, true, false) => "Retry sign-in",
                 (_, false, true) => "Connect",
@@ -211,37 +240,72 @@ fn controls(
                 .build(app),
         );
     }
-    let can_leave = provider.auth.rest.get("canLogout").and_then(|value| value.as_bool());
-    let can_leave = can_leave.or(setup_flag(provider, "canAuthenticate")).unwrap_or(false);
-    if !says.active && says.signed_in && can_leave {
+    if !says.active
+        && let Some(field) = find(&provider.driver).and_then(|driver| driver.environment.first())
+    {
+        let key = target.key(field.name);
+        let stored = crate::instances::row(app, target).is_some_and(|row| {
+            crate::secret::is_stored(&crate::variables::stored(&row, field.name))
+        });
+        if !stored {
+            let label = if fields::is_open(app, &key) {
+                "Cancel"
+            } else if provider.driver == COPILOT {
+                "Use GitHub token"
+            } else {
+                "Use API key"
+            };
+            controls.push(
+                button("use-key", t!(app, label))
+                    .ghost()
+                    .on_press(move |app, tx| {
+                        fields::toggle(app, &key);
+                        tx.animated();
+                    })
+                    .build(app),
+            );
+        }
+    }
+    if !says.active && says.signed_in && can_sign_out(provider) {
         let (to, name) = (target.clone(), provider_name(provider));
+        let is_copilot = provider.driver == COPILOT;
         controls.push(
             button("sign-out", t!(app, "Sign out"))
                 .ghost()
                 .disabled(disabled || auth.is_none())
-                .on_press(move |app, tx| ask_sign_out(app, tx, &to, &name))
+                .on_press(move |app, tx| ask_sign_out(app, tx, &to, &name, is_copilot))
                 .build(app),
         );
     }
     controls
 }
 
+fn can_sign_out(provider: &ServerProvider) -> bool {
+    let said = provider.auth.rest.get("canLogout").and_then(|value| value.as_bool());
+    said.or(setup_flag(provider, "canAuthenticate")).unwrap_or(false)
+}
+
 fn provider_name(provider: &ServerProvider) -> String {
     provider.display_name.clone().unwrap_or_else(|| driver_label(&provider.driver).to_owned())
 }
 
-fn ask_sign_out(app: &mut App, tx: &mut Tx, target: &Target, name: &str) {
+fn ask_sign_out(app: &mut App, tx: &mut Tx, target: &Target, name: &str, is_copilot: bool) {
     let environment = environment_label(app, &target.env);
     let title = t!(
         app,
         "Sign out of {provider} on {environment}?",
         provider = name,
-        environment = environment
+        environment = environment.as_str()
     );
-    let body = "This stops running threads that share this sign-in. Thread history is kept.";
+    let mut body =
+        t!(app, "This stops running threads that share this sign-in. Thread history is kept.");
+    if is_copilot {
+        let also = "This also signs out Copilot in the terminal and every other GitHub Copilot provider that uses this login on {environment}.";
+        body = format!("{body} {}", t!(app, also, environment = environment));
+    }
     let to = target.clone();
     let question = Confirm::new(title)
-        .body(t!(app, body))
+        .body(body)
         .action(t!(app, "Sign out"))
         .on_confirm(move |app, _| accounts::sign_out(app, &to));
     confirm(app, tx, question);
@@ -305,6 +369,9 @@ fn below(
                     .child(send.build(app)),
             );
         }
+        Some(Interaction::PlaintextStorage { .. }) => {
+            parts.push(plaintext_question(app, target, &provider_name(provider), disabled));
+        }
         _ => {}
     }
     if auth.is_some_and(Auth::takes_callback) {
@@ -322,6 +389,29 @@ fn below(
         parts.push(error_line(app, error));
     }
     (!parts.is_empty()).then(|| col().w_full().gap(10.0).children(parts))
+}
+
+fn plaintext_question(app: &App, target: &Target, provider: &str, disabled: bool) -> El {
+    let environment = environment_label(app, &target.env);
+    let question = t!(
+        app,
+        "{provider} found no system keychain on {environment}. It can save your sign-in in a file there without encryption. Anyone who can read your files could use it.",
+        provider = provider,
+        environment = environment
+    );
+    let choice = |part: &str, label: String, allow: bool| {
+        let to = target.clone();
+        Button::new(label)
+            .key(target.key(part))
+            .size(ButtonSize::Sm)
+            .disabled(disabled)
+            .on_press(move |app, _| accounts::allow_plaintext(app, &to, allow))
+    };
+    let save = choice("plaintext-save", t!(app, "Save without encryption"), true);
+    let skip = choice("plaintext-skip", t!(app, "Don't save"), false).kind(ButtonKind::GhostMuted);
+    let question = text(question).font(font::BODY).color(app.colors.text_muted).wrap();
+    let buttons = row().w_full().gap(8.0).flex_wrap().child(save.build(app)).child(skip.build(app));
+    col().w_full().max_w(520.0).gap(10.0).child(question).child(buttons)
 }
 
 /// A field for the address (or code) the browser ended on.

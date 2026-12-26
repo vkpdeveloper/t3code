@@ -94,7 +94,8 @@ pub fn register(app: &mut App) {
 }
 
 fn load(app: &mut App, _: &mut Tx) {
-    let rows = rows::rows(&keys::bindings(app), &keys::defaults());
+    let mut rows = rows::rows(&keys::bindings(app), &keys::defaults());
+    rows.retain(|row| keys::can_change(app, &row.command));
     let keybindings = state(app);
     keybindings.drafts.retain(|id, _| id == NEW || rows.iter().any(|row| row.id == *id));
     keybindings.rows = rows.into();

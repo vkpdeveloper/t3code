@@ -16,13 +16,15 @@ pub fn ready(app: &App) -> Vec<EnvironmentId> {
     ready
 }
 
+/// Whether a machine could have bots but has them off.
+pub fn is_off(app: &App, environment: &str) -> bool {
+    server::has_setting(app, environment, "botsEnabled")
+        && !server::settings(app, environment).bots_enabled
+}
+
 /// Machines with bots off, each with the way to turn them on.
 pub fn not_ready(app: &App) -> Option<El> {
-    let mut off: Vec<_> = app
-        .environments
-        .iter()
-        .filter(|(id, _)| server::is_loaded(app, id) && !server::settings(app, id).bots_enabled)
-        .collect();
+    let mut off: Vec<_> = app.environments.iter().filter(|(id, _)| is_off(app, id)).collect();
     off.sort_by_key(|(_, it)| &it.label);
     if off.is_empty() {
         return None;

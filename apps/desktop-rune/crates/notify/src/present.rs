@@ -1,28 +1,27 @@
 //! Shows a thread's news: sound, toast in the window, system notification, badge.
 
 use rune::{AppHandle, Taskbar, Tx};
-use rune_notify::{Click, Identity, Notification};
+use rune_notify::{Click, Identity, Notification, NotificationImage};
+use t3_bots::notices::{self, Ask as BotAsk, Need, News};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef};
+use t3_desktop::{Sound, app_id, is_focused, play_sound, set_taskbar, show_thread};
 use t3_prefs::client::{self, NotificationMode};
 use t3_prefs::t;
-use t3_store::{Id, ThreadStatus, Timestamp};
+use t3_store::{ThreadStatus, Timestamp};
 use t3_ui::{Toast, dismiss_toast, toast};
 
-use super::answer::{self, Answer, Ask, Waiting};
+use super::answer::{self, Answer, Ask, Banner, Waiting};
 use super::gate::Kind;
-use super::{Notices, Pending};
-use crate::sound::{self, Sound};
-use crate::window::Window;
+use super::{From, Notice, Notices, Pending};
 
 const TOAST: &str = "thread-notice";
 
-pub(crate) fn configure(app: rune::App<App>) -> rune::App<App> {
+pub fn configure(app: rune::App<App>) -> rune::App<App> {
     if rune::is_headless() {
         return app;
     }
-    let identity = Identity::new(crate::links::app_id(), crate::window::NAME)
-        .icon_name(crate::links::app_id());
+    let identity = Identity::new(app_id(), t3_desktop::NAME).icon_name(app_id());
     // On Windows the installer registers the identity; elsewhere this only names the sender.
     let known = if cfg!(windows) {
         rune_notify::adopt(&identity)
@@ -30,6 +29,8 @@ pub(crate) fn configure(app: rune::App<App>) -> rune::App<App> {
         rune_notify::register(&identity)
     };
     if known.is_ok() {
+        // Linux loses what is posted before this has reached the desktop's notifier.
+        rune_notify::prepare();
         let handle: AppHandle<App> = app.handle();
         rune_notify::on_click(move |click: Click| {
             let (Some(environment), Some(thread)) = (click.get("environment"), click.get("thread"))
@@ -49,7 +50,7 @@ pub(crate) fn configure(app: rune::App<App>) -> rune::App<App> {
             }
             handle.update(move |app: &mut App, tx: &mut Tx| {
                 withdraw(app, &thread);
-                crate::links::show_thread(app, tx, thread);
+                show_thread(app, tx, thread);
             });
         });
     }
@@ -57,7 +58,19 @@ pub(crate) fn configure(app: rune::App<App>) -> rune::App<App> {
 }
 
 fn is_on_screen(app: &App, thread: &ThreadRef) -> bool {
-    matches!(app.front_route(), Route::Thread(open) if open == thread)
+    match app.front_route() {
+        Route::Thread(open) => open == thread,
+        Route::Page("bots") => notices::chat_on_screen(app) == Some(thread),
+        _ => false,
+    }
+}
+
+/// Whether a bot has told of this request, in the window or in a notification.
+pub(super) fn is_told(app: &App, thread: &ThreadRef, request: &str) -> bool {
+    let all = app.get::<Notices>();
+    let pending = all.pending.get(thread).and_then(|pending| pending.request.as_deref());
+    let waits = |waiting: &Waiting| &*waiting.request == request && waiting.banner.pet.is_some();
+    pending == Some(request) || all.waiting.iter().any(waits) || notices::is_asking(app, request)
 }
 
 fn title(kind: Kind, status: ThreadStatus) -> &'static str {
@@ -71,17 +84,8 @@ fn title(kind: Kind, status: ThreadStatus) -> &'static str {
     }
 }
 
-#[expect(clippy::too_many_arguments, reason = "all of it is about one notice")]
-pub(super) fn present(
-    app: &mut App,
-    tx: &mut Tx,
-    thread: &ThreadRef,
-    kind: Kind,
-    status: ThreadStatus,
-    body: String,
-    visited: Option<Timestamp>,
-    request: Option<Id>,
-) {
+pub(super) fn present(app: &mut App, tx: &mut Tx, notice: Notice) {
+    let Notice { thread, kind, visited, request, from } = notice;
     let settings = client::settings(app);
     // Only toasts have their own setting. This one quiets finished turns everywhere else.
     let quiet = kind == Kind::Completion && settings.notifications_only_when_needed;
@@ -89,28 +93,72 @@ pub(super) fn present(
     let toasts = settings.in_app_notifications_enabled;
     if matches!(mode, NotificationMode::Sound | NotificationMode::NotificationsAndSound) {
         let sound = if kind == Kind::Completion { Sound::Completion } else { Sound::Input };
-        sound::play(app, sound);
+        play_sound(app, sound);
     }
+    let system =
+        matches!(mode, NotificationMode::Notifications | NotificationMode::NotificationsAndSound)
+            && !rune::is_headless();
+    let focused = is_focused(app);
+    let (status, body) = match from {
+        From::Bot(news) if !focused => {
+            if system {
+                post_from_bot(app, thread, visited, &news);
+            }
+            return;
+        }
+        From::Bot(news) => {
+            let read = is_on_screen(app, &news.chat) || is_on_screen(app, &thread);
+            if toasts && !read {
+                close_toast(app, tx);
+                notices::show(app, tx, *news);
+            }
+            return;
+        }
+        From::Thread { status, title } => (status, title),
+    };
     let title = t(app, title(kind, status), &[]);
-    if app.get::<Window>().focused {
-        if toasts && !is_on_screen(app, thread) {
-            show_toast(app, tx, thread, kind, status, title, body);
+    if focused {
+        if toasts && !is_on_screen(app, &thread) {
+            show_toast(app, tx, &thread, kind, status, title, body);
         }
         return;
     }
-    let system =
-        matches!(mode, NotificationMode::Notifications | NotificationMode::NotificationsAndSound);
-    if system && !rune::is_headless() {
+    if system {
+        let banner = Banner { thread, title, body, visited, pet: None };
         match (kind, status, request) {
-            (Kind::Completion, ..) => post(app, thread, &title, body, visited, &Ask::Message),
+            (Kind::Completion, ..) => post(app, banner, &Ask::Message),
             (_, ThreadStatus::Approval | ThreadStatus::Input, Some(request)) => {
-                let thread = thread.clone();
-                let waiting = Waiting { thread, request, title, body, visited, ticket: 0 };
-                answer::post_when_known(app, waiting);
+                answer::post_when_known(app, Waiting { banner, request, detail: None, ticket: 0 });
             }
-            _ => post(app, thread, &title, body, visited, &Ask::Nothing),
+            _ => post(app, banner, &Ask::Nothing),
         }
     }
+}
+
+/// Under the bot's name and pet. What it asks is answered by the same rules as in any thread: a
+/// notification says no, and yes needs the app, where all of the request shows.
+fn post_from_bot(app: &mut App, thread: ThreadRef, visited: Option<Timestamp>, news: &News) {
+    let detail = news.detail(app);
+    let body = news.summary(app);
+    let pet = Some(news.pet.clone());
+    let mut banner = Banner { thread, title: news.name.clone(), body, visited, pet };
+    if matches!(news.need, Some(Need::Approval | Need::Question))
+        && let Some(request) = news.request.clone()
+        && news.asked_in.as_ref() == Some(&banner.thread)
+    {
+        return answer::post_when_known(app, Waiting { banner, request, detail, ticket: 0 });
+    }
+    if let Some(detail) = detail {
+        banner.body = format!("{}\n{detail}", banner.body);
+    }
+    let bot = news.bot().clone();
+    let ask = match news.ask(app) {
+        Some(BotAsk::Card(card)) => Ask::Card { bot, card },
+        Some(BotAsk::Retry(run)) => Ask::Retry { bot, run },
+        _ if news.need.is_some() => Ask::Nothing,
+        _ => Ask::Message,
+    };
+    post(app, banner, &ask);
 }
 
 fn show_toast(
@@ -135,6 +183,7 @@ fn show_toast(
         },
     );
     app.get_mut::<Notices>().toast = Some(thread.clone());
+    notices::make_room(app, tx);
     toast(app, tx, notice);
 }
 
@@ -153,33 +202,32 @@ fn tag(thread: &ThreadRef) -> String {
     format!("{hash:016x}")
 }
 
-pub(super) fn post(
-    app: &mut App,
-    thread: &ThreadRef,
-    title: &str,
-    body: String,
-    visited: Option<Timestamp>,
-    ask: &Ask,
-) {
+pub(super) fn post(app: &mut App, banner: Banner, ask: &Ask) {
+    let Banner { thread, title, body, visited, pet } = banner;
     let body = ask.body(app, body);
     let notices = app.get_mut::<Notices>();
     notices.posted += 1;
     // Withdrawing the earlier banner must not take its replacement with it.
-    let id = format!("{}-{}", tag(thread), notices.posted);
-    let notification = Notification::new(&id, title)
+    let id = format!("{}-{}", tag(&thread), notices.posted);
+    let mut notification = Notification::new(&id, title)
         .body(body)
         .info("environment", &*thread.environment)
         .info("thread", &*thread.thread)
         .sound(false);
+    if let Some((side, pixels)) = pet.as_deref().and_then(t3_bots::portrait) {
+        notification = notification.avatar(NotificationImage::rgba(side, side, pixels));
+    }
     let notification = ask.add_to(app, notification);
-    let notices = app.get_mut::<Notices>();
     if !rune_notify::post(&notification) {
         return;
     }
-    if let Some(earlier) = notices.pending.insert(thread.clone(), Pending { id, visited }) {
+    let request = ask.request().filter(|_| pet.is_some()).cloned();
+    let notices = app.get_mut::<Notices>();
+    if let Some(earlier) = notices.pending.insert(thread.clone(), Pending { id, visited, request })
+    {
         rune_notify::remove(&[&earlier.id]);
     }
-    notices.badged.insert(thread.clone());
+    notices.badged.insert(thread);
     show_badge(app);
 }
 
@@ -188,13 +236,11 @@ fn show_badge(app: &App) {
         return;
     }
     let count = app.get::<Notices>().badged.len() as u32;
-    if let Some(window) = &app.get::<Window>().handle {
-        let badge = match count {
-            0 => Taskbar::new(),
-            _ => Taskbar::new().badge(count, title_of_badge(app, count)),
-        };
-        window.set_taskbar(badge);
-    }
+    let badge = match count {
+        0 => Taskbar::new(),
+        _ => Taskbar::new().badge(count, title_of_badge(app, count)),
+    };
+    set_taskbar(app, badge);
 }
 
 fn title_of_badge(app: &App, count: u32) -> String {
@@ -227,7 +273,7 @@ pub(super) fn visited(app: &mut App, thread: &ThreadRef, at: Option<Timestamp>) 
     }
 }
 
-pub(crate) fn forget_all(app: &mut App) {
+pub(super) fn forget_all(app: &mut App) {
     let notices = app.get_mut::<Notices>();
     let pending = std::mem::take(&mut notices.pending);
     let ids: Vec<&str> = pending.values().map(|pending| pending.id.as_str()).collect();
@@ -245,7 +291,7 @@ fn clear_badge(app: &mut App) {
     }
 }
 
-pub(crate) fn window_focused(app: &mut App) {
+pub(super) fn window_focused(app: &mut App) {
     // macOS may focus the app before a banner is fully delivered, and withdrawing it then leaves
     // an empty one behind.
     if cfg!(target_os = "macos") {

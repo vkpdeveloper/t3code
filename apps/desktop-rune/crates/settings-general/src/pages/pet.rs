@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use t3_core::intent::{Connected, Disconnected, ModalChanged};
 use t3_core::{App, EnvironmentId, Route};
-use t3_prefs::{client, t, t_in};
+use t3_prefs::{client, server, t, t_in};
 use t3_rpc::{StreamEvent, Subscription};
 use t3_sidebar_chrome as chrome;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, SettingsRow, after, font, icon, motion};
@@ -63,6 +63,9 @@ pub fn register(app: &mut App) {
 }
 
 fn follow(app: &mut App, environment: EnvironmentId) {
+    if !server::settings(app, &environment).bots_enabled {
+        return;
+    }
     #[derive(Deserialize)]
     struct List {
         bots: Vec<Bot>,

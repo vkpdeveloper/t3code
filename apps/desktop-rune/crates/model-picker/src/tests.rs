@@ -328,6 +328,8 @@ fn a_used_up_allowance_moves_new_threads_to_the_fallback() {
     assert_eq!(within_limits(&server.catalog(), main.clone(), Some(&spare), later), main);
     let resets_at = t3_prefs::parse_time("2030-01-01T00:00:00.000Z");
     assert_eq!(used_up(&server.catalog(), &main, now), Some(UsedUp { resets_at }));
+    server.providers[0].rest["usageLimits"]["windows"][0]["overageAllowed"] = true.into();
+    assert_eq!(within_limits(&server.catalog(), main.clone(), Some(&spare), now), main);
 }
 
 #[test]

@@ -305,6 +305,40 @@ fn claim(reports: &[Reported], identity: &Identity) -> Claims {
     claims
 }
 
+/// The cost in each environment after assigning shared folders, including T3 Code's share.
+pub fn owned_costs(
+    reports: &[Reported],
+    identity: &Identity,
+    mut add: impl FnMut(usize, Provider, f64, f64),
+) {
+    let claims = claim(reports, identity);
+    for (environment, report) in reports.iter().enumerate() {
+        let owned: HashSet<_> = report
+            .summary
+            .sources
+            .iter()
+            .enumerate()
+            .filter(|(at, source)| {
+                claims
+                    .owners
+                    .get(&identity.key(source))
+                    .is_some_and(|o| o.environment == environment && o.source == *at)
+            })
+            .map(|(_, source)| {
+                (source.fingerprint.provider, &source.fingerprint.resolved_home_path)
+            })
+            .collect();
+        for (at, bucket) in report.summary.buckets.iter().enumerate() {
+            if owned.iter().any(|&(provider, path)| {
+                provider == bucket.provider && bucket.source_path.as_ref().is_none_or(|p| p == path)
+            }) || claims.extra.contains(&(environment, at))
+            {
+                add(environment, bucket.provider, bucket.cost_usd, bucket.t3_cost_usd);
+            }
+        }
+    }
+}
+
 pub fn merge(reports: Vec<Reported>) -> Merged {
     let mut merged = Merged::default();
     let (current, other): (Vec<_>, Vec<_>) = reports

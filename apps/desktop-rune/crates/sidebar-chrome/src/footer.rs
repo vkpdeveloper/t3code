@@ -85,6 +85,29 @@ fn links(app: &App) -> Vec<El> {
     if shows("usage") {
         links.push(link(Route::Page("usage"), Icon::ChartNoAxesColumn, t(app, "Usage", &[])));
     }
+    if server::any_capability(app, "wrappedHistory") {
+        let gift = rune::icon(t3_ui::lucide("gift").unwrap(), 16.0)
+            .color(app.colors.text_muted)
+            .group_color(app.colors.text);
+        let mut button = Button::icon(Icon::Package, t(app, "Wrapped 2026", &[]))
+            .lead_el(gift)
+            .key("sidebar-wrapped")
+            .size(ButtonSize::Sm)
+            .tooltip_side(Side::Top)
+            .on_press(|app, tx| app.emit(tx, Navigate(Route::Page("wrapped"))))
+            .build(app);
+        if !ui_state::get::<bool>(app, "t3code:wrapped-2026-opened").unwrap_or(false)
+            && app.try_get::<t3_store::Store>().is_some_and(|store| {
+                store.shells().any(|(_, shell)| {
+                    shell.threads().any(|thread| thread.created_at.0 < 1_797_897_600_000)
+                })
+            })
+        {
+            let dot = el().absolute(18.0, 2.0).size(8.0, 8.0).radius(4.0).fill(app.colors.accent);
+            button = button.child(dot.outline(2.0, 0.0, app.colors.canvas));
+        }
+        links.push(button);
+    }
     links
 }
 

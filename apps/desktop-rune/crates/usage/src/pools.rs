@@ -179,6 +179,7 @@ fn capacity(account: &Account, kind: WindowKind) -> Option<f64> {
 fn member(account: &Account, at: usize, reported: &LimitWindow, now: i64) -> Member {
     let spent = account.limits.windows.iter().find(|window| {
         reported.kind == WindowKind::Session
+            && !window.overage_allowed
             && window.used_percent >= 100.0
             && match account.driver.as_str() {
                 "claudeAgent" => window.id == "seven_day",

@@ -369,7 +369,7 @@ fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
         .gap(2.0)
         .items_center()
         .child(t3_attachments::attach_button(app, thread))
-        .child(row().grow(1.0).shrink().min_w(0.0).children(branch));
+        .child(row().grow(1.0).shrink().min_w(0.0).clip_x().children(branch));
     let base = if narrow {
         base.child(col().w_full().child(picker))
     } else {
@@ -385,16 +385,21 @@ fn footer(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
 
 fn actions(app: &App, thread: &ThreadRef) -> Vec<El> {
     let primary = send::primary(app, thread);
-    let stop = app.get::<Composer>().stops.get(thread).copied();
+    let composer = app.get::<Composer>();
+    let stop = composer.stops.get(thread).copied();
     // One place for both, so one turns into the other.
     let main = match primary {
         Primary::Stop => stop_button(app, thread, stop),
         _ => send_button(app, thread, primary),
     };
     let mut actions = vec![el().key("main").size(32.0, 32.0).child(main)];
-    // A stop that has not landed stays in view while something else is written.
-    let landing = primary != Primary::Stop && stop.is_some_and(|stop| stop != Stop::Done);
-    if landing && stop::can_stop(app, thread) {
+    // A rejected send restores the draft. Keep Stop beside it until the work ends.
+    let landing = stop.is_some_and(|stop| stop != Stop::Done);
+    let refused = composer.drafts.get(thread).is_some_and(|draft| draft.background_refusal);
+    if primary != Primary::Stop
+        && (landing || refused || primary == Primary::Send)
+        && stop::can_stop(app, thread)
+    {
         actions.push(stop_button(app, thread, stop));
     }
     actions

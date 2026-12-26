@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::catalog::{Route, Saved, Secrets};
-use crate::connection::{Blocked, Connector, Failure, Link, OnClose};
+use crate::connection::{Blocked, ConnectionEvents, Connector, Failure, Link, OnClose};
 use crate::http::{self, Descriptor};
 use crate::message::Message;
 
@@ -188,7 +188,7 @@ impl Ssh {
             .and_then(|reply| Some(reply["credential"].as_str()?.trim().to_owned()))
             .filter(|credential| !credential.is_empty())
             .ok_or_else(|| Failure::transient("SSH pairing did not return a credential."))?;
-        let token = http::sign_in(http_base, &credential)?;
+        let token = http::sign_in(http_base, &credential, None)?;
         if let Some(environment) = &self.environment {
             self.secrets
                 .write(environment, &token)
@@ -241,7 +241,7 @@ impl Ssh {
 }
 
 impl Connector for Ssh {
-    fn open(&mut self, on_close: OnClose) -> Result<Link, Failure> {
+    fn open(&mut self, on_close: OnClose, events: &mut ConnectionEvents) -> Result<Link, Failure> {
         let http_base = self.reach()?;
         let environment = self.environment.clone();
         let saved = environment.as_deref().and_then(|id| self.secrets.read(id).ok().flatten());
@@ -259,13 +259,13 @@ impl Connector for Ssh {
             })
         };
         if let Some(token) = saved {
-            match http::open(&http_base, &token, environment.as_deref(), closed()) {
+            match http::open(&http_base, &token, environment.as_deref(), closed(), events) {
                 Err(failure) if failure.is_sign_in() => {}
                 result => return result,
             }
         }
         let token = self.pair(&http_base)?;
-        http::open(&http_base, &token, environment.as_deref(), closed())
+        http::open(&http_base, &token, environment.as_deref(), closed(), events)
     }
 
     fn close(&mut self) {

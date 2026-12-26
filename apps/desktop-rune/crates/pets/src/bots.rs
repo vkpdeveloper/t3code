@@ -6,7 +6,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use t3_core::intent::Connected;
 use t3_core::{App, EnvironmentId, StreamEvent, Subscription};
-use t3_prefs::server;
+use t3_prefs::server::{self, ServerSettingsChanged};
 use t3_store::Id;
 
 use crate::publisher;
@@ -90,7 +90,11 @@ pub fn home<'a>(app: &'a App, environment: &str) -> Option<&'a Home> {
 
 pub fn register(app: &mut App) {
     app.insert(Bots::default());
-    app.on::<Connected>(|app, _, Connected(environment)| follow(app, environment));
+    app.on::<Connected>(|app, _, Connected(environment)| {
+        at(app, environment).streams.clear();
+        follow(app, environment);
+    });
+    app.on::<ServerSettingsChanged>(|app, _, changed| follow(app, &changed.environment));
     let connected: Vec<_> = app.environments.keys().cloned().collect();
     for environment in connected {
         follow(app, &environment);
@@ -126,7 +130,12 @@ fn at<'a>(app: &'a mut App, environment: &EnvironmentId) -> &'a mut Home {
     app.get_mut::<Bots>().homes.entry(environment.clone()).or_default()
 }
 
+/// Only where bots are on, which T3 Code's own server does not have.
 fn follow(app: &mut App, environment: &EnvironmentId) {
+    let on = server::settings(app, environment).bots_enabled;
+    if !on || !at(app, environment).streams.is_empty() {
+        return;
+    }
     let stream = |method, take| latest(app, environment, method, json!({}), take);
     let streams = [
         stream("bots.subscribe", |app, home, mut value| {

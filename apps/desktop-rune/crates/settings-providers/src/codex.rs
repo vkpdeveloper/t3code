@@ -35,6 +35,14 @@ pub fn view(app: &App, target: &Target, provider: Option<&ServerProvider>) -> Ve
     };
     let none = Account::default();
     let account = accounts::account(app, target).unwrap_or(&none);
+    if account.auth.as_ref().is_some_and(|auth| {
+        matches!(
+            auth.interaction,
+            Some(accounts::Interaction::Unknown | accounts::Interaction::PlaintextStorage { .. })
+        )
+    }) {
+        return vec![crate::sign_in::view(app, target, provider)];
+    }
     let state = State::new(provider, account);
     picker(app, target, account, &state);
 
@@ -324,22 +332,22 @@ pub fn runtime_rows(app: &App, target: &Target, provider: Option<&ServerProvider
     let path = |name: &str| paths.and_then(|paths| paths.get(name)?.as_str()).unwrap_or_default();
     let shadow = path("shadowHomePath");
     let shadow_words = if shadow.is_empty() {
-        "This instance uses the shared Codex home directly."
+        "Uses the shared config folder."
     } else {
-        "Account-specific home sharing the Codex state above."
+        "Separate sign-in for a second account."
     };
     let unused = if paths.is_some() { "Not used" } else { "Unavailable" };
     let binary = install.and_then(|install| install.executable_path.as_deref()).unwrap_or_default();
     let rows = [
-        ("binary", "Binary path", "Selected by T3 Code.", binary, "Not installed"),
+        ("binary", "Command", "Selected by T3 Code.", binary, "Not installed"),
         (
             "home",
-            "CODEX_HOME path",
+            "Config folder",
             "Shared Codex config, sessions, and state.",
             path("homePath"),
             "Unavailable",
         ),
-        ("shadow", "Shadow home path", shadow_words, shadow, unused),
+        ("shadow", "Account folder", shadow_words, shadow, unused),
     ];
     let row = |(key, title, words, value, missing): (&str, &str, &str, &str, &str)| {
         let shown = rune::TextEdit::new(value);
@@ -347,7 +355,7 @@ pub fn runtime_rows(app: &App, target: &Target, provider: Option<&ServerProvider
             .placeholder(t!(app, missing))
             .disabled(true)
             .build(&app.kit);
-        let field = rune::el().w(320.0).child(field);
+        let field = rune::el().w(320.0).max_w_full().child(field);
         let field = if value.is_empty() { field } else { field.help(value) };
         SettingsRow::new(target.key(&format!("codex-{key}")), t!(app, title))
             .description(t!(app, words))

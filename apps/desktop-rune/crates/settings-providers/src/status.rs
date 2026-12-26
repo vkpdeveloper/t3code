@@ -146,7 +146,9 @@ impl Advisory {
     }
 
     pub fn detail(&self, app: &App) -> String {
-        if let Some(message) = &self.message {
+        if let Some(message) = &self.message
+            && message.trim_end_matches('.') != self.title(app)
+        {
             return message.clone();
         }
         match (self.kind, &self.target, &self.latest) {
@@ -157,10 +159,10 @@ impl Advisory {
                 )
             }
             (AdvisoryKind::Update, _, Some(latest)) => {
-                t!(app, "Update available: install {version}.", version = version_label(latest))
+                t!(app, "Install {version}.", version = version_label(latest))
             }
             (AdvisoryKind::Update, ..) => {
-                t!(app, "Update available: install the latest provider version.")
+                t!(app, "Install the latest provider version.")
             }
             (_, Some(target), _) => {
                 t!(app, "Use {version} for full support.", version = version_label(target))
@@ -194,7 +196,7 @@ pub fn advisory(provider: &ServerProvider, enabled: bool) -> Option<Advisory> {
     let behind = release_status.as_deref() == Some("behind_latest");
     let can_update = flag("canUpdate");
     let command = text(release, "updateCommand");
-    let runs_latest = enabled && latest_works && behind && can_update;
+    let runs_latest = enabled && provider.enabled && latest_works && behind && can_update;
 
     let concern = match text(support, "status").as_deref().filter(|_| enabled) {
         Some("graceful") => Some(AdvisoryKind::Limited),
@@ -229,7 +231,7 @@ pub fn advisory(provider: &ServerProvider, enabled: bool) -> Option<Advisory> {
         && provider.status == ProviderStatus::Error
         && provider.version.is_none()
         && provider.message.as_deref().is_some_and(|m| m.contains("Missing optional dependency"));
-    (incomplete && latest_works && can_update && command.is_some()).then(|| Advisory {
+    (enabled && incomplete && latest_works && can_update && command.is_some()).then(|| Advisory {
         kind: AdvisoryKind::Reinstall,
         command,
         runnable: true,

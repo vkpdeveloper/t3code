@@ -258,6 +258,10 @@ impl Server {
 }
 
 fn auth(instance: &str) -> Value {
+    if instance == "githubCopilot" && matches!(state().as_str(), "plaintext" | "future") {
+        let kind = if state() == "plaintext" { "plaintextStorage" } else { "passkey" };
+        return json!({"phase":"waiting", "flowId":"flow", "interaction":{"type":kind, "id":"question"}});
+    }
     let method = |id: &str, name: &str| json!({ "id": id, "name": name });
     json!({ "phase": "idle", "flowId": null, "authorizationUrl": null, "message": null,
         "methods": match instance {
@@ -307,6 +311,7 @@ fn settings() -> Map<String, Value> {
                     { "name": "ANTHROPIC_BASE_URL", "value": "https://proxy.example/v1", "sensitive": false },
                 ] },
             "opencode": { "driver": "opencode", "enabled": true },
+            "githubCopilot": { "driver": "githubCopilot", "enabled": true },
             "cursor": { "driver": "cursor", "enabled": true },
             "antigravity": { "driver": "antigravity", "enabled": true },
             "goose": { "driver": "acpRegistry", "enabled": false, "displayName": "Goose",
@@ -369,6 +374,16 @@ fn providers() -> Vec<Value> {
         "auth": { "status": "authenticated", "email": "work@example.com" } });
     let off = json!({ "enabled": false, "status": "disabled", "auth": { "status": "unknown" } });
     vec![
+        provider(
+            "githubCopilot",
+            "githubCopilot",
+            "1.0",
+            json!([]),
+            json!({
+                "setup": { "canAuthenticate": true, "canInstall": false },
+                "auth": { "status": "authenticated", "email": "octocat", "canLogout": state() != "borrowed" }
+            }),
+        ),
         provider("codex", "codex", "0.98.0", json!([model("gpt-large", "GPT Large")]), update),
         provider(
             "codex_work",

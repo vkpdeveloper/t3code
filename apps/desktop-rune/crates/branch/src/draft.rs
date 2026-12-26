@@ -114,7 +114,7 @@ pub fn balanced_machines(app: &App, thread: &ThreadRef) -> Option<Vec<(Environme
         return None;
     }
     let machines = place::machines(app, &place).into_iter();
-    Some(machines.map(|(id, project)| (id.clone(), project.id.clone())).collect())
+    Some(machines.filter_map(|(id, project)| Some((id.clone(), project?.id.clone()))).collect())
 }
 
 /// Shows how the search for the least busy machine goes, where the machine's name is.

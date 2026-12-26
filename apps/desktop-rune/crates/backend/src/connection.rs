@@ -1,6 +1,7 @@
 //! Keeps one environment's socket open. A thread per environment connects, waits for the socket to
 //! end, and connects again on the current client's schedule.
 
+use std::net::{IpAddr, UdpSocket};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
@@ -21,6 +22,8 @@ const PROBE_LIMIT: Duration = Duration::from_secs(15);
 /// After sleep or a return to the app a silent socket is more likely dead than slow.
 const QUICK_PROBE_LIMIT: Duration = Duration::from_secs(3);
 
+const NETWORK_INTERVAL: Duration = Duration::from_secs(4);
+
 pub type OnClose = Box<dyn FnOnce(String) + Send>;
 
 /// An open connection, ready to go into `app.environments`.
@@ -33,7 +36,7 @@ pub struct Link {
 /// T3 Connect and other routes plug in here through `add_connector`.
 pub trait Connector: Send {
     /// Opens a socket. `on_close` must run once when that socket ends.
-    fn open(&mut self, on_close: OnClose) -> Result<Link, Failure>;
+    fn open(&mut self, on_close: OnClose, events: &mut ConnectionEvents) -> Result<Link, Failure>;
 
     /// The connection was turned off or removed, or the app quits.
     fn close(&mut self) {}
@@ -165,8 +168,101 @@ enum Signal {
     Check,
     Enable(bool),
     Closed(u64),
-    Probed(u64),
+    Probed(u64, Instant),
+    HostAnswered(Instant, Duration),
+    Ready,
     End(Sender<()>),
+}
+
+/// Asking the OS which address it would use sends no packets. Check both default routes.
+fn local_addresses() -> [Option<IpAddr>; 2] {
+    let source = |bind: &str, destination: &str| {
+        let socket = UdpSocket::bind(bind).ok()?;
+        socket.connect(destination).ok()?;
+        Some(socket.local_addr().ok()?.ip())
+    };
+    [source("0.0.0.0:0", "192.0.2.1:80"), source("[::]:0", "[2001:db8::1]:80")]
+}
+
+/// Waits for a connection attempt, a change of network or a request from the app.
+pub struct ConnectionEvents {
+    inbox: Receiver<Signal>,
+    signals: Sender<Signal>,
+    interrupted: Option<Signal>,
+    opened: u64,
+    network: Option<([Option<IpAddr>; 2], Instant)>,
+}
+
+impl ConnectionEvents {
+    fn recv(&mut self, until: Option<Instant>) -> Result<Signal, RecvTimeoutError> {
+        if let Some(signal) = self.interrupted.take() {
+            return Ok(signal);
+        }
+        loop {
+            let now = Instant::now();
+            let (previous, next) =
+                self.network.get_or_insert_with(|| (local_addresses(), now + NETWORK_INTERVAL));
+            if now >= *next {
+                *next = now + NETWORK_INTERVAL;
+                let addresses = local_addresses();
+                if *previous != addresses {
+                    *previous = addresses;
+                    return Ok(Signal::Check);
+                }
+            }
+            let deadline = until.map_or(*next, |at| at.min(*next));
+            match self.inbox.recv_timeout(deadline.saturating_duration_since(now)) {
+                Err(RecvTimeoutError::Timeout) if Some(deadline) != until => continue,
+                result => return result,
+            }
+        }
+    }
+
+    /// The HTTP worker owns only this try. A late result drops with its socket.
+    pub fn within<T: Send + 'static>(
+        &mut self,
+        limit: Duration,
+        open: impl FnOnce() -> Result<T, Failure> + Send + 'static,
+    ) -> Result<T, Failure> {
+        let (done, result) = channel();
+        let signals = self.signals.clone();
+        std::thread::spawn(move || {
+            if done.send(open()).is_ok() {
+                let _ = signals.send(Signal::Ready);
+            }
+        });
+        let deadline = Instant::now() + limit;
+        while let Ok(signal) = self.recv(Some(deadline)) {
+            match signal {
+                Signal::Closed(of) if of == self.opened => {
+                    return Err(Failure::transient("The machine did not answer."));
+                }
+                Signal::Ready => {
+                    if let Ok(reply) = result.try_recv() {
+                        return reply;
+                    }
+                }
+                Signal::Retry | Signal::Check | Signal::Enable(false) | Signal::End(_) => {
+                    self.interrupted = Some(signal);
+                    return Err(Failure::transient("The machine did not answer."));
+                }
+                _ => {}
+            }
+        }
+        Err(Failure::transient("The machine did not answer.").with_detail("timed out"))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Probe {
+    start: Instant,
+    deadline: Instant,
+    check_host: Option<Instant>,
+    frames: u64,
+}
+
+fn silence_limit(round_trip: Duration) -> Duration {
+    (Duration::from_secs(1) + 5 * round_trip).min(Duration::from_millis(2500))
 }
 
 /// Drives one connection. Dropping it closes the socket.
@@ -184,10 +280,14 @@ impl Connection {
         let worker = Worker {
             connector,
             enabled,
-            signals: signals.clone(),
-            inbox,
+            events: ConnectionEvents {
+                signals: signals.clone(),
+                inbox,
+                opened: 0,
+                interrupted: None,
+                network: None,
+            },
             report: Arc::new(report),
-            opened: 0,
             failures: 0,
             approvals: 0,
             last_failure: None,
@@ -231,10 +331,8 @@ impl Drop for Connection {
 struct Worker {
     connector: Box<dyn Connector>,
     enabled: bool,
-    signals: Sender<Signal>,
-    inbox: Receiver<Signal>,
+    events: ConnectionEvents,
     report: Arc<dyn Fn(Update) + Send + Sync>,
-    opened: u64,
     /// Position on the retry ladder.
     failures: u32,
     approvals: u32,
@@ -258,17 +356,18 @@ impl Worker {
                 }
             }
             self.status(Phase::Connecting, None);
-            self.opened += 1;
-            let (signals, opened) = (self.signals.clone(), self.opened);
+            self.events.opened += 1;
+            let (signals, opened) = (self.events.signals.clone(), self.events.opened);
             let on_close = Box::new(move |_: String| {
                 let _ = signals.send(Signal::Closed(opened));
             });
-            let wait = match self.connector.open(on_close) {
+            let wait = match self.connector.open(on_close, &mut self.events) {
                 Ok(link) => match self.hold(link) {
                     Held::Dropped(delay) => Some(delay),
                     Held::TurnedOff => continue,
                     Held::Ended(done) => break done,
                 },
+                Err(_) if self.events.interrupted.is_some() => Some(Duration::ZERO),
                 Err(failure) => self.failed(failure),
             };
             match self.wait(wait) {
@@ -308,45 +407,61 @@ impl Worker {
     /// Stays with an open socket until it ends.
     fn hold(&mut self, link: Link) -> Held {
         // A stop that arrived while connecting wins over the new socket.
-        while let Ok(signal) = self.inbox.try_recv() {
+        while let Ok(signal) = self.events.inbox.try_recv() {
             match signal {
                 Signal::Enable(false) => {
                     self.turn_off();
                     return Held::TurnedOff;
                 }
                 Signal::End(done) => return Held::Ended(done),
-                Signal::Closed(of) if of == self.opened => {
+                Signal::Closed(of) if of == self.events.opened => {
                     return Held::Dropped(self.dropped(false));
                 }
                 _ => {}
             }
         }
         let (id, client) = (link.id.clone(), link.environment.client.clone());
+        let base = link.environment.http_base.clone();
         let since = Instant::now();
         (self.last_failure, self.approvals) = (None, 0);
         (self.report)(Update::Connected(link));
         self.status(Phase::Connected, None);
-        let mut probe = None::<Instant>;
+        let mut probe = None::<Probe>;
         let held = loop {
-            let signal = match probe {
-                None => self.inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                Some(until) => {
-                    self.inbox.recv_timeout(until.saturating_duration_since(Instant::now()))
-                }
-            };
-            match signal {
-                Ok(Signal::Closed(of)) if of == self.opened => {
+            match self.events.recv(probe.map(|p| p.check_host.unwrap_or(p.deadline))) {
+                Ok(Signal::Closed(of)) if of == self.events.opened => {
                     break Held::Dropped(self.dropped(since.elapsed() >= STABLE));
                 }
-                Ok(Signal::Probed(of)) if of == self.opened => probe = None,
-                Ok(asked @ (Signal::Retry | Signal::Check)) if probe.is_none() => {
+                Ok(Signal::Probed(of, at))
+                    if of == self.events.opened && probe.is_some_and(|p| p.start == at) =>
+                {
+                    probe = None
+                }
+                Ok(Signal::HostAnswered(at, elapsed)) => {
+                    if let Some(p) = &mut probe
+                        && p.start == at
+                    {
+                        p.deadline = at + silence_limit(elapsed);
+                    }
+                }
+                Ok(asked @ (Signal::Retry | Signal::Check)) => {
                     let quick = matches!(asked, Signal::Check);
                     let limit = if quick { QUICK_PROBE_LIMIT } else { PROBE_LIMIT };
-                    probe = Some(Instant::now() + limit);
-                    let (signals, opened) = (self.signals.clone(), self.opened);
+                    let at = Instant::now();
+                    if probe.is_some_and(|p| p.deadline <= at + limit) {
+                        continue;
+                    }
+                    probe = Some(Probe {
+                        start: at,
+                        deadline: at + limit,
+                        // Most sockets answer without a separate HTTP request.
+                        check_host: quick.then(|| at + Duration::from_millis(200)),
+                        frames: client.frames_received(),
+                    });
+                    let (signals, opened) = (self.events.signals.clone(), self.events.opened);
                     // Any answer shows the socket works, an error as well.
                     client.call("server.probe", json!({}), move |_| {
-                        let _ = signals.send(Signal::Probed(opened));
+                        let _ = signals.send(Signal::Probed(opened, at));
                     });
                 }
                 Ok(Signal::Enable(false)) => {
@@ -356,6 +471,22 @@ impl Worker {
                 Ok(Signal::End(done)) => break Held::Ended(done),
                 Ok(_) => {}
                 Err(RecvTimeoutError::Timeout) => {
+                    let Some(mut p) = probe.take() else { continue };
+                    if client.frames_received() != p.frames {
+                        continue;
+                    }
+                    if p.check_host.take().is_some() && Instant::now() < p.deadline {
+                        let signals = self.events.signals.clone();
+                        let host = base.clone();
+                        std::thread::spawn(move || {
+                            let sent = Instant::now();
+                            if crate::http::answers(&host, QUICK_PROBE_LIMIT) {
+                                let _ = signals.send(Signal::HostAnswered(p.start, sent.elapsed()));
+                            }
+                        });
+                        probe = Some(p);
+                        continue;
+                    }
                     break Held::Dropped(self.dropped(since.elapsed() >= STABLE));
                 }
                 Err(RecvTimeoutError::Disconnected) => break Held::Ended(channel().0),
@@ -396,8 +527,8 @@ impl Worker {
         let until = limit.map(|limit| Instant::now() + limit);
         loop {
             let signal = match until {
-                None => self.inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
-                Some(at) => self.inbox.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => self.events.inbox.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(at) => self.events.recv(Some(at)),
             };
             match signal {
                 Ok(Signal::Retry) => {
@@ -459,10 +590,54 @@ mod tests {
         assert_eq!(retry_delay(40, 1.0), Duration::from_secs(300));
     }
 
+    #[test]
+    fn a_wake_replaces_a_hanging_open_before_it_answers() {
+        struct Hangs(Sender<Sender<()>>);
+        impl Connector for Hangs {
+            fn open(&mut self, _: OnClose, events: &mut ConnectionEvents) -> Result<Link, Failure> {
+                let started = self.0.clone();
+                events.within(Duration::from_secs(15), move || {
+                    let (release, wait) = channel();
+                    started.send(release).unwrap();
+                    let _ = wait.recv();
+                    Err(Failure::blocked(Blocked::Authentication, "late failure"))
+                })
+            }
+        }
+        let (started, attempts) = channel();
+        let connection = Connection::start(Box::new(Hangs(started)), true, |_| {});
+        let first = attempts.recv().unwrap();
+        connection.check();
+        let second = attempts.recv_timeout(Duration::from_secs(2)).unwrap();
+        first.send(()).unwrap();
+        connection.end().recv_timeout(Duration::from_secs(2)).unwrap();
+        drop(second);
+    }
+
+    #[test]
+    fn silence_allows_for_a_lost_packet_and_host_latency() {
+        assert_eq!(silence_limit(Duration::from_millis(20)), Duration::from_millis(1100));
+        assert_eq!(silence_limit(Duration::from_secs(1)), Duration::from_millis(2500));
+    }
+
+    #[test]
+    fn a_route_change_wakes_once_without_an_app_signal() {
+        let (signals, inbox) = channel();
+        let mut events = ConnectionEvents {
+            signals,
+            inbox,
+            opened: 0,
+            interrupted: None,
+            network: Some(([Some(std::net::Ipv4Addr::LOCALHOST.into()), None], Instant::now())),
+        };
+        assert!(matches!(events.recv(Some(Instant::now())), Ok(Signal::Check)));
+        assert!(matches!(events.recv(Some(Instant::now())), Err(RecvTimeoutError::Timeout)));
+    }
+
     struct Refuses(Vec<Failure>, Sender<&'static str>);
 
     impl Connector for Refuses {
-        fn open(&mut self, _: OnClose) -> Result<Link, Failure> {
+        fn open(&mut self, _: OnClose, _: &mut ConnectionEvents) -> Result<Link, Failure> {
             let _ = self.1.send("open");
             Err(self.0.pop().expect("no more tries were expected"))
         }

@@ -17,7 +17,7 @@ mod workflow;
 pub use chips::without_context;
 use rune::{Cx, El, Tx};
 pub use stash::{
-    Composer, Draft, EndEdit, STASH_LIMIT, connect_composer, stash_or_open, toggle_stash,
+    Composer, Draft, EndEdit, STASH_LIMIT, composer, connect_composer, stash_or_open, toggle_stash,
 };
 use t3_core::{App, Route, RpcError, ThreadRef};
 use t3_store::{DetailChanged, Store};

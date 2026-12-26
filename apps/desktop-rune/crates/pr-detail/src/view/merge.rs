@@ -87,7 +87,9 @@ pub fn primary(scene: &Scene) -> Option<El> {
     if matches!(shown, Primary::Merge | Primary::AutoMerge) && stack::owns_merge(scene) {
         return stack::lead(scene);
     }
-    let blocked = blocked_by_stack(scene);
+    let unresolved = shown == Primary::Merge && detail.unresolved_threads_block_merge;
+    let blocked = blocked_by_stack(scene)
+        .or_else(|| unresolved.then_some("Resolve all threads before merging"));
     let block = |button: Button| match blocked {
         Some(reason) => button.disabled(true).tooltip(scene.t(reason)),
         None => button,

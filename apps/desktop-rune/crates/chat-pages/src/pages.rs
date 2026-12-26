@@ -57,6 +57,7 @@ pub struct Page {
     pub what: What,
     pub stage: Stage,
     pub view: Option<WebView>,
+    pub document: Option<t3_documents::Html>,
     pub loaded: bool,
     pub hovered: bool,
     /// What the page said about its height.
@@ -174,6 +175,7 @@ pub fn start(app: &mut App, tx: &mut Tx, key: &str, what: What, insists: bool) {
         if is_on_screen && let Some(page) = pages.pages.get_mut(other) {
             page.stage = Stage::Waiting;
             page.view = None;
+            page.document = None;
             page.loaded = false;
         } else {
             pages.pages.remove(other);
@@ -192,6 +194,7 @@ pub fn start(app: &mut App, tx: &mut Tx, key: &str, what: What, insists: bool) {
         what,
         stage,
         view: None,
+        document: None,
         loaded: false,
         hovered: false,
         height: None,
@@ -206,6 +209,19 @@ pub fn start(app: &mut App, tx: &mut Tx, key: &str, what: What, insists: bool) {
         return;
     }
     let key = key.to_owned();
+    if !t3_web_view::supported() {
+        let source = t3_timeline_user::Source::resource(&environment, &resource);
+        return t3_timeline_user::fetch_html(app, &source, move |app, tx, document| {
+            let Some(page) = app.get_mut::<Pages>().run(&key, turn) else { return };
+            if let Some(document) = document {
+                page.document = Some(document);
+                page.stage = Stage::Running;
+            } else {
+                fail(app, &key);
+            }
+            tx.animated();
+        });
+    }
     app.call(&environment, "assets.createUrl", json!({ "resource": resource }), {
         move |app, tx, reply| {
             if app.get_mut::<Pages>().run(&key, turn).is_none() {
@@ -333,7 +349,8 @@ fn fill_room(app: &mut App, tx: &mut Tx) {
     let waits = |(key, page): (&String, &Page)| {
         (page.stage == Stage::Waiting && page.on_screen).then(|| (key.clone(), page.what.clone()))
     };
-    let on_screen = pages.pages.values().filter(|page| page.on_screen && page.view.is_some());
+    let on_screen =
+        pages.pages.values().filter(|page| page.on_screen && page.stage == Stage::Running);
     if on_screen.count() < MOST_RUNNING
         && let Some((key, what)) = pages.pages.iter().find_map(waits)
     {
@@ -376,6 +393,14 @@ fn hear(app: &mut App, tx: &mut Tx, key: &str, event: Event) {
     let Some(page) = app.get_mut::<Pages>().page_mut(key) else { return };
     match event {
         Event::Hovered(hovered) => page.hovered = hovered,
+        Event::Selection(text, point) => {
+            let What::Html { thread, full, .. } = &page.what else { return };
+            if page.on_screen && page.loaded {
+                let dialog = full.then_some(full::DIALOG);
+                let thread = thread.clone();
+                t3_timeline_user::select::web_menu(app, tx, thread, text, point, dialog);
+            }
+        }
         Event::Key(event) => {
             if let Some(on_key) = app.on_key {
                 on_key(app, &event, tx);

@@ -38,7 +38,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 pub use connection::{
-    Blocked, ConnectionStatus, Connector, Failure, FailureKind, Link, OnClose, Phase,
+    Blocked, ConnectionEvents, ConnectionStatus, Connector, Failure, FailureKind, Link, OnClose,
+    Phase,
 };
 pub use message::Message;
 pub use pairing::PairingTarget;

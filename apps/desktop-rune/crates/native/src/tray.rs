@@ -1,9 +1,8 @@
-//! An icon in the menu bar with how many threads wait for the user, and a menu of those and the
-//! ones at work.
+//! The system tray on Windows and Linux, and the thread menu in the Mac menu bar.
 
 use rune::{Tray, TrayEvent, TrayIcon, TrayItem, TraySpec, Tx};
 use t3_core::{App, ThreadRef};
-use t3_prefs::{t, t_in, ui_state};
+use t3_prefs::{LanguageChanged, client, t, t_in, ui_state};
 
 use crate::overview::{Overview, Row};
 use crate::{MAC, MENU_BAR_ICON};
@@ -23,6 +22,14 @@ struct State {
 
 pub fn register(app: &mut App) {
     app.insert(State::default());
+    if cfg!(any(windows, target_os = "linux")) {
+        app.on::<client::ClientSettingsChanged>(|app, _, change| {
+            if change.before.keep_running_in_tray != client::settings(app).keep_running_in_tray {
+                show(app);
+            }
+        });
+        app.on::<LanguageChanged>(|app, _, _| update(app, Overview::default()));
+    }
 }
 
 pub fn set(app: &mut App, on: bool) {
@@ -31,9 +38,39 @@ pub fn set(app: &mut App, on: bool) {
     crate::overview::refresh(app);
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+pub fn close(app: &mut App, tx: &mut Tx) -> rune::CloseResponse {
+    // On Linux the icon can exist without a desktop panel to display it.
+    let shown = app.get::<State>().tray.as_ref().and_then(Tray::host_shown);
+    if shown == Some(true)
+        && let Some(handle) = &app.handle
+    {
+        handle.hide();
+        t3_desktop::closed(app, tx);
+        return rune::CloseResponse::Defer;
+    }
+    rune::CloseResponse::Close
+}
+
+fn restore_hidden(app: &App) {
+    if let Some(handle) = &app.handle
+        && !handle.is_visible()
+    {
+        handle.open();
+    }
+}
+
 /// Adds or removes the icon, as the setting says.
 pub fn show(app: &mut App) {
-    if !MAC || !crate::menu_bar_icon(app) {
+    let enabled = if MAC {
+        crate::menu_bar_icon(app)
+    } else {
+        cfg!(any(windows, target_os = "linux")) && client::settings(app).keep_running_in_tray
+    };
+    if !enabled {
+        if !MAC && app.get::<State>().tray.is_some() {
+            restore_hidden(app);
+        }
         *app.get_mut::<State>() = State::default();
         return;
     }
@@ -41,16 +78,23 @@ pub fn show(app: &mut App) {
         return;
     }
     let Some(handle) = app.handle.clone() else { return };
-    let Ok(icon) = TrayIcon::from_png(include_bytes!("../assets/menu-bar.png")) else { return };
-    let icon = icon.template(true).point_size(20.0, 12.0);
-    let spec = TraySpec::new("t3code", "", icon)
+    let png: &[u8] = if MAC {
+        include_bytes!("../assets/menu-bar.png")
+    } else {
+        include_bytes!("../../../../../assets/prod/t3-black-web-favicon-32x32.png")
+    };
+    let Ok(icon) = TrayIcon::from_png(png) else { return };
+    let icon = if MAC { icon.template(true).point_size(20.0, 12.0) } else { icon };
+    let spec = TraySpec::new("t3code", if MAC { "" } else { "T3 Code" }, icon)
         .tooltip("T3 Code")
         .menu(menu(app, &Overview::default()))
-        .menu_on_primary_click(true);
-    let tray = Tray::new(spec, move |event| {
-        if let TrayEvent::Menu(id) = event {
-            handle.update(move |app: &mut App, tx: &mut Tx| pick(app, tx, &id));
-        }
+        .menu_on_primary_click(MAC);
+    let tray = Tray::new(spec, move |event| match event {
+        TrayEvent::Menu(id) => handle.update(move |app, tx| pick(app, tx, &id)),
+        TrayEvent::Activate { token: Some(token) } => handle.activate(token),
+        TrayEvent::Activate { token: None } => handle.open(),
+        TrayEvent::HostChanged(false) => handle.update(|app, _| restore_hidden(app)),
+        _ => {}
     });
     app.get_mut::<State>().tray = tray.ok();
 }
@@ -86,7 +130,9 @@ fn menu(app: &App, overview: &Overview) -> Vec<TrayItem> {
         items.extend(rows.iter().take(MOST).map(item));
         items.push(TrayItem::Separator);
     }
-    items.push(TrayItem::action(NEW, t(app, "New thread", &[])));
+    if MAC {
+        items.push(TrayItem::action(NEW, t(app, "New thread", &[])));
+    }
     items.push(TrayItem::action(OPEN, t(app, "Open T3 Code", &[])));
     items.push(TrayItem::Separator);
     items.push(TrayItem::action(QUIT, t(app, "Quit T3 Code", &[])));

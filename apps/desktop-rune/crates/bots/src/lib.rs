@@ -13,6 +13,7 @@ mod files;
 mod header;
 mod list;
 mod model;
+pub mod notices;
 mod ok_card;
 mod page;
 mod pet_jobs;
@@ -27,18 +28,24 @@ mod strip;
 use std::collections::BTreeSet;
 
 use rune::{El, Tx};
-use t3_core::{App, EnvironmentId, Slot, ThreadRef, intent};
+use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef, intent};
 
 pub use list::section as sidebar_section;
 pub use started_by::{started_by_mark, started_by_tag};
-pub use t3_pets::sheet_png as sheet;
+pub use t3_pets::{portrait, sheet_png as sheet};
 
 use data::BotRef;
 
 pub fn register(app: &mut App) {
     data::register(app);
     app.insert(pets::Sheets::default());
-    app.on::<intent::Navigate>(|app, tx, to| data::navigated(app, tx, &to.0));
+    app.on::<intent::Navigate>(|app, tx, to| {
+        data::navigated(app, tx, &to.0);
+        if let Route::Thread(thread) = &to.0 {
+            notices::opened(app, tx, thread);
+        }
+    });
+    app.on::<t3_store::ShellChanged>(|app, tx, _| notices::review(app, tx));
     app.fill(Slot::Page("bots"), page::view);
     app.fill(Slot::Overlay("bots"), dialogs::draw);
 }

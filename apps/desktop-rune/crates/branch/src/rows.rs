@@ -4,10 +4,11 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use rune::Tx;
+use serde_json::json;
 use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_prefs::{server, t, t_in};
 use t3_store::{Id, Project, Store};
-use t3_ui::Icon;
+use t3_ui::{Icon, Toast, toast};
 
 use crate::draft::{self, Machine, Mode, move_draft};
 use crate::logic::{self, Ref};
@@ -18,13 +19,17 @@ use crate::{actions, checkout, pull_request};
 #[derive(Clone)]
 pub(crate) enum Act {
     Mode(Mode),
-    Worktree { branch: Option<String>, path: String },
+    Worktree {
+        branch: Option<String>,
+        path: String,
+    },
     PullRequest(String),
     Create(String),
     Ref(Ref),
     LoadMore,
     Move(EnvironmentId, Id),
-    Machine(EnvironmentId, Id),
+    /// Without a project, one is made there for threads that have none.
+    Machine(EnvironmentId, Option<Id>),
     Balance,
 }
 
@@ -165,7 +170,7 @@ fn machines(app: &App, place: &Place) -> Vec<Row> {
     let kept = place::keeps_machine(app, place.thread);
     let can_balance = place::can_balance(app, place);
     let balanced = can_balance && place.draft.is_some_and(|it| it.machine != Machine::Picked);
-    let row = |(environment, project): (&EnvironmentId, &std::sync::Arc<Project>)| Row {
+    let row = |(environment, project): (&EnvironmentId, Option<&Arc<Project>>)| Row {
         selected: !balanced && environment == place.environment(),
         disabled: place.started
             || ((place.server.is_some() || kept) && environment != place.environment()),
@@ -173,7 +178,7 @@ fn machines(app: &App, place: &Place) -> Vec<Row> {
             &**environment,
             place::machine_label(app, environment),
             Lead::Machine(place::machine_kind(app, environment)),
-            Act::Machine(environment.clone(), project.id.clone()),
+            Act::Machine(environment.clone(), project.map(|it| it.id.clone())),
         )
     };
     let auto = can_balance.then(|| {
@@ -259,17 +264,56 @@ pub(crate) fn run(app: &mut App, tx: &mut Tx, thread: &ThreadRef, act: Act) {
             let target = go(app, tx, thread, environment, &project);
             actions::focus_composer(app, tx, &target);
         }
-        Act::Machine(environment, project) => {
-            let target = go(app, tx, thread, environment, &project);
-            draft::settle(app, &target, Machine::Picked);
-            actions::focus_composer(app, tx, &target);
+        Act::Machine(environment, Some(project)) => {
+            pick_machine(app, tx, thread, environment, &project);
         }
+        Act::Machine(environment, None) => make_scratch(app, tx, thread, environment),
         Act::Balance => {
             picker::close(app, tx);
             draft::unsettle(app, tx, thread);
             actions::focus_composer(app, tx, thread);
         }
     }
+}
+
+fn pick_machine(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: &ThreadRef,
+    environment: EnvironmentId,
+    project: &Id,
+) {
+    let target = go(app, tx, thread, environment, project);
+    draft::settle(app, &target, Machine::Picked);
+    actions::focus_composer(app, tx, &target);
+}
+
+/// Moves a draft to the folder for threads without a project on a machine that never used it,
+/// unless the draft went somewhere else or was sent meanwhile.
+fn make_scratch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, environment: EnvironmentId) {
+    picker::close(app, tx);
+    actions::focus_composer(app, tx, thread);
+    let Some(asked) = draft::draft(app, thread).map(|draft| draft.generation) else { return };
+    let (thread, target) = (thread.clone(), environment.clone());
+    let method = "projects.ensureScratch";
+    actions::request(app, tx, &environment, method, json!({}), move |app, tx, answer| {
+        let is_waiting = Place::of(app, &thread).is_some_and(|place| {
+            place.is_editable() && place.draft.is_some_and(|draft| draft.generation == asked)
+        });
+        if !is_waiting {
+            return;
+        }
+        match answer {
+            Ok(value) => {
+                let project = value["projectId"].as_str().unwrap_or_default().into();
+                pick_machine(app, tx, &thread, target, &project);
+            }
+            Err(error) => {
+                let title = t(app, "Could not start without a project", &[]);
+                toast(app, tx, Toast::error(title).description(logic::failure(&error)));
+            }
+        }
+    });
 }
 
 fn go(

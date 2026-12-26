@@ -183,7 +183,28 @@ fn active_environment(app: &App) -> Option<EnvironmentId> {
 /// Every rule in effect, lowest priority first.
 pub fn bindings(app: &App) -> Arc<[Binding]> {
     let primary = server::primary_environment(app);
-    primary.and_then(|id| server::bindings(app, &id)).unwrap_or_else(defaults)
+    let Some((known, id)) = primary.and_then(|id| Some((server::bindings(app, &id)?, id))) else {
+        return defaults();
+    };
+    if knows_own(app, &id) {
+        return known;
+    }
+    // Before the server's rules, so those win where both want the same keys.
+    let own = defaults();
+    let own = own.iter().filter(|rule| OWN.contains(&&*rule.command));
+    own.chain(&*known).cloned().collect()
+}
+
+/// Commands T3 Code's own server does not know. It never lists them and refuses to save them.
+const OWN: [&str; 2] = ["composer.attach", "composer.toggleWorktree"];
+
+/// Whether the primary server can save a shortcut for a command.
+pub fn can_change(app: &App, command: &str) -> bool {
+    !OWN.contains(&command) || server::primary_environment(app).is_none_or(|id| knows_own(app, &id))
+}
+
+fn knows_own(app: &App, environment: &str) -> bool {
+    server::has_setting(app, environment, "botsEnabled")
 }
 
 pub fn defaults() -> Arc<[Binding]> {

@@ -119,7 +119,10 @@ pub(crate) fn register(app: &mut App) {
 fn take(app: &mut App, tx: &mut Tx, step: Step) {
     let wait = match step {
         Step::None => return,
-        Step::Quit => return tx.request_quit(),
+        Step::Quit => {
+            *app.get_mut::<QuitKey>() = QuitKey::default();
+            return tx.request_quit();
+        }
         Step::Conceal => {
             tx.set_window_opacity(0.0);
             QUIET

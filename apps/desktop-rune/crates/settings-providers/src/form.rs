@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use rune::{El, Tx, col, el, row, text};
+use rune::{El, Tx, col, el, row};
 use serde_json::{Map, Value, json};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
@@ -35,13 +35,27 @@ const SECRET: f32 = 320.0;
 
 impl Form<'_> {
     pub fn rows(&self, app: &App) -> Vec<El> {
+        self.part(app, None)
+    }
+
+    pub fn part(&self, app: &App, sign_in: Option<bool>) -> Vec<El> {
         let fields = self.driver.fields;
         let shown = fields.iter().filter(|field| {
+            let account = matches!(
+                field.key,
+                "authMethod" | "apiKey" | "gcpProject" | "gcpLocation" | "authMethodId"
+            );
+            if sign_in.is_some_and(|wanted| wanted != account) {
+                return false;
+            }
             is_visible(fields, field, self.config)
                 || self.stored(field.key).is_some_and(is_set) && self.driver.id != ACP_REGISTRY
         });
         let mut rows: Vec<El> = shown.map(|field| self.row(app, field)).collect();
-        if self.driver.id == ACP_REGISTRY && field_value(fields, self.config, "source") == "local" {
+        if sign_in != Some(true)
+            && self.driver.id == ACP_REGISTRY
+            && field_value(fields, self.config, "source") == "local"
+        {
             rows.push(self.arguments(app));
         }
         rows
@@ -74,7 +88,7 @@ impl Form<'_> {
             }
         };
         let row = SettingsRow::new(format!("{key}-row"), title)
-            .control(el().w(width).child(control))
+            .control(el().w(width).max_w_full().child(control))
             .locked(self.locks.config(field.key));
         if field.description.is_empty() {
             return row.build(app);
@@ -195,11 +209,6 @@ impl Form<'_> {
 
 fn is_set(value: &Value) -> bool {
     value.is_object() || value.as_str().is_some_and(|text| !text.is_empty())
-}
-
-/// A driver without settings, or one this build does not know.
-pub fn note(app: &App, words: String) -> El {
-    text(words).font(font::ROW).color(app.colors.text_muted).wrap()
 }
 
 /// Rows in a card of their own, for dialogs.

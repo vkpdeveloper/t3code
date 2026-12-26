@@ -26,6 +26,9 @@ fn list_key(menu: &Menu) -> String {
 pub fn menu(app: &App, _cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let c = &app.colors;
     let Some(menu) = app.get::<Menus>().open(thread) else { return el() };
+    if !menu.shown() {
+        return el();
+    }
     let height = (menu.room.max(menu.items.len()) as f32 * ROW + 2.0 * PADDING).min(TALLEST);
     let content = if menu.items.is_empty() { note(app, menu) } else { list(app, menu, thread) };
     col()

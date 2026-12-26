@@ -47,6 +47,32 @@ records! {
         runs_today: Option<u32>,
         reply_choices: Option<ReplyChoices>,
         last_reply: Option<LastReply>,
+        /// News that no run in `recent_runs` carries.
+        notice: Option<BotNotice>,
+        /// The approval or question its own chat waits on.
+        asking: Option<BotNotice>,
+    }
+    BotNotice { at: Timestamp, run_id: Option<Id>, notice: RunNotice, }
+    /// What a run is to tell the user, by `tag`.
+    RunNotice {
+        /// `needs_you`, `goal_met`, `follow_up_limit`, `daily_limit` or `waited`.
+        #[serde(rename = "_tag")]
+        tag: Id,
+        thread_id: Id,
+        title: String,
+        /// `approval`, `question` or `card`.
+        request: Id,
+        /// The command, the question or the card's detail.
+        detail: Option<String>,
+        card_id: Option<Id>,
+        request_id: Option<Id>,
+        /// Answers to pick from, when they are few and short.
+        choices: Vec<String>,
+        question_id: Option<Id>,
+        /// The question also takes the user's own words.
+        free_text: bool,
+        /// The linked machine the session is on. None for the bot's own.
+        environment_id: Option<Id>,
     }
     Voice {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -63,6 +89,7 @@ records! {
         trigger: Option<Id>,
         outcome: Id,
         at: Timestamp,
+        notice: Option<RunNotice>,
         failure: Option<RunFailure>,
     }
     RunFailure {

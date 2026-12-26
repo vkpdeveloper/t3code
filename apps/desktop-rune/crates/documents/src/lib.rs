@@ -34,3 +34,23 @@ pub fn supports(path: &str) -> bool {
 pub fn viewer(app: &App, cx: &mut Cx<App>, path: &str, bytes: &Arc<[u8]>) -> El {
     state::view(app, cx, path, bytes)
 }
+
+/// The readable part of an HTML attachment, without scripts, images or navigation.
+pub struct Html(Vec<flow::Block>);
+
+impl Html {
+    pub fn read(bytes: &[u8]) -> Option<Self> {
+        let source = std::str::from_utf8(bytes).ok()?;
+        let mut page = html::parse(source);
+        page.remove_links();
+        let blocks = html::blocks(&page, 14.0, &mut |_| None);
+        (!blocks.is_empty()).then_some(Self(blocks))
+    }
+
+    pub fn draw(&self, app: &App, width: f32, zoom: f32) -> El {
+        let paper = flow::Paper::app(app, zoom);
+        let inert: flow::Follow = std::rc::Rc::new(|_, _, _| {});
+        let blocks = self.0.iter().map(|block| flow::draw(block, &paper, width, &inert));
+        rune::col().w_full().selection_group(true).children(blocks)
+    }
+}

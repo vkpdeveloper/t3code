@@ -24,12 +24,30 @@ pub(crate) enum Stop {
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.on::<ShellChanged>(|app, tx, _| settle(app, tx));
+    app.on::<ShellChanged>(|app, tx, change| {
+        // Background work can finish on its own while the rejected message is still a draft.
+        let cleared: Vec<_> = app
+            .get::<Composer>()
+            .drafts
+            .iter()
+            .filter(|(thread, draft)| {
+                draft.background_refusal && thread.environment == change.0 && !can_stop(app, thread)
+            })
+            .map(|(thread, _)| thread.clone())
+            .collect();
+        for thread in cleared {
+            let draft = app.get_mut::<Composer>().draft_mut(&thread);
+            draft.error = None;
+            draft.background_refusal = false;
+            tx.animated();
+        }
+        settle(app, tx);
+    });
     app.on::<DetailChanged>(|app, tx, _| settle(app, tx));
 }
 
 pub(crate) fn can_stop(app: &App, thread: &ThreadRef) -> bool {
-    app.get::<Store>().thread(thread).is_some_and(|thread| thread.is_working())
+    app.get::<Store>().thread(thread).is_some_and(|thread| thread.can_stop())
 }
 
 pub(crate) fn stop(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
@@ -70,5 +88,31 @@ fn settle(app: &mut App, tx: &mut Tx) {
         after(app, GUARD, move |app, _| {
             app.get_mut::<Composer>().stops.remove(&thread);
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_finished_background_refusal_clears_the_draft_error() {
+        let mut app = App::default();
+        t3_store::register(&mut app);
+        let running = t3_store::fixtures::fill(&mut app).long;
+        app.insert(Composer::default());
+        register(&mut app);
+        let done = ThreadRef { thread: "unread".into(), ..running.clone() };
+        let other = ThreadRef { thread: "failed".into(), ..running.clone() };
+        for thread in [&running, &done, &other] {
+            let draft = app.get_mut::<Composer>().draft_mut(thread);
+            draft.error = Some("Rejected".into());
+            draft.background_refusal = thread != &other;
+        }
+        app.emit(&mut Tx::default(), ShellChanged(running.environment.clone()));
+        let drafts = &app.get::<Composer>().drafts;
+        assert!(drafts[&running].error.is_some());
+        assert!(drafts[&done].error.is_none());
+        assert!(drafts[&other].error.is_some());
     }
 }

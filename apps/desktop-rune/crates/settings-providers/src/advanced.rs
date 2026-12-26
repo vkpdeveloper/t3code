@@ -16,7 +16,15 @@ use crate::fields::saved_field;
 const STEP: u64 = 30;
 
 pub fn view(app: &App, env: &EnvironmentId) -> El {
-    let rows = [updates(app, env), checks(app, env), compaction(app, env)];
+    let rows = [
+        server::has_setting(app, env, "autoUpdateProviders").then(|| updates(app, env)),
+        server::has_setting(app, env, "backgroundActivity").then(|| checks(app, env)),
+        server::has_setting(app, env, "idleCompaction").then(|| compaction(app, env)),
+    ];
+    if rows.iter().all(Option::is_none) {
+        return el();
+    }
+    let rows = rows.into_iter().flatten();
     let section = SettingsSection::new(t!(app, "Advanced")).rows(rows).build(app);
     el().key("providers-advanced").w_full().child(section)
 }

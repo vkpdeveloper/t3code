@@ -7,7 +7,6 @@ publish = false
 [dependencies]
 rune = { workspace = true }
 rune-kit = { workspace = true }
-rune-notify = { workspace = true }
 # Decodes and plays the notification and snapshot sounds. Same revision as the workspace's rune.
 rune-media-av = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75", features = [
   "audio-decode",

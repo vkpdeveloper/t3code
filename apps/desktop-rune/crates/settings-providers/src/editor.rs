@@ -31,24 +31,27 @@ pub fn view(app: &App, target: &Target, row_now: &Row) -> El {
     let mark = agent_icon(app, row_now.driver(), 18.0);
     let actions = header_actions(app, target, row_now, provider, &name);
 
-    let mut about =
-        vec![status_row(app, target, row_now, provider), name_row(app, target, row_now)];
+    let mut about = vec![status_row(app, target, row_now, provider)];
+    about.extend(setup::view(app, target, row_now, provider, &name));
+    about.extend(environment_fields(app, target, row_now, &locks));
+    let mut launch = launch_rows(app, target, row_now, provider, &locks, &mut about);
     about.extend(usage_row(app, target, row_now, &name));
     let mut sections = vec![section(app, Some(mark), &name, Some(actions), about)];
-
-    let mut set_up = setup::view(app, target, row_now, provider, &name);
-    set_up.extend(environment_fields(app, target, row_now, &locks));
-    if !set_up.is_empty() {
-        sections.push(section(app, None, &t!(app, "Setup"), None, set_up));
-    }
-    sections.extend(runtime(app, target, row_now, provider, &locks));
 
     let variables = variables::view(app, target);
     let variables = match locks.environment() {
         Some(why) => el().w_full().help(why).child(variables.disabled(true).opacity(0.5)),
         None => variables,
     };
-    sections.push(section(app, None, &t!(app, "Environment"), None, vec![variables]));
+    launch.push(variables);
+    sections.push(section(app, None, &t!(app, "Launch settings"), None, launch));
+    sections.push(section(
+        app,
+        None,
+        &t!(app, "Appearance"),
+        None,
+        vec![name_row(app, target, row_now)],
+    ));
     if let Some(provider) = provider {
         let rows = sessions::view(app, target, provider);
         if !rows.is_empty() {
@@ -94,9 +97,7 @@ fn header_actions(
     provider: Option<&ServerProvider>,
     name: &str,
 ) -> El {
-    let c = &app.colors;
     let stage = find(row_now.driver()).and_then(|driver| driver.badge);
-    let version = provider.and_then(|provider| provider.version.as_deref()).map(version_label);
     let enabled = is_enabled(&row_now.instance);
     let mark = provider.and_then(|p| updates::advisory_mark(app, target, p, enabled, "editor"));
     let is_saved = server::settings(app, &target.env).provider_instances.contains_key(&*target.id);
@@ -105,7 +106,7 @@ fn header_actions(
             let label = t!(app, "Reset {provider} provider settings to default", provider = name);
             (Icon::Undo2, ButtonKind::GhostMuted, label, t!(app, "Reset to default"))
         } else {
-            let label = t!(app, "Delete instance {instanceId}", instanceId = &*target.id);
+            let label = t!(app, "Remove provider {instanceId}", instanceId = &*target.id);
             (Icon::Trash2, ButtonKind::GhostDanger, label.clone(), label)
         };
         let denial = policy::removal_denial(app, target);
@@ -123,10 +124,8 @@ fn header_actions(
     row()
         .gap(6.0)
         .items_center()
+        .children(crate::page::save_mark(app, target))
         .children(stage.map(|stage| badge(app, t!(app, stage), Tone::Warning)))
-        .children(version.map(|version| {
-            text(version).font(font::MONO).color(c.text_muted).truncate().max_w(160.0)
-        }))
         .children(mark)
         .children(removal)
 }
@@ -134,8 +133,7 @@ fn header_actions(
 fn ask_remove(app: &mut App, tx: &mut Tx, target: &Target) {
     let Some(row) = instances::row(app, target) else { return };
     let name = row.label(None);
-    let mut body =
-        t!(app, "Its saved settings, including any custom binary path, will be removed.");
+    let mut body = t!(app, "Its saved settings, including any custom command, will be removed.");
     let fresh = server::ProviderInstance { driver: row.driver().into(), ..Default::default() };
     if row.is_default && is_enabled(&row.instance) && !is_enabled(&fresh) {
         body = format!("{body} {}", t!(app, "It will also be turned off."));
@@ -143,7 +141,7 @@ fn ask_remove(app: &mut App, tx: &mut Tx, target: &Target) {
     let (title, action) = if row.is_default {
         (t!(app, "Reset the {provider} provider to its defaults?", provider = &name), "Reset")
     } else {
-        (t!(app, "Remove the {provider} provider instance?", provider = &name), "Remove")
+        (t!(app, "Remove the {provider} provider?", provider = &name), "Remove")
     };
     let to = target.clone();
     let question = Confirm::new(title)
@@ -156,11 +154,8 @@ fn ask_remove(app: &mut App, tx: &mut Tx, target: &Target) {
 
 fn remove(app: &App, target: &Target, row: &Row) {
     let agent = registry_agent(&row.instance).filter(|_| !row.is_default).map(str::to_owned);
-    let failed = if row.is_default {
-        "Could not reset provider instance"
-    } else {
-        "Could not delete provider instance"
-    };
+    let failed =
+        if row.is_default { "Could not reset provider" } else { "Could not remove provider" };
     let payload = json!({
         "patch": {},
         "providerInstanceMutation": { "operation": "remove", "instanceId": *target.id },
@@ -181,7 +176,7 @@ fn remove(app: &App, target: &Target, row: &Row) {
         let payload = json!({ "agentId": agent });
         app.call(&env, "server.uninstallAcpRegistryManagedBinary", payload, |app, tx, reply| {
             if let Err(why) = reply {
-                let title = t!(app, "Provider deleted, but managed files remain");
+                let title = t!(app, "Provider removed, but its installed files remain");
                 toast(app, tx, Toast::warning(title).description(why.to_string()));
             }
         });
@@ -193,7 +188,12 @@ fn status_row(app: &App, target: &Target, row_now: &Row, provider: Option<&Serve
     let status = status(app, row_now, provider);
     let small = |words: String| text(words).font(font::SMALL).color(c.text_muted).wrap();
     let dot = status.tone.map(|tone| status_dot(tone.color(app), 6.0));
-    let address = provider.filter(|provider| provider.auth.status == AuthStatus::Authenticated);
+    let version = provider.and_then(|provider| provider.version.as_deref()).map(version_label);
+    let address = provider.filter(|p| {
+        p.auth.status == AuthStatus::Authenticated
+            && p.enabled
+            && setup::kind(row_now, Some(p)) == setup::Kind::None
+    });
     let address = address.and_then(|p| Some((p.auth.email.as_deref()?.trim(), &p.auth.label)));
     let head = match address.filter(|(address, _)| !address.is_empty()) {
         Some((address, label)) => row()
@@ -206,6 +206,7 @@ fn status_row(app: &App, target: &Target, row_now: &Row, provider: Option<&Serve
             .children(label.as_ref().map(|label| small(format!("· {label}")))),
         None => row().gap(6.0).items_center().children(dot).child(small(status.headline)),
     };
+    let head = head.w_full().flex_wrap().children(version.map(|v| small(format!("· {v}"))));
     let mut lines = vec![head];
     lines.extend(status.detail.map(small));
     if let Some(provider) = provider {
@@ -213,13 +214,24 @@ fn status_row(app: &App, target: &Target, row_now: &Row, provider: Option<&Serve
             lines.push(small(note).color(c.text));
         }
         let advice = advisory(provider, is_enabled(&row_now.instance));
-        let action = advice.and_then(|a| updates::action(app, target, provider, &a, "editor"));
-        lines.extend(action.map(|action| el().w_full().pt(4.0).child(action)));
+        if let Some(advice) = advice {
+            lines.push(small(advice.title(app)).color(c.text));
+            let detail = advice.detail(app);
+            if !detail.is_empty() {
+                lines.push(small(detail));
+            }
+            lines.extend(updates::action(app, target, provider, &advice, "editor"));
+        }
         lines.extend(url_sign_in(app, target, provider));
     }
-    SettingsRow::new(target.key("status"), t!(app, "Status"))
-        .status(col().w_full().gap(2.0).children(lines))
-        .build(app)
+    col()
+        .key(target.key("status"))
+        .w_full()
+        .px(16.0)
+        .pb(10.0)
+        .gap(4.0)
+        .items_start()
+        .children(lines)
 }
 
 /// An agent that wants something confirmed on a web page.
@@ -292,38 +304,41 @@ fn name_row(app: &App, target: &Target, row_now: &Row) -> El {
         },
     );
     SettingsRow::new(target.key("name"), label)
+        .description(t!(app, "Shown in the model picker and in threads."))
         .control(
-            row().gap(8.0).items_center().child(accent).child(el().w(CONTROL_WIDTH).child(field)),
+            row()
+                .w(CONTROL_WIDTH + 36.0)
+                .max_w_full()
+                .gap(8.0)
+                .items_center()
+                .child(accent)
+                .child(el().w(0.0).grow(1.0).child(field)),
         )
         .build(app)
 }
 
 fn usage_row(app: &App, target: &Target, row_now: &Row, name: &str) -> Option<El> {
     let reads = match row_now.driver() {
-        "claudeAgent" => {
-            "Reads its session history, and its sign-in to match limits to your account and ask \
-             Anthropic for your reset credits."
+        "claudeAgent" | "grok" | "antigravity" => {
+            "Counts its session history, and uses its sign-in to check limits."
         }
-        "opencode" => {
-            "Reads its usage database, and its Go key to ask OpenCode for your Go limits."
+        "opencode" => "Counts its usage history, and uses its Go key to check limits.",
+        "cursor" => "Gets your usage and limits from Grok Build.",
+        "codex" | "pi" | "muse" | "githubCopilot" => {
+            "Counts its session history on your Usage page."
         }
-        "antigravity" => {
-            "Reads its conversation history, and its sign-in to ask Google for your limits."
-        }
-        "cursor" => "Asks Grok Build for your account's usage, using the API key you gave T3 Code.",
-        "codex" | "grok" | "pi" | "muse" => "Reads its session history.",
         _ => return None,
     };
     let on = row_now.instance.rest.get("usageAccess").is_some_and(|access| access == "allowed");
     let to = target.clone();
-    let label = t!(app, "Usage access for {provider}", provider = name);
+    let label = t!(app, "Show {provider} in Usage", provider = name);
     let toggle = switch(app, target.key("usage-access"), &label, on, move |app, on, tx| {
         let access = if on { "allowed" } else { "denied" };
         instances::edit(app, tx, &to, |instance| {
             instance.rest.insert("usageAccess".into(), access.into());
         });
     });
-    let row = SettingsRow::new(target.key("usage"), t!(app, "Usage access"));
+    let row = SettingsRow::new(target.key("usage"), t!(app, "Show in Usage"));
     Some(row.description(t!(app, reads)).control(toggle).build(app))
 }
 
@@ -344,23 +359,40 @@ fn environment_fields(app: &App, target: &Target, row_now: &Row, locks: &Locks) 
         });
         SettingsRow::new(target.key(field.name), t!(app, field.title))
             .description(t!(app, field.description))
-            .control(el().w(320.0).child(control))
+            .control(el().w(320.0).max_w_full().child(control))
             .locked(locks.variable(field.name))
             .build(app)
     };
-    fields.iter().map(row).collect()
+    let managed = server::provider(app, &target.env, &target.id).is_some_and(|provider| {
+        crate::sign_in::can_manage(provider)
+            || crate::sign_in::setup_flag(provider, "canInstall") == Some(true)
+    });
+    fields
+        .iter()
+        .filter(|field| {
+            !managed
+                || fields::is_open(app, &target.key(field.name))
+                || crate::secret::is_stored(&variables::stored(row_now, field.name))
+        })
+        .map(row)
+        .collect()
 }
 
-fn runtime(
+fn launch_rows(
     app: &App,
     target: &Target,
     row_now: &Row,
     provider: Option<&ServerProvider>,
     locks: &Locks,
-) -> Option<El> {
-    let title = t!(app, "Runtime");
+    account: &mut Vec<El>,
+) -> Vec<El> {
     if is_managed_codex(&row_now.instance) {
-        return Some(folded(app, target, &title, codex::runtime_rows(app, target, provider)));
+        return vec![folded(
+            app,
+            target,
+            &t!(app, "Managed by T3 Code"),
+            codex::runtime_rows(app, target, provider),
+        )];
     }
     let Some(driver) = find(row_now.driver()) else {
         let unavailable = provider.and_then(|provider| provider.unavailable_reason.clone());
@@ -370,7 +402,7 @@ fn runtime(
             t!(app, words, driver = row_now.driver())
         });
         let row = SettingsRow::new(target.key("driver"), t!(app, "Driver")).description(words);
-        return Some(section(app, None, &title, None, vec![row.build(app)]));
+        return vec![row.build(app)];
     };
     let to = target.clone();
     let change: Change = Rc::new(move |app, tx, edit| {
@@ -384,8 +416,8 @@ fn runtime(
         locks,
         change,
     };
-    let rows = form.rows(app);
-    (!rows.is_empty()).then(|| section(app, None, &title, None, rows))
+    account.extend(form.part(app, Some(true)));
+    form.part(app, Some(false))
 }
 
 /// A section that starts closed: nothing in it can be changed.

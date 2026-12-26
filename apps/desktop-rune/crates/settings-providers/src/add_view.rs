@@ -9,7 +9,7 @@ use t3_prefs::{t, t_in};
 use t3_ui::{
     Button, ButtonKind, ButtonSize, CONTROL_WIDTH, Dialog, FieldSize, Icon, SettingsRow, Tone,
     agent_icon, badge, close, disclosure_chevron, font, icon, input, link, motion, notice,
-    open_link, separator,
+    open_link,
 };
 
 use crate::accounts::{self, Auth};
@@ -17,7 +17,7 @@ use crate::add::{Adding, DIALOG, Draft, choose, draft_mut, drivers, go_to, save}
 use crate::catalog::{ACP_REGISTRY, Driver};
 use crate::colour;
 use crate::fields::error_line;
-use crate::form::{Change, Config, Form, note, panel};
+use crate::form::{Change, Config, Form, panel};
 use crate::instances::{self, Target};
 use crate::page::environment_label;
 use crate::policy::Locks;
@@ -35,25 +35,22 @@ pub fn dialog(app: &App) {
     let dialog = Dialog::new(DIALOG, t!(app, "Add provider")).description(words).width(672.0);
     dialog.build(app, |dialog| {
         let number = draft.number;
-        let dialog = dialog.child(steps(app, DIALOG, header(app, draft), draft.step, {
-            move |app, tx, step| go_to(app, tx, number, step)
-        }));
         if let Some(target) = &draft.created {
             return account(app, dialog, target);
         }
-        let dialog = match draft.step {
-            0 => dialog.child(choice(app, draft)),
-            1 => dialog.child(identity(app, draft)),
-            _ => dialog.child(settings(app, draft)),
+        let dialog = dialog.child(steps(app, DIALOG, header(app, draft), draft.step, {
+            move |app, tx, step| go_to(app, tx, number, step)
+        }));
+        let dialog = if draft.step == 0 {
+            dialog.child(choice(app, draft).key("provider-choice"))
+        } else {
+            dialog.child(identity(app, draft).key("provider-details"))
         };
         footer(app, dialog, draft)
     });
 }
 
 fn header(app: &App, draft: &Draft) -> Vec<Step> {
-    let label = draft.identity().label.text.trim().to_owned();
-    let workspace = || t!(app, "{provider} Workspace", provider = draft.driver.label);
-    let label = if label.is_empty() { workspace() } else { label };
     let provider = if draft.is_local() {
         Some(t!(app, "Local ACP command"))
     } else if draft.is_acp() {
@@ -69,24 +66,27 @@ fn header(app: &App, draft: &Draft) -> Vec<Step> {
         summary,
         disabled,
     };
-    let mut all = vec![step("Provider", provider), step("Identity", Some(label))];
-    if !draft.is_acp() {
-        all.push(step("Config", None));
-    } else if !draft.is_local() {
-        all.push(step("Sign in", None));
-    }
-    all
+    vec![step("Provider", provider), step("Details", None)]
 }
 
 fn grid(app: &App, draft: &Draft, label: String, options: &[&'static Driver]) -> El {
-    let rows = options.chunks(2).map(|pair| {
-        let line = row().w_full().gap(8.0).children(pair.iter().map(|&it| tile(app, draft, it)));
-        if pair.len() < 2 { line.child(el().grow(1.0).w(0.0).px(12.0)) } else { line }
+    let columns = if rune::memo::layout_size("provider-grid").is_some_and(|size| size[0] < 386.0) {
+        1
+    } else {
+        2
+    };
+    let existing = instances::rows(app, &draft.env);
+    let rows = options.chunks(columns).map(|pair| {
+        let line = row().w_full().gap(8.0).children(
+            pair.iter()
+                .map(|&it| tile(app, draft, it, existing.iter().any(|row| row.driver() == it.id))),
+        );
+        if pair.len() < columns { line.child(el().grow(1.0).w(0.0).px(12.0)) } else { line }
     });
-    col().w_full().gap(8.0).role("radiogroup").label(label).children(rows)
+    col().key("provider-grid").w_full().gap(8.0).role("radiogroup").label(label).children(rows)
 }
 
-fn tile(app: &App, draft: &Draft, driver: &'static Driver) -> El {
+fn tile(app: &App, draft: &Draft, driver: &'static Driver, added: bool) -> El {
     let c = &app.colors;
     let selected = draft.driver.id == driver.id;
     let (fill, line) = if selected { (c.accent_soft(), c.accent) } else { (c.canvas, c.hairline) };
@@ -113,8 +113,9 @@ fn tile(app: &App, draft: &Draft, driver: &'static Driver) -> El {
         .on_press(move |app: &mut App, tx: &mut Tx| choose(app, tx, number, driver))
         .child(agent_icon(app, driver.id, 16.0))
         .child(text(driver.label).font(font::ROW_MEDIUM).color(c.text).truncate().grow(1.0).w(0.0))
-        .children(selected.then(|| icon(Icon::Check, 14.0).color(c.text_strong)))
         .children(driver.badge.map(|label| badge(app, t!(app, label), Tone::Warning)))
+        .children(added.then(|| text(t!(app, "Added")).font(font::SMALL).color(c.text_muted)))
+        .children(selected.then(|| icon(Icon::Check, 14.0).color(c.text_strong)))
 }
 
 /// Shown when the environment already has an account of a provider that expects one per person.
@@ -131,6 +132,7 @@ pub fn accounts_note(app: &App, env: &EnvironmentId, driver: &str) -> Option<El>
     let more = || {
         Button::new(t!(app, "More info"))
             .key("accounts-note-more")
+            .trail(Icon::ExternalLink)
             .size(ButtonSize::Xs)
             .kind(ButtonKind::Ghost)
             .on_press(|app, tx| open_link(app, tx, FAQ))
@@ -139,68 +141,28 @@ pub fn accounts_note(app: &App, env: &EnvironmentId, driver: &str) -> Option<El>
 }
 
 fn choice(app: &App, draft: &Draft) -> El {
-    let number = draft.number;
-    let all = drivers(app, &draft.env);
-    let acp = all.iter().any(|driver| driver.id == ACP_REGISTRY);
-    let named = all.into_iter().filter(|driver| driver.id != ACP_REGISTRY);
-    let (featured, more): (Vec<_>, Vec<_>) = named.partition(|driver| driver.featured);
+    let mut options = drivers(app, &draft.env);
+    let acp = options.iter().any(|driver| driver.id == ACP_REGISTRY);
+    options.retain(|driver| driver.id != ACP_REGISTRY);
     let title = t_in(app, "wizard step", "Provider", &[]);
-    let heading = text(title.clone()).font(font::BODY_MEDIUM).color(app.colors.text);
-    let locked = Locks::of(app, &draft.env, "codex").config("setupMode").is_some();
-    let chatgpt = (draft.driver.id == "codex" && !locked).then(|| {
-        Button::new(t!(app, "Connect a ChatGPT account instead"))
-            .key("add-chatgpt")
-            .size(ButtonSize::Xs)
-            .kind(ButtonKind::GhostMuted)
-            .on_press(move |app, tx| {
-                let Some(env) = draft_mut(app, number).map(|draft| draft.env.clone()) else {
-                    return;
-                };
-                close(app, tx, DIALOG);
-                chatgpt::open(app, tx, &env);
-            })
-            .build(app)
-    });
-    let part = col()
-        .w_full()
-        .gap(8.0)
-        .items_start()
-        .child(heading)
-        .child(grid(app, draft, title, &featured))
-        .children(accounts_note(app, &draft.env, draft.driver.id))
-        .children(chatgpt);
-    if more.is_empty() && !acp {
-        return part;
+    let mut part = col().w_full().gap(16.0);
+    if !options.is_empty() {
+        part = part.child(grid(app, draft, title, &options));
     }
-    let label = if draft.more { t!(app, "Show less") } else { t!(app, "Show more") };
-    let fold = Button::new(label)
-        .key("add-more")
-        .size(ButtonSize::Xs)
-        .kind(ButtonKind::GhostMuted)
-        .trail_el(disclosure_chevron(app, draft.more, 12.0))
-        .on_press(move |app, tx| {
-            if let Some(draft) = draft_mut(app, number) {
-                draft.more = !draft.more;
-            }
-            tx.animated();
-        });
-    let content = || {
-        let mut rest = col().w_full().gap(16.0).pt(8.0);
-        if !more.is_empty() {
-            rest = rest.child(grid(app, draft, t!(app, "More providers"), &more));
-        }
-        if acp {
-            let words = text(t!(app, "Or choose from ACP Registry"));
-            let words = words.font(font::SMALL).color(app.colors.text_muted);
-            let side = || el().grow(1.0).child(separator(app));
-            let line = row().w_full().gap(12.0).items_center();
-            rest = rest
-                .child(line.child(side()).child(words).child(side()))
-                .child(acp_part(app, draft));
-        }
-        rest
-    };
-    part.child(fold.build(app)).child(motion::expand("add-more-panel", draft.more, content()))
+    if acp {
+        let heading = col()
+            .w_full()
+            .gap(2.0)
+            .child(text(t!(app, "More agents")).font(font::BODY_MEDIUM).color(app.colors.text))
+            .child(
+                text(t!(app, "Agents from the ACP Registry, an open list of coding agents."))
+                    .font(font::SMALL)
+                    .color(app.colors.text_muted)
+                    .wrap(),
+            );
+        part = part.child(heading).child(acp_part(app, draft));
+    }
+    part
 }
 
 fn acp_part(app: &App, draft: &Draft) -> El {
@@ -265,22 +227,11 @@ fn form(app: &App, draft: &Draft) -> Vec<El> {
     .rows(app)
 }
 
-fn settings(app: &App, draft: &Draft) -> El {
-    let rows = form(app, draft);
-    if rows.is_empty() {
-        let words = "This driver has no required configuration. You can add the instance now.";
-        return note(app, t!(app, words));
-    }
-    panel(app, rows)
-}
-
 fn identity(app: &App, draft: &Draft) -> El {
     let (number, is_acp) = (draft.number, draft.is_acp());
     let identity = draft.identity();
-    let go_on = move |app: &mut App, tx: &mut Tx| {
-        if is_acp { save(app, tx, number, false) } else { go_to(app, tx, number, 2) }
-    };
-    let title = t_in(app, "noun, display name", "Label", &[]);
+    let go_on = move |app: &mut App, tx: &mut Tx| save(app, tx, number);
+    let title = t_in(app, "noun, display name", "Name", &[]);
     let label = input(&identity.label, title.clone(), FieldSize::Sm)
         .placeholder(t!(app, "e.g. Work"))
         .autofocus()
@@ -289,8 +240,14 @@ fn identity(app: &App, draft: &Draft) -> El {
         .build(&app.kit)
         .key("add-label");
     let label = SettingsRow::new("add-label-row", title)
-        .description(t!(app, "Shown in the provider list."))
-        .control(el().w(CONTROL_WIDTH).child(label));
+        .control(el().w(CONTROL_WIDTH).max_w_full().child(label));
+    let label = if draft.tried
+        && let Some(problem) = draft.name_problem(app)
+    {
+        label.status(error_line(app, problem))
+    } else {
+        label
+    };
 
     let derived = draft.id(app);
     let shown = identity.id.clone().unwrap_or_else(|| TextEdit::new(derived.as_str()));
@@ -316,8 +273,11 @@ fn identity(app: &App, draft: &Draft) -> El {
         .build(&app.kit)
         .key("add-id");
     let id = SettingsRow::new("add-id-row", title)
-        .description(t!(app, "Letters, digits, '-', or '_'."))
-        .control(el().w(CONTROL_WIDTH).child(id));
+        .description(t!(
+            app,
+            "How settings files refer to this provider. It can't be changed later."
+        ))
+        .control(el().w(CONTROL_WIDTH).max_w_full().child(id));
     let id = match problem {
         Some(problem) => id.status(error_line(app, problem)),
         None => id,
@@ -337,8 +297,47 @@ fn identity(app: &App, draft: &Draft) -> El {
         .description(t!(app, "Optional marker shown in the picker."))
         .control(colour);
     let agent = draft.agent.as_ref().filter(|_| is_acp).map(|agent| agent_head(app, agent));
-    let rows = [label.build(app), id.build(app), colour.build(app)];
-    col().w_full().gap(12.0).children(agent).child(panel(app, rows))
+    let locked = Locks::of(app, &draft.env, "codex").config("setupMode").is_some();
+    let chatgpt = (draft.driver.id == "codex" && !locked).then(|| {
+        Button::new(t!(app, "Use a ChatGPT account"))
+            .key("add-chatgpt")
+            .size(ButtonSize::Xs)
+            .kind(ButtonKind::GhostMuted)
+            .on_press(move |app, tx| {
+                let Some(env) = draft_mut(app, number).map(|draft| draft.env.clone()) else {
+                    return;
+                };
+                close(app, tx, DIALOG);
+                chatgpt::open(app, tx, &env);
+            })
+            .build(app)
+    });
+    let expanded = draft.advanced || draft.tried && draft.id_problem(app).is_some();
+    let advanced = Button::new(t!(app, "Advanced"))
+        .key("add-advanced")
+        .size(ButtonSize::Sm)
+        .kind(ButtonKind::GhostMuted)
+        .lead_el(disclosure_chevron(app, expanded, 14.0))
+        .on_press(move |app, tx| {
+            if let Some(draft) = draft_mut(app, number) {
+                draft.advanced = !expanded;
+            }
+            tx.animated();
+        });
+    let mut rows = vec![id.build(app)];
+    if !is_acp {
+        rows.extend(form(app, draft));
+    }
+    col()
+        .w_full()
+        .gap(12.0)
+        .items_start()
+        .children(agent)
+        .children(chatgpt)
+        .children(accounts_note(app, &draft.env, draft.driver.id))
+        .child(panel(app, [label.build(app), colour.build(app)]))
+        .child(advanced.build(app))
+        .child(motion::expand("add-advanced-panel", expanded, panel(app, rows)))
 }
 
 /// The draft a field of this opening writes to. The dialog keeps it until the next one opens, and
@@ -382,32 +381,15 @@ fn footer(app: &App, dialog: Dialog, draft: &Draft) -> Dialog {
             .disabled(busy)
             .on_press(move |app, tx| go_to(app, tx, number, step))
     };
-    if step == 0 && draft.driver.id == "codex" {
-        let label = if draft.saving { "Adding..." } else { "Sign in to Codex" };
-        let sign_in = Button::new(t!(app, label))
-            .key("add-sign-in")
-            .primary()
-            .disabled(busy || draft.id_problem(app).is_some())
-            .on_press(move |app, tx| save(app, tx, number, true));
-        let configure = next(t!(app, "Configure manually"), "add-configure", 1);
-        return dialog.action(configure.kind(ButtonKind::Outline)).action(sign_in);
+    if step == 0 {
+        return dialog.action(next(t!(app, "Next"), "add-next", 1).primary());
     }
-    let last = if draft.is_acp() { 1 } else { 2 };
-    if step < last {
-        return dialog.action(next(t!(app, "Next"), "add-next", step + 1).primary());
-    }
-    let label = if draft.saving {
-        "Adding..."
-    } else if draft.is_acp() && !draft.is_local() {
-        "Continue to sign-in"
-    } else {
-        "Add instance"
-    };
+    let label = if draft.saving { "Adding…" } else { "Add provider" };
     let save = Button::new(t!(app, label))
         .key("add-save")
         .primary()
         .disabled(busy)
-        .on_press(move |app, tx| save(app, tx, number, false));
+        .on_press(move |app, tx| save(app, tx, number));
     dialog.action(save)
 }
 
@@ -427,7 +409,12 @@ fn account(app: &App, dialog: Dialog, target: &Target) -> Dialog {
         (Some(row_now), Some(provider)) if installs => {
             setup::view(app, target, row_now, Some(provider), &row_now.label(Some(provider)))
         }
-        (_, Some(provider)) if has_methods || signed_in => {
+        (_, Some(provider))
+            if has_methods
+                || signed_in
+                || sign_in::can_manage(provider)
+                || auth.is_some_and(Auth::is_active) =>
+        {
             vec![sign_in::view(app, target, provider)]
         }
         _ => {

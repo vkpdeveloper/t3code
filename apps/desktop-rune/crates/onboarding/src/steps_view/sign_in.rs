@@ -10,6 +10,7 @@ use t3_ui::{
 };
 
 use super::{At, Body, Open, button};
+use crate::agents;
 use crate::setup;
 use crate::steps::{Auth, AuthPhase, Field, Interaction, SignIn, Via};
 
@@ -20,6 +21,11 @@ pub fn sign_in(open: Open, body: Body, status: SignIn, message: Option<String>) 
         let retry = button("retry-auth", t(app, "Retry", &[])).primary();
         let retry = retry.on_press(move |app, tx| setup::retry_auth(app, tx, &id)).build(app);
         return body.error(error).actions(std::iter::once(retry).chain(other_ways(open))).done();
+    }
+    if status == SignIn::Unsupported {
+        let words =
+            "This sign-in step needs a newer version of T3 Code. Update the app and try again.";
+        return body.error(t(app, words, &[])).actions(other_ways(open)).done();
     }
     let failed = agent.sign_in_error.is_some() || status == SignIn::Failed;
     let body = if failed {
@@ -311,6 +317,24 @@ pub fn credentials(open: Open, interaction: &str, fields: &[Field]) -> El {
         .on_press(send.clone())
         .build(app);
     col().w_full().max_w(448.0).mt(8.0).gap(10.0).children(inputs).child(row().child(finish))
+}
+
+pub fn plaintext(open: Open, body: Body, interaction: &str) -> El {
+    let Open { app, provider, agent, home } = open;
+    let label = app.environments.get(home).map_or_else(String::new, |it| it.label.clone());
+    let args = [("provider", agents::name(provider).into()), ("environment", label.into())];
+    let question = "{provider} found no system keychain on {environment}. It can save your sign-in in a file there without encryption. Anyone who can read your files could use it.";
+    let choice = |key: &'static str, label: &str, allow: bool| {
+        let (id, interaction) = (provider.instance_id.clone(), interaction.to_owned());
+        button(key, t(app, label, &[])).disabled(agent.form.pending).on_press(move |app, tx| {
+            let response = json!({"type": "plaintextStorage", "allow": allow});
+            let answer = json!({"interactionId": interaction, "response": response});
+            setup::answer(app, tx, &id, "provider.auth.respond", answer);
+        })
+    };
+    let save = choice("plaintext-save", "Save without encryption", true).build(app);
+    let skip = choice("plaintext-skip", "Don't save", false).ghost().build(app);
+    finish(open, body.note(t(app, question, &args)).actions([save, skip]))
 }
 
 /// The error of the last thing the person did on this step.

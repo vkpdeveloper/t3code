@@ -105,6 +105,13 @@ impl Thread {
         self.activity().is_some_and(Status::is_active)
     }
 
+    /// A failed turn can leave work to stop, but cannot be steered.
+    pub fn can_stop(&self) -> bool {
+        self.is_working()
+            || !self.pending_background_tasks.is_empty()
+            || self.background_work_refused
+    }
+
     /// When the current stretch of work began, for elapsed time.
     pub fn working_since(&self) -> Option<Timestamp> {
         let since = self.activity_run_started_at.or(self.latest_run_started_at);
@@ -141,13 +148,22 @@ impl Thread {
             .max()
     }
 
+    /// A quiet check leaves the previous report in place. Older servers omit its time.
+    pub fn result_at(&self) -> Option<Timestamp> {
+        if matches!(self.status, Status::Interrupted | Status::Cancelled) {
+            None
+        } else if self.latest_run_quiet == Some(true) {
+            self.last_result_at
+        } else {
+            self.latest_run_completed_at
+        }
+    }
+
     /// Whether it finished since the user last looked.
     pub fn is_unread(&self) -> bool {
-        !matches!(self.status, Status::Interrupted | Status::Cancelled)
-            && self.latest_run_quiet != Some(true)
+        self.latest_run_id.is_some()
             && self.last_visited_at.is_some()
-            && self.latest_run_id.is_some()
-            && self.latest_run_completed_at > self.last_visited_at
+            && self.result_at() > self.last_visited_at
     }
 
     /// Whether its latest run failed since the user last looked.

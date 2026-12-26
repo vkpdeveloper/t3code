@@ -179,11 +179,8 @@ fn list(
         .virtual_row_estimates(estimates)
         .virtual_row_estimates_version(laid.version)
         .on_visible_rows_detail(visible)
-        .selection_group(true)
-        .selection_menu(
-            move |app, ctx, menu| select::menu(app, pane, ctx, menu),
-            move |app, id, ctx, tx| select::picked(app, pane, id, ctx, tx),
-        );
+        .selection_group(true);
+    let rows = select::area(app, rows, thread, rows_key(pane), None);
     let lane = if lane.is_finite() { col().w_full().max_w(lane) } else { col().w_full() };
     let page = col()
         .w_full()

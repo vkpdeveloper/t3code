@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::io::ErrorKind;
-use std::net::TcpStream;
+use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Weak};
@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use polling::{Event, Events, Poller};
 use serde_json::{Value, json};
+use tungstenite::client::IntoClientRequest;
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
@@ -120,6 +121,7 @@ struct Shared {
     commands: Sender<Command>,
     poller: Arc<Poller>,
     next_id: AtomicU64,
+    frames: Arc<AtomicU64>,
 }
 
 impl Shared {
@@ -164,13 +166,14 @@ impl Client {
         on_close: impl FnOnce(String) + Send + 'static,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let separator = if url.contains('?') { '&' } else { '?' };
-        let (socket, _) = tungstenite::connect(format!("{url}{separator}frameParts=1"))?;
+        let socket = dial(format!("{url}{separator}frameParts=1"))?;
         tcp(&socket)?.set_nonblocking(true)?;
-        tcp(&socket)?.set_nodelay(true)?;
 
         let poller = Arc::new(Poller::new()?);
         let (commands, inbox) = channel();
+        let frames = Arc::new(AtomicU64::new(0));
         let mut connection = Connection {
+            frames: Arc::clone(&frames),
             socket,
             poller: Arc::clone(&poller),
             inbox,
@@ -186,7 +189,12 @@ impl Client {
             drop(connection);
             on_close(why);
         })?;
-        Ok(Self(Arc::new(Shared { commands, poller, next_id: AtomicU64::new(1) })))
+        Ok(Self(Arc::new(Shared { commands, poller, frames, next_id: AtomicU64::new(1) })))
+    }
+
+    /// Any traffic since a probe started proves the socket is still alive.
+    pub fn frames_received(&self) -> u64 {
+        self.0.frames.load(Ordering::Relaxed)
     }
 
     pub fn call(
@@ -217,6 +225,38 @@ impl Client {
 
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
+fn dial(mut url: String) -> Result<Socket, Box<dyn std::error::Error + Send + Sync>> {
+    // Keep the same redirect limit as tungstenite::connect.
+    let mut redirects = 3;
+    loop {
+        // A discarded dial must also finish when the peer accepts TCP but never upgrades.
+        let limit = Duration::from_secs(15);
+        let request = url.as_str().into_client_request()?;
+        let uri = request.uri();
+        let host = uri.host().ok_or("missing socket host")?.trim_matches(['[', ']']);
+        let port = uri.port_u16().unwrap_or(if uri.scheme_str() == Some("wss") { 443 } else { 80 });
+        let mut addresses = (host, port).to_socket_addrs()?;
+        let stream = addresses
+            .find_map(|addr| TcpStream::connect_timeout(&addr, limit).ok())
+            .ok_or("could not connect to the server")?;
+        stream.set_read_timeout(Some(limit))?;
+        stream.set_write_timeout(Some(limit))?;
+        stream.set_nodelay(true)?;
+        match tungstenite::client_tls(request, stream) {
+            Ok((socket, _)) => return Ok(socket),
+            Err(tungstenite::HandshakeError::Failure(tungstenite::Error::Http(reply)))
+                if reply.status().is_redirection()
+                    && redirects > 0
+                    && reply.headers().contains_key("Location") =>
+            {
+                redirects -= 1;
+                url = reply.headers()["Location"].to_str()?.to_owned();
+            }
+            Err(error) => return Err(Box::new(error)),
+        }
+    }
+}
+
 fn tcp(socket: &Socket) -> std::io::Result<&TcpStream> {
     match socket.get_ref() {
         MaybeTlsStream::Plain(stream) => Ok(stream),
@@ -226,6 +266,7 @@ fn tcp(socket: &Socket) -> std::io::Result<&TcpStream> {
 }
 
 struct Connection {
+    frames: Arc<AtomicU64>,
     socket: Socket,
     poller: Arc<Poller>,
     inbox: Receiver<Command>,
@@ -268,7 +309,11 @@ impl Connection {
             }
             // Read to WouldBlock every time: TLS can hold decrypted data the poller cannot see.
             loop {
-                match self.socket.read() {
+                let frame = self.socket.read();
+                if frame.is_ok() {
+                    self.frames.fetch_add(1, Ordering::Relaxed);
+                }
+                match frame {
                     Ok(Message::Text(text)) => {
                         last_frame = Instant::now();
                         pinged = None;

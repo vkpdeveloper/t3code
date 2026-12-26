@@ -54,6 +54,8 @@ pub struct Machine {
     pub zone: Option<String>,
     pub pets: PetLibrary,
     pub jobs: Vec<PetJob>,
+    /// How each bot last looked, to tell its news.
+    pub heard: HashMap<Id, crate::notices::Heard>,
     streams: HashMap<&'static str, Subscription>,
     /// Goes up when the connection is replaced, so an old stream's end is not retried.
     connection: u64,
@@ -108,6 +110,11 @@ pub struct Bots {
     /// Threads whose bot is being told to stop watching.
     pub unwatching: HashSet<ThreadRef>,
     pub on_page: bool,
+    /// The bots' notices in the window, oldest first.
+    pub shown: Vec<crate::notices::Shown>,
+    pub shown_count: u64,
+    /// Takes what a field still sends after its notice closed.
+    pub no_draft: TextEdit,
 }
 
 pub fn state(app: &mut App) -> &mut Bots {
@@ -183,6 +190,7 @@ pub fn register(app: &mut App) {
         connect(app, tx, &changed.environment);
     });
     app.on::<t3_store::DetailChanged>(|app, tx, changed| {
+        crate::notices::chat_changed(app, tx, &changed.0);
         read_what_ended(app, tx, &changed.0);
         crate::details::run_changed(app, &changed.0);
     });
@@ -201,6 +209,7 @@ fn connect(app: &mut App, tx: &mut Tx, environment: &EnvironmentId) {
     if !server::settings(app, environment).bots_enabled {
         state(app).machines.remove(environment);
         sync_chat(app, tx);
+        crate::notices::review(app, tx);
         return;
     }
     let machine = state(app).machines.entry(environment.clone()).or_default();
@@ -278,6 +287,7 @@ fn take(
             state(app).chat_changed();
             sync_chat(app, tx);
             crate::details::bots_changed(app);
+            crate::notices::look(app, tx, environment);
         }
         "bots.subscribeLive" => {
             let rows = |value: &mut Value, key: &str| match value.get_mut(key).map(Value::take) {
@@ -418,6 +428,8 @@ pub fn sync_chat(app: &mut App, tx: &mut Tx) {
     follow_chat(app);
     crate::details::load(app, tx);
     tx.scroll_to_bottom("bot-chat");
+    crate::notices::opened(app, tx, &thread);
+    app.emit(tx, crate::notices::ChatOpened(thread));
 }
 
 fn follow_chat(app: &mut App) {
@@ -577,5 +589,6 @@ pub fn put(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, changed: Bot
     state(app).chat_changed();
     sync_chat(app, tx);
     crate::details::bots_changed(app);
+    crate::notices::look(app, tx, environment);
     tx.animated();
 }

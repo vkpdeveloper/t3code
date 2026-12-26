@@ -1,6 +1,5 @@
 //! The requests this app makes to a server before it has a socket. All of them block.
 
-use std::sync::mpsc::channel;
 use std::time::Duration;
 
 use serde::Deserialize;
@@ -9,7 +8,7 @@ use t3_core::session::Session;
 use t3_core::{Environment, EnvironmentId};
 use ureq::Agent;
 
-use crate::connection::{Blocked, Failure, FailureKind, Link, OnClose};
+use crate::connection::{Blocked, ConnectionEvents, Failure, Link, OnClose};
 use crate::message::Message;
 
 /// `ORCHESTRATION_PROTOCOL_VERSION` in `packages/contracts/src/environment.ts`.
@@ -76,12 +75,20 @@ pub fn answers(http_base: &str, limit: Duration) -> bool {
 }
 
 /// Trades a one-time credential for an access token.
-pub fn sign_in(http_base: &str, credential: &str) -> Result<String, Failure> {
+pub fn sign_in(
+    http_base: &str,
+    credential: &str,
+    events: Option<&mut ConnectionEvents>,
+) -> Result<String, Failure> {
     let (http_base, credential) = (http_base.to_owned(), credential.to_owned());
-    within(CONNECT_LIMIT, move || {
+    let exchange = move || {
         let session = Session::sign_in(&http_base, &credential);
         session.map(|session| session.access_token).map_err(|error| failure(&*error))
-    })
+    };
+    match events {
+        Some(events) => events.within(CONNECT_LIMIT, exchange),
+        None => exchange(),
+    }
 }
 
 /// Checks the server, then opens its socket.
@@ -90,10 +97,11 @@ pub fn open(
     access_token: &str,
     expected: Option<&str>,
     on_close: OnClose,
+    events: &mut ConnectionEvents,
 ) -> Result<Link, Failure> {
     let (http_base, access_token) = (trim(http_base).to_owned(), access_token.to_owned());
     let expected = expected.map(str::to_owned);
-    within(CONNECT_LIMIT, move || {
+    events.within(CONNECT_LIMIT, move || {
         let descriptor = Descriptor::fetch(&http_base)?;
         descriptor.check(expected.as_deref())?;
         let session = Session { http_base, access_token };
@@ -160,25 +168,6 @@ fn failure(error: &(dyn std::error::Error + Send + Sync + 'static)) -> Failure {
         500 => transient("The environment could not authorize the connection."),
         _ => transient("The machine did not answer."),
     }
-}
-
-/// Gives up on a server that accepts a connection and then says nothing. The abandoned thread ends
-/// with its request, and a socket it still opens closes at once.
-fn within<T: Send + 'static>(
-    limit: Duration,
-    run: impl FnOnce() -> Result<T, Failure> + Send + 'static,
-) -> Result<T, Failure> {
-    let (done, result) = channel();
-    std::thread::spawn(move || {
-        let _ = done.send(run());
-    });
-    result.recv_timeout(limit).unwrap_or_else(|_| {
-        Err(Failure {
-            kind: FailureKind::Transient,
-            message: "The machine did not answer.".into(),
-            detail: Some("timed out".into()),
-        })
-    })
 }
 
 fn agent(limit: Duration) -> Agent {

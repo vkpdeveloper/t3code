@@ -170,6 +170,7 @@ fn name(driver: &str) -> &str {
         "cursor" => "Grok Build",
         "grok" => "Grok Build (legacy ACP)",
         "fx" => "fx",
+        "githubCopilot" => "GitHub Copilot",
         "kiro" => "Kiro",
         "muse" => "Muse Code",
         "acpRegistry" => "ACP Registry",

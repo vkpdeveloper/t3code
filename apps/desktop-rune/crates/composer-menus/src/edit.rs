@@ -64,6 +64,7 @@ pub enum Action {
     /// Starts a fresh session.
     Clear,
     UsageLimits,
+    Wrapped,
 }
 
 /// `[name](path)`, as files are written in messages.

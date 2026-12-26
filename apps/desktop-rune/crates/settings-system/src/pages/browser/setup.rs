@@ -100,12 +100,17 @@ fn computer(app: &mut App) -> Option<&mut Setup<Mac>> {
     app.get_mut::<Setups>().computer.as_mut()
 }
 
-fn machines(app: &App, only_macs: bool) -> Vec<Machine> {
+const BROWSER_USE: &str = "enableBrowserUse";
+const COMPUTER_USE: &str = "enableAgentComputerUse";
+
+/// The chosen servers that have the setting `key`.
+fn machines(app: &App, key: &str, only_macs: bool) -> Vec<Machine> {
     let is_mac = |id: &EnvironmentId| {
         let environment = server::config(app, id).and_then(|config| config.get("environment"));
         environment.is_some_and(|environment| environment["platform"]["os"] == "darwin")
     };
-    let connected = Scoped::new(app).environments();
+    let connected = Scoped::new(app).having(app, key).map(|scoped| scoped.environments());
+    let connected = connected.unwrap_or_default();
     let wanted = connected.into_iter().filter(|id| !only_macs || is_mac(id));
     wanted.map(|id| (id.clone(), scope::environment_label(app, &id))).collect()
 }
@@ -119,8 +124,8 @@ fn switch_row(
     field: Field<bool>,
     unfinished: bool,
     open: fn(&mut App, &mut Tx),
-) -> El {
-    let scoped = Scoped::new(app);
+) -> Option<El> {
+    let scoped = Scoped::new(app).having(app, wire)?;
     let shown = scoped.shown(app, field.get);
     let title = t(app, title, &[]);
     let setup = (shown.value && !scoped.targets.is_empty()).then(|| {
@@ -142,27 +147,27 @@ fn switch_row(
         });
     let control = row().gap(8.0).items_center().children(setup).child(toggle.switch(app));
     let row = scoped.row(app, id, &title, wire, field);
-    row.description(t(app, about, &[])).control(control).build(app)
+    Some(row.description(t(app, about, &[])).control(control).build(app))
 }
 
 pub fn browser_use(app: &App) -> Option<El> {
-    let shown = !Scoped::new(app).in_project();
-    shown.then(|| {
-        switch_row(
-            app,
-            ("browser-use", "enableBrowserUse"),
-            "Browser Use",
-            "When you ask, agents use your own browser.",
-            field!(enable_browser_use),
-            false,
-            open_browser,
-        )
-    })
+    if Scoped::new(app).in_project() {
+        return None;
+    }
+    switch_row(
+        app,
+        ("browser-use", BROWSER_USE),
+        "Browser Use",
+        "When you ask, agents use your own browser.",
+        field!(enable_browser_use),
+        false,
+        open_browser,
+    )
 }
 
 /// It runs only on a Mac, so the row shows only when a Mac is among the chosen servers.
 pub fn computer_use(app: &App) -> Option<El> {
-    if Scoped::new(app).in_project() || machines(app, true).is_empty() {
+    if Scoped::new(app).in_project() || machines(app, COMPUTER_USE, true).is_empty() {
         return None;
     }
     let mac = app.get::<Setups>().mac.as_ref().map(|(_, mac)| mac);
@@ -174,21 +179,23 @@ pub fn computer_use(app: &App) -> Option<El> {
     } else {
         "When you ask, agents see and use the apps on your Mac."
     };
-    Some(switch_row(
+    switch_row(
         app,
-        ("agent-computer-use", "enableAgentComputerUse"),
+        ("agent-computer-use", COMPUTER_USE),
         "Computer Use",
         about,
         field!(enable_agent_computer_use),
         unfinished,
         open_computer,
-    ))
+    )
 }
 
 /// Asks the first Mac whether Computer Use is ready, for the row.
 pub fn check_mac(app: &mut App, _: &mut Tx) {
     let on = Scoped::new(app).shown(app, |settings| settings.enable_agent_computer_use).value;
-    let Some((mac, _)) = machines(app, true).into_iter().next().filter(|_| on) else { return };
+    let Some((mac, _)) = machines(app, COMPUTER_USE, true).into_iter().next().filter(|_| on) else {
+        return;
+    };
     app.call(&mac.clone(), "computerUse.status", json!({}), move |app, _, answer| {
         let state = answer.ok().and_then(|answer| Mac::deserialize(answer).ok());
         app.get_mut::<Setups>().mac = state.map(|state| (mac, state));
@@ -196,7 +203,7 @@ pub fn check_mac(app: &mut App, _: &mut Tx) {
 }
 
 fn open_browser(app: &mut App, tx: &mut Tx) {
-    app.get_mut::<Setups>().browser = Setup::new(machines(app, false));
+    app.get_mut::<Setups>().browser = Setup::new(machines(app, BROWSER_USE, false));
     if browser(app).is_some() {
         t3_ui::open(app, tx, BROWSER);
         read_browsers(app);
@@ -204,7 +211,7 @@ fn open_browser(app: &mut App, tx: &mut Tx) {
 }
 
 fn open_computer(app: &mut App, tx: &mut Tx) {
-    app.get_mut::<Setups>().computer = Setup::new(machines(app, true));
+    app.get_mut::<Setups>().computer = Setup::new(machines(app, COMPUTER_USE, true));
     if computer(app).is_some() {
         t3_ui::open(app, tx, COMPUTER);
         read_mac(app);
@@ -234,7 +241,7 @@ fn read_mac(app: &mut App) {
     app.call(&asked.clone(), "computerUse.status", json!({}), move |app, _, answer| {
         let answer = answer.map_err(|error| words::why(app, &error));
         let state = answer.and_then(|it| Mac::deserialize(it).map_err(|error| error.to_string()));
-        if let (Ok(state), Some((mac, _))) = (&state, machines(app, true).first())
+        if let (Ok(state), Some((mac, _))) = (&state, machines(app, COMPUTER_USE, true).first())
             && *mac == asked
         {
             app.get_mut::<Setups>().mac = Some((asked.clone(), *state));

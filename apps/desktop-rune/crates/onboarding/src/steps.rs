@@ -99,6 +99,9 @@ pub enum Interaction {
         id: String,
         fields: Vec<Field>,
     },
+    PlaintextStorage {
+        id: String,
+    },
     Terminal {},
     /// A kind newer than this app.
     #[serde(other)]
@@ -179,6 +182,7 @@ pub enum SignIn {
     Starting,
     Verifying,
     Failed,
+    Unsupported,
     Stopped,
 }
 
@@ -217,6 +221,10 @@ pub enum Step {
     Credentials {
         interaction: String,
         fields: Vec<Field>,
+    },
+    /// The computer has no keychain to save the sign-in in.
+    Plaintext {
+        interaction: String,
     },
 }
 
@@ -288,8 +296,14 @@ fn sign_in_steps(auth: Option<&Auth>) -> Vec<Step> {
                 vec![open, Step::PasteCode { host: host(url), via }]
             }
         },
+        Some(Interaction::PlaintextStorage { id }) => {
+            vec![Step::Plaintext { interaction: id.clone() }]
+        }
         Some(Interaction::Terminal {}) => vec![Step::TerminalSignIn],
-        Some(Interaction::Unknown) | None => {
+        Some(Interaction::Unknown) => {
+            vec![Step::SignIn { status: SignIn::Unsupported, message: None }]
+        }
+        None => {
             let checking = auth.phase == AuthPhase::Verifying;
             let status = if checking { SignIn::Verifying } else { SignIn::Starting };
             vec![Step::SignIn { status, message: auth.message.clone() }]
@@ -375,6 +389,6 @@ mod tests {
         let state =
             auth(json!({"phase": "starting", "interaction": {"type": "passkey", "id": "x"}}));
         let (list, _) = steps(Phase::SignIn, Some(&state), Marks::default(), true);
-        assert_eq!(list[1], Step::SignIn { status: SignIn::Starting, message: None });
+        assert_eq!(list[1], Step::SignIn { status: SignIn::Unsupported, message: None });
     }
 }

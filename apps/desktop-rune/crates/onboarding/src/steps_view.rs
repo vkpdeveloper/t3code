@@ -39,6 +39,7 @@ impl Step {
             Step::CopyCode { .. } => "copy-code",
             Step::EnterCode { .. } => "enter-code",
             Step::Credentials { .. } => "credentials",
+            Step::Plaintext { .. } => "plaintext",
         }
     }
 }
@@ -213,6 +214,10 @@ fn body(open: Open, step: &Step, at: At) -> El {
             }
             let body = body.child(sign_in::credentials(open, interaction, fields));
             sign_in::finish(open, body.actions(sign_in::other_ways(open)))
+        }
+        Step::Plaintext { interaction } => {
+            let body = Body::new(open, at, t(app, "Save your sign-in", &[]));
+            if is_current { sign_in::plaintext(open, body, interaction) } else { body.done() }
         }
     }
 }

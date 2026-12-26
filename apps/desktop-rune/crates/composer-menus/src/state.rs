@@ -11,6 +11,7 @@ use t3_store::Store;
 use crate::catalog::{self, Place, Scans};
 use crate::edit::{Accepted, Edit, skill_instructions};
 use crate::files::{self, Files};
+use crate::fold::fold;
 use crate::items::{self, Around, Item, Pick};
 use crate::links::{self, Links};
 use crate::pulls::{self, Pulls};
@@ -80,6 +81,10 @@ pub struct Menu {
 }
 
 impl Menu {
+    pub fn shown(&self) -> bool {
+        self.open.as_ref().is_some_and(|trigger| !self.items.is_empty() || !trigger.multiword())
+    }
+
     pub fn lit(&self) -> usize {
         let at = |id: &String| self.items.iter().position(|item| item.id == *id);
         self.lit.as_ref().and_then(at).unwrap_or(0)
@@ -142,6 +147,7 @@ pub fn update(
         return;
     }
     let menu = menus.by_thread.entry(thread.clone()).or_default();
+    let found = found.or_else(|| menu.open.as_ref()?.continued(&menu.text, text, caret));
     if menu.text != text {
         text.clone_into(&mut menu.text);
     }
@@ -198,7 +204,12 @@ pub fn dismiss(app: &mut App, thread: &ThreadRef) {
 }
 
 pub fn is_open(app: &App, thread: &ThreadRef) -> bool {
-    app.get::<Menus>().open(thread).is_some()
+    app.get::<Menus>().open(thread).is_some_and(Menu::shown)
+}
+
+/// A search can still be waiting for a matching name while the list is hidden.
+pub fn active_kind(app: &App, thread: &ThreadRef) -> Option<Kind> {
+    Some(app.get::<Menus>().open(thread)?.open.as_ref()?.kind)
 }
 
 /// Lights the row `by` places further, going round at the ends.
@@ -224,6 +235,9 @@ pub fn light(app: &mut App, thread: &ThreadRef, id: &str) {
 /// Give the editor's keys here first. True when the list used the key.
 pub fn on_key(app: &mut App, tx: &mut Tx, thread: &ThreadRef, event: &KeyEvent) -> bool {
     let Some(menu) = app.get::<Menus>().open(thread) else { return false };
+    if !menu.shown() {
+        return false;
+    }
     let any = !menu.items.is_empty();
     let mods = event.mods;
     let plain = !(mods.shift || mods.cmd || mods.alt || mods.ctrl || mods.logo);
@@ -346,7 +360,7 @@ fn search(app: &mut App, thread: &ThreadRef, opened: bool) {
     };
     let Some((cwd, project, _)) = place(app, thread) else { return };
     match trigger.kind {
-        Kind::Mention => files::search(app, thread, cwd, &trigger.query, opened),
+        Kind::Mention => files::search(app, thread, cwd, trigger.search(), opened),
         Kind::PullRequest => {
             let repository =
                 project.and_then(|project| pulls::repository(app, &thread.environment, &project));
@@ -377,7 +391,7 @@ pub fn rebuild(app: &mut App, thread: &ThreadRef) {
     if matches!(trigger.kind, Kind::Command | Kind::Skill) {
         read_catalog(app, thread);
     }
-    let (items, note) = build(app, thread, &trigger);
+    let (mut items, note) = build(app, thread, &trigger);
     let connected = app.environments.contains_key(&thread.environment);
     if let Some(menu) = app.get_mut::<Menus>().find(thread) {
         let waiting = connected
@@ -386,6 +400,23 @@ pub fn rebuild(app: &mut App, thread: &ThreadRef) {
                 Kind::PullRequest => menu.pulls.is_pending(),
                 Kind::Command | Kind::Skill => false,
             };
+        if trigger.multiword() {
+            let Some(active) = menu.open.as_mut() else { return };
+            let named = |words: &str| {
+                let folded = fold(words);
+                items.iter().any(|item| item.matches_name(&folded))
+            };
+            if !active.settle(waiting, named) {
+                menu.close();
+                return;
+            }
+            if active.search() != trigger.search() {
+                search(app, thread, false);
+                return rebuild(app, thread);
+            }
+            let typed = fold(&trigger.query);
+            items.retain(|item| item.matches_name(&typed));
+        }
         menu.room = if waiting { menu.room.max(items.len()) } else { items.len() };
         menu.items = items;
         menu.note = note;
@@ -406,7 +437,7 @@ fn read_catalog(app: &mut App, thread: &ThreadRef) {
 
 fn build(app: &App, thread: &ThreadRef, trigger: &Trigger) -> (Vec<Item>, String) {
     let Some(menu) = app.get::<Menus>().open(thread) else { return Default::default() };
-    let query = trigger.query.trim();
+    let query = trigger.search().trim();
     let none = catalog::Catalog::default();
     let catalog = menu.catalog.as_ref().unwrap_or(&none);
     let or_waiting =

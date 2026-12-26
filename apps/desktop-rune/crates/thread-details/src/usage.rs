@@ -157,6 +157,7 @@ fn driver_name(driver: &str) -> &str {
         "claudeAgent" => "Claude",
         "acpRegistry" => "ACP Registry",
         "cursor" => "Grok Build",
+        "githubCopilot" => "GitHub Copilot",
         "kiro" => "Kiro",
         "muse" => "Muse Code",
         "pi" => "Pi",

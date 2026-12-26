@@ -55,6 +55,7 @@ pub fn provider<'a>(
         "codex" => "Codex",
         "opencode" => "OpenCode",
         "cursor" | "grok" => "Grok Build",
+        "githubCopilot" => "GitHub Copilot",
         "kiro" => "Kiro",
         "pi" => "Pi",
         "muse" => "Muse Code",

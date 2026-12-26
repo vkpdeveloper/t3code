@@ -1,5 +1,4 @@
-//! Pages an agent or a tool puts in the chat, live, where the computer has a web view. Without
-//! one ([`t3_web_view::supported`]) the chat shows what it did before.
+//! Pages in the chat. Where a system web view is unavailable, HTML is a read-only document.
 
 mod full;
 mod host;

@@ -41,6 +41,8 @@ pub fn register(app: &mut App) {
 
 pub fn configure(app: rune::App<App>) -> rune::App<App> {
     let handle = app.handle();
+    #[cfg(any(windows, target_os = "linux"))]
+    let app = app.on_close_request(tray::close);
     app.on_ready(move |_| {
         handle.update_if(|app: &mut App, _| {
             start(app);

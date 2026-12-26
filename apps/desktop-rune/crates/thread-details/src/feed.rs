@@ -93,6 +93,7 @@ wire! {
         pub viewer_permissions: PullPermissions,
         /// Absent means the host did not say, which allows every method.
         pub merge_capabilities: Option<BTreeMap<String, bool>>,
+        pub unresolved_threads_block_merge: bool,
     }
 
     pub struct PullCapabilities {

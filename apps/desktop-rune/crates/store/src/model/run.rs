@@ -72,6 +72,7 @@ records! {
         pub parent_node_id: Option<Id>,
         /// `app_owned` or `provider_native`.
         pub origin: Id,
+        pub native_task_ref: Option<ProviderRef>,
         pub driver: Id,
         pub provider_instance_id: Id,
         pub provider_thread_id: Option<Id>,
@@ -209,6 +210,8 @@ records! {
 
     pub struct ProviderRef {
         pub driver: Id,
+        pub strength: Id,
+        pub native_id: Option<Id>,
     }
 
     /// Something the agent asked the user. Its words are in the matching timeline item.
@@ -358,6 +361,23 @@ impl Run {
 }
 
 impl Subagent {
+    pub fn can_stop_workflow(&self) -> bool {
+        self.status == Status::Running
+            && &*self.origin == "provider_native"
+            && &*self.driver == "claudeAgent"
+            && self.native_task_ref.as_ref().is_some_and(|task| task.native_id.is_some())
+    }
+
+    pub fn can_stop_native(&self) -> bool {
+        &*self.origin == "provider_native"
+            && matches!(&*self.driver, "claudeAgent" | "githubCopilot")
+            && self.run_id.is_some()
+            && self
+                .native_task_ref
+                .as_ref()
+                .is_some_and(|task| &*task.strength == "strong" && task.native_id.is_some())
+    }
+
     /// The status to show: one that parked between tasks is waiting, not idle.
     pub fn display_status(&self) -> Status {
         match self.status {

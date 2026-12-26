@@ -66,9 +66,24 @@ fn beta(app: &App) -> Vec<El> {
             "Tint a thread group and its threads with the group's icon color.",
             field!(sidebar_thread_group_tint),
         ),
+    ]);
+    rows.extend(scoped.having(app, "botsEnabled").map(|scoped| {
         scoped
             .switch(app, "bots", "botsEnabled", "Keep long-lived agents with one job each, in the sidebar. A bot has its own thread, memory and files on this machine, and can run on a schedule. Turn it on for each machine.", field!(bots_enabled))
-            .build(app),
+            .build(app)
+    }));
+    #[cfg(any(windows, target_os = "linux"))]
+    rows.push(device_switch(
+        app,
+        "keep-running-in-tray",
+        if cfg!(target_os = "linux") {
+            "Closing the window keeps T3 Code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon. If your desktop has no system tray, closing the window quits T3 Code."
+        } else {
+            "Closing the window keeps T3 Code running in the system tray, so agents and remote connections keep working. Open or quit it from the tray icon."
+        },
+        field!(keep_running_in_tray),
+    ));
+    rows.extend([
         device_switch(
             app,
             "thread-popout-windows",
@@ -103,9 +118,24 @@ fn beta(app: &App) -> Vec<El> {
             .build(app),
     );
     if everywhere_can(app, &scoped, "fastWorktreeCheckout") {
+        let about = if scoped
+            .targets
+            .iter()
+            .any(|target| server::capability(app, &target.environment, "createWorktreeAhead"))
+        {
+            "On Windows and Linux, prepares a new thread’s worktree while you type. If you don’t send, it’s deleted after five minutes. On a Mac, clones new worktrees from a cached checkout, which is deleted when you turn this off."
+        } else {
+            "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache."
+        };
         rows.push(
             scoped
-                .switch(app, "worktree-fast-checkout", "fastWorktreeCheckout", "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.", field!(fast_worktree_checkout))
+                .switch(
+                    app,
+                    "worktree-fast-checkout",
+                    "fastWorktreeCheckout",
+                    about,
+                    field!(fast_worktree_checkout),
+                )
                 .build(app),
         );
     }

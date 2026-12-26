@@ -54,15 +54,18 @@ pub(crate) fn primary(app: &App, thread: &ThreadRef) -> Primary {
         || dictation::is_busy(app, thread);
     match (has_content, stop::can_stop(app, thread)) {
         (false, true) => Primary::Stop,
-        (true, true) if mode(app, thread, false) == SendMode::Queue => Primary::Queue,
-        (true, true) => Primary::Steer,
+        (true, true) => match mode(app, thread, false) {
+            SendMode::Auto => Primary::Send,
+            SendMode::Queue => Primary::Queue,
+            _ => Primary::Steer,
+        },
         (false, false) if can_resume(app, thread) => Primary::Resume,
         _ => Primary::Send,
     }
 }
 
 pub(crate) fn mode(app: &App, thread: &ThreadRef, alternate: bool) -> SendMode {
-    if !stop::can_stop(app, thread) {
+    if !app.get::<Store>().thread(thread).is_some_and(|row| row.is_working()) {
         return SendMode::Auto;
     }
     let detail = app.get::<Store>().detail(thread);
@@ -242,7 +245,9 @@ pub(crate) fn launches(app: &App, thread: &ThreadRef) -> bool {
 }
 
 fn fail(app: &mut App, tx: &mut Tx, thread: &ThreadRef, reason: String) {
-    app.get_mut::<Composer>().draft_mut(thread).error = Some(reason);
+    let draft = app.get_mut::<Composer>().draft_mut(thread);
+    draft.error = Some(reason);
+    draft.background_refusal = false;
     tx.animated();
 }
 
@@ -369,7 +374,11 @@ fn dispatch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, how: How
     let place = thread.clone();
     t3_store::send_message(app, tx, thread, message, move |app, tx, result| match result {
         Ok(()) => t3_model_picker::sent(app, &place, &choice),
-        Err(error) => sent.give_back(app, tx, &place, words(&error)),
+        Err(error) => {
+            sent.give_back(app, tx, &place, words(&error));
+            app.get_mut::<Composer>().draft_mut(&place).background_refusal =
+                t3_store::is_background_work_refusal(&error);
+        }
     });
     if t3_core::ChatPane::Side.thread(app) == Some(thread) {
         return;
@@ -515,6 +524,13 @@ fn launch_several(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, pl
 
 /// `/clear`, `/fork`, `/usage` and `/side`, which are not messages. True when it was one.
 fn run_command(app: &mut App, tx: &mut Tx, thread: &ThreadRef, prompt: &str) -> bool {
+    if prompt.eq_ignore_ascii_case("/wrapped")
+        && t3_prefs::server::any_capability(app, "wrappedHistory")
+    {
+        crate::set_text(app, tx, thread, "");
+        app.emit(tx, intent::Navigate(Route::Page("wrapped")));
+        return true;
+    }
     if prompt.eq_ignore_ascii_case("/usage-limits") && limits::meter(app, thread).is_some() {
         crate::set_text(app, tx, thread, "");
         limits::open(app, tx, thread);

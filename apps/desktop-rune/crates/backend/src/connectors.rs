@@ -3,7 +3,9 @@
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::catalog::Secrets;
-use crate::connection::{Blocked, Connector, Failure, FailureKind, Link, OnClose};
+use crate::connection::{
+    Blocked, ConnectionEvents, Connector, Failure, FailureKind, Link, OnClose,
+};
 use crate::http;
 
 /// Signs in to a server this app started, or was told to use while developing.
@@ -20,7 +22,7 @@ pub enum Credential {
 }
 
 impl Connector for OwnServer {
-    fn open(&mut self, on_close: OnClose) -> Result<Link, Failure> {
+    fn open(&mut self, on_close: OnClose, events: &mut ConnectionEvents) -> Result<Link, Failure> {
         let address = self.address.lock().unwrap_or_else(PoisonError::into_inner).clone();
         let base = address.ok_or_else(|| Failure::transient("The machine did not answer."))?;
         let token = match &self.token {
@@ -30,11 +32,13 @@ impl Connector for OwnServer {
                     Credential::Secret(secret) => crate::random::bootstrap_token(secret),
                     Credential::Once(token) => token.clone(),
                 };
-                http::sign_in(&base, &credential)?
+                // A one-time token cannot be exchanged again if we abandon its reply.
+                let interruptible = matches!(self.credential, Credential::Secret(_));
+                http::sign_in(&base, &credential, interruptible.then_some(&mut *events))?
             }
         };
         self.token = Some(token.clone());
-        http::open(&base, &token, None, on_close)
+        http::open(&base, &token, None, on_close, events)
             .inspect_err(|failure| {
                 if failure.is_sign_in() {
                     self.token = None;
@@ -59,7 +63,7 @@ pub struct Paired {
 }
 
 impl Connector for Paired {
-    fn open(&mut self, on_close: OnClose) -> Result<Link, Failure> {
+    fn open(&mut self, on_close: OnClose, events: &mut ConnectionEvents) -> Result<Link, Failure> {
         let token = self
             .secrets
             .read(&self.environment)
@@ -71,7 +75,7 @@ impl Connector for Paired {
                 let text = "The saved bearer credential is unavailable.";
                 Failure::blocked(Blocked::Authentication, text)
             })?;
-        http::open(&self.http_base, &token, Some(&self.environment), on_close)
+        http::open(&self.http_base, &token, Some(&self.environment), on_close, events)
     }
 }
 
