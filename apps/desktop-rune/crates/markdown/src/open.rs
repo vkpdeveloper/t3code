@@ -194,6 +194,9 @@ pub fn overlay(app: &App, cx: &mut Cx<App>) -> El {
     if let Some(open) = &state.table {
         layer = layer.child(crate::table::menu(app, cx, open));
     }
+    if let Some(shot) = &state.picture {
+        layer = layer.child(crate::picture::draw(app, shot));
+    }
     if let Some(viewer) = &state.viewer
         && let Some(preview) = preview(app, cx, viewer)
     {

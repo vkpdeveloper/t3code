@@ -24,11 +24,9 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
-TRACK=rune
 ICONS=$ROOT/assets/prod/black
 WINDOWS_ICON=$ROOT/assets/prod/t3-black-windows.ico
 if [[ $VERSION =~ -nightly\.[0-9]{8}\.[0-9]+$ ]]; then
-  TRACK=rune-nightly
   ICONS=$ROOT/assets/nightly/nightly
   WINDOWS_ICON=$ROOT/assets/nightly/nightly-windows.ico
 fi
@@ -51,7 +49,7 @@ stage_resources() {
 # write_manifest <suffix> <file>...: the update manifest to upload next to the files.
 # macOS and Windows have one name for both processors: join the two `files` lists first.
 write_manifest() {
-  local manifest=$OUT/$TRACK$1.yml file
+  local manifest=$OUT/rune$1.yml file
   shift
   {
     printf 'version: %s\nfiles:\n' "$VERSION"

@@ -10,6 +10,7 @@ mod links;
 mod media;
 mod open;
 mod paths;
+mod picture;
 mod plain;
 mod state;
 mod style;

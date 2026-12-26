@@ -11,6 +11,7 @@ use t3_core::{App, ThreadRef};
 
 use crate::document::{Doc, Part, Piece};
 use crate::media::Media;
+use crate::picture::Shot;
 
 /// Messages kept before the ones not drawn for longest are dropped.
 const KEPT: usize = 256;
@@ -35,6 +36,8 @@ pub enum Mark {
     Code,
     Diff,
     Table,
+    CodePicture,
+    DiffPicture,
 }
 
 pub struct Message {
@@ -55,6 +58,8 @@ pub struct State {
     pub menu: Option<LinkMenu>,
     pub table: Option<TableMenu>,
     pub viewer: Option<Viewer>,
+    /// The code a picture is being taken of.
+    pub picture: Option<Shot>,
     /// A gesture can outlive its picture by a moment, and then moves this.
     pub spare: ImageZoom,
 }
@@ -102,6 +107,7 @@ impl State {
             menu: None,
             table: None,
             viewer: None,
+            picture: None,
             spare: ImageZoom::new(),
         }
     }
