@@ -60,8 +60,8 @@ pub(crate) struct Composer {
     pub limits: Option<ThreadRef>,
     /// The used up allowance whose fallback notice was closed.
     pub quiet_fallback: Option<(String, Option<i64>)>,
-    /// The next paste keeps long text in the message.
-    pub paste_as_text: bool,
+    /// Only the composer that requested a plain paste may bypass key detection.
+    pub paste_as_text: Option<ThreadRef>,
     pub rich: bool,
     /// Shown for the moment before a thread's draft exists.
     pub blank: TextEdit,

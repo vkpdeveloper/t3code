@@ -189,7 +189,7 @@ pub(crate) fn key(app: &mut App, tx: &mut Tx, thread: &ThreadRef, event: &KeyEve
     }
     match &event.key {
         Key::Command('v') => {
-            app.get_mut::<Composer>().paste_as_text = mods.shift;
+            app.get_mut::<Composer>().paste_as_text = mods.shift.then(|| thread.clone());
             if mods.shift {
                 tx.request_paste();
             }
@@ -251,7 +251,7 @@ pub(crate) fn paste(
 ) -> bool {
     let holds_keys = t3_requests::pasted::holds_keys(app, thread);
     let composer = app.get_mut::<Composer>();
-    let as_text = std::mem::take(&mut composer.paste_as_text);
+    let as_text = composer.paste_as_text.take().as_ref() == Some(thread);
     let edit = &composer.draft_mut(thread).edit;
     let (start, end) = edit.range();
     let around = [&edit.text[..start], &edit.text[end..]];
@@ -304,4 +304,29 @@ pub(crate) fn append(
         written => format!("{}\n\n{prompt}", written.trim_end()),
     };
     crate::set_text(app, tx, thread, &whole);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_paste_does_not_bypass_key_detection_in_another_chat() {
+        let mut app = App::default();
+        app.insert(Composer::default());
+        t3_prefs::register_in(&mut app, &std::env::temp_dir().join(new_id().as_ref()));
+        t3_model_picker::register(&mut app);
+        t3_composer_menus::register(&mut app);
+        let mut tx = Tx::default();
+        let main = ThreadRef { environment: "local".into(), thread: "main".into() };
+        let side = ThreadRef { thread: "side".into(), ..main.clone() };
+        let mods = rune::Mods { ctrl: true, shift: true, ..Default::default() };
+        let event = KeyEvent { key: Key::Command('v'), mods };
+        assert!(key(&mut app, &mut tx, &main, &event));
+        let content = ClipboardContent::new(format!("ghp_{}", "aB3dEF".repeat(6)));
+        assert!(paste(&mut app, &mut tx, &side, &content));
+        let draft = &app.get::<Composer>().drafts[&side];
+        assert!(!draft.keys.is_empty());
+        assert!(draft.edit.text.is_empty());
+    }
 }
