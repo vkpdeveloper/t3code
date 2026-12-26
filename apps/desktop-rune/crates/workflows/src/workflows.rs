@@ -25,6 +25,7 @@ pub const FILTER: &str = "workflow-filter";
 #[derive(Default)]
 pub struct Workflows {
     pub visit: Visit,
+    pub panel_run: Option<Id>,
     pub clock: Clock,
     /// The server someone picked. Without one, the page shows the first that has workflows.
     pub asked: Option<EnvironmentId>,
@@ -115,6 +116,9 @@ impl Workflows {
 
     /// The run on screen, or whose steps the question on screen shows.
     pub fn shown_run(&self) -> Option<Id> {
+        if let Some(run) = &self.panel_run {
+            return Some(run.clone());
+        }
         let row = self.row()?;
         let asking = row.ask.as_ref().map(|ask| ask.question.run_id.clone());
         let own = || row.run.as_ref().map(|run| run.run_id.clone());
@@ -138,16 +142,25 @@ impl Workflows {
     }
 }
 
+// The tab cannot replace the page's selection, filters or unsaved definition.
+#[derive(Default)]
+struct Views {
+    page: Workflows,
+    tab: Workflows,
+}
+
 pub fn state(app: &App) -> &Workflows {
-    app.get::<Workflows>()
+    let views = app.get::<Views>();
+    if views.tab.panel_run.is_some() { &views.tab } else { &views.page }
 }
 
 pub fn change(app: &mut App) -> &mut Workflows {
-    app.get_mut::<Workflows>()
+    let views = app.get_mut::<Views>();
+    if views.tab.panel_run.is_some() { &mut views.tab } else { &mut views.page }
 }
 
 pub fn register(app: &mut App) {
-    app.insert(Workflows::default());
+    app.insert(Views::default());
     app.on::<Connected>(|app, tx, _| follow(app, tx));
     app.on::<ServerSettingsChanged>(|app, tx, _| follow(app, tx));
     app.on::<ServerConfigChanged>(|app, tx, _| follow(app, tx));
@@ -157,14 +170,49 @@ pub fn register(app: &mut App) {
         }
     });
     app.on::<Navigate>(|app, _, Navigate(route)| {
+        let views = app.get_mut::<Views>();
         if *route != Route::Page("workflows") {
-            // Runs are only followed while the page is on screen.
-            state(app).visit.end();
-            if let Some(server) = change(app).server.as_mut() {
+            views.page.visit.end();
+            if let Some(server) = views.page.server.as_mut() {
                 server.subscription = None;
             }
         }
     });
+}
+
+pub fn run_title(app: &App, environment: &str, run: &str) -> Option<String> {
+    let server = app.try_get::<Views>()?.tab.server.as_ref()?;
+    if &*server.id != environment {
+        return None;
+    }
+    Some(server.node(run)?.run.title.clone())
+}
+
+pub fn mount_panel(app: &mut App, tx: &mut Tx, environment: EnvironmentId, run: Id) {
+    let list = &mut app.get_mut::<Views>().tab;
+    list.asked = Some(environment.clone());
+    list.panel_run = Some(run);
+    list.put_away();
+    list.queue = false;
+    list.at = None;
+    follow(app, tx);
+    if state(app).server.as_ref().is_some_and(|s| s.id == environment) {
+        arrange(app);
+    }
+    tx.animated();
+}
+
+pub fn unmount_panel(app: &mut App, environment: &str, run: &str) {
+    let list = &mut app.get_mut::<Views>().tab;
+    if list.asked.as_deref() == Some(environment) && list.panel_run.as_deref() == Some(run) {
+        list.panel_run = None;
+        list.put_away();
+        list.rows.clear();
+        list.read = None;
+        if let Some(server) = &mut list.server {
+            server.subscription = None;
+        }
+    }
 }
 
 /// What the page has to show.
@@ -213,7 +261,7 @@ pub fn visit(app: &mut App, tx: &mut Tx) {
 
 /// Follows the runs of the server the page shows, while it is on screen.
 pub fn follow(app: &mut App, tx: &mut Tx) {
-    if !state(app).visit.is_on() {
+    if !state(app).visit.is_on() && state(app).panel_run.is_none() {
         return;
     }
     let Place::Runs(id) = place(app) else { return };
@@ -275,7 +323,11 @@ pub fn arrange(app: &mut App) {
     // Coming from the runs, the rows are still runs, which are no question to keep.
     let is_question = |row: &&Row| row.ask.as_ref().is_some_and(|ask| ask.key == row.key);
     let picked = list.row().filter(is_question).cloned();
-    let rows = if list.queue {
+    let rows = if let Some(run) = &list.panel_run
+        && !list.queue
+    {
+        runs.run(run).map(queue::Row::panel).into_iter().collect()
+    } else if list.queue {
         // The picked question someone else closed stays, to say so, until the person moves on.
         if let Some(row) = picked.filter(|row| !open.contains(&row.key)) {
             let ask = list.asks.entry(row.key.clone()).or_default();
@@ -294,7 +346,13 @@ pub fn arrange(app: &mut App) {
             kind: list.kind.as_deref(),
             newest_first: list.newest_first,
         };
-        queue::questions(runs, &kept, &filter)
+        if let Some(run) = &list.panel_run {
+            let mut rows = queue::questions(runs, &kept, &Filter::default());
+            rows.retain(|row| row.ask.as_ref().is_some_and(|ask| ask.question.run_id == *run));
+            rows
+        } else {
+            queue::questions(runs, &kept, &filter)
+        }
     } else {
         let lists = Lists::of(runs, list.show_skipped);
         list.skipped = lists.skipped;
@@ -330,8 +388,12 @@ fn read(app: &mut App) {
     let detail = list.read.take().filter(|read| read.run == run).and_then(|read| read.detail);
     list.read = Some(Read { run: run.clone(), stamp: stamp.clone(), detail, error: None });
     let payload = json!({ "runId": run });
+    let from = environment.clone();
     app.call(&environment, "workflows.get", payload, move |app, tx, result| {
         let list = change(app);
+        if list.server.as_ref().is_none_or(|server| server.id != from) {
+            return;
+        }
         let asked = |read: &&mut Read| read.run == run && read.stamp == stamp;
         let Some(read) = list.read.as_mut().filter(asked) else { return };
         match result.map(serde_json::from_value::<Detail>) {
@@ -341,6 +403,9 @@ fn read(app: &mut App) {
                     && let Some(runs) = &mut server.runs
                     && runs.run(&detail.run.run_id).is_none()
                 {
+                    if list.panel_run.is_some() && !list.queue {
+                        list.rows = vec![queue::Row::panel(&detail.run)];
+                    }
                     runs.with(&detail);
                     server.tree = runs.tree();
                 }
@@ -408,6 +473,11 @@ pub fn open_run(app: &mut App, tx: &mut Tx) {
 
 /// Shows a run by its id: one the picked run invoked, or was invoked by.
 pub fn show_run(app: &mut App, tx: &mut Tx, run: Id) {
+    if state(app).panel_run.is_some()
+        && let Some(environment) = state(app).asked.clone()
+    {
+        return open(app, tx, &environment, run);
+    }
     let key = format!("run:{run}");
     let list = change(app);
     if !list.queue && list.rows.iter().any(|row| row.key == key) {
@@ -421,8 +491,12 @@ pub fn show_run(app: &mut App, tx: &mut Tx, run: Id) {
     tx.animated();
 }
 
-/// Opens a run on the page from anywhere in the app.
+/// Keep the conversation visible when opening a run from chat.
 pub fn open(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, run: Id) {
+    if let Route::Thread(thread) = &app.route {
+        let panel = t3_core::intent::Panel::WorkflowRun { environment: environment.clone(), run };
+        return app.emit(tx, t3_core::intent::OpenPanel { thread: thread.clone(), panel });
+    }
     app.emit(tx, Navigate(Route::Page("workflows")));
     let list = change(app);
     (list.asked, list.queue, list.definitions) = (Some(environment.clone()), false, None);
@@ -446,6 +520,9 @@ pub fn back(app: &mut App, tx: &mut Tx) -> bool {
             list.run_open = list.run_open && list.row().is_some_and(|row| row.ask.is_some());
         } else if list.run_open {
             (list.run_open, list.step) = (false, None);
+        } else if list.panel_run.is_some() && list.queue {
+            show_queue(app, tx, false);
+            return true;
         } else if list.reading {
             list.reading = false;
         } else {
@@ -631,4 +708,24 @@ pub fn run_of(list: &Workflows) -> Option<(&Node, Option<&Read>)> {
 pub fn parent_of<'a>(list: &'a Workflows, node: &Node) -> Option<&'a Arc<crate::run::Run>> {
     let parent = node.run.parent_run_id.as_ref()?;
     list.server.as_ref()?.node(parent).map(|parent| &parent.run)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use t3_core::intent::{OpenPanel, Panel};
+
+    #[test]
+    fn a_run_from_chat_keeps_the_thread_and_targets_the_originating_server() {
+        let mut app = App::default();
+        let thread = ThreadRef { environment: "laptop".into(), thread: "thread".into() };
+        app.route = Route::Thread(thread.clone());
+        app.on::<OpenPanel>(|app, _, event| {
+            app.insert((event.thread.clone(), event.panel.clone()))
+        });
+        open(&mut app, &mut Tx::default(), &"studio".into(), "run".into());
+        assert_eq!(app.route, Route::Thread(thread.clone()));
+        let panel = Panel::WorkflowRun { environment: "studio".into(), run: "run".into() };
+        assert_eq!(app.get::<(ThreadRef, Panel)>(), &(thread, panel));
+    }
 }

@@ -107,6 +107,19 @@ pub fn thread_link(href: &str) -> Option<ThreadLink> {
     Some(ThreadLink { environment: Some(plain(environment)?), thread: plain(thread)? })
 }
 
+pub fn workflow_run(href: &str) -> Option<t3_core::intent::Panel> {
+    let query = href.strip_prefix("/workflows?")?.split('#').next()?;
+    let param = |name| {
+        let (_, value) = query
+            .split('&')
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(key, _)| *key == name)?;
+        let value = percent_decode(&value.replace('+', " "));
+        (!value.trim().is_empty()).then(|| value.into())
+    };
+    Some(t3_core::intent::Panel::WorkflowRun { environment: param("env")?, run: param("run")? })
+}
+
 pub fn is_thread_scheme(text: &str) -> bool {
     text.starts_with("t3-thread://") || text.starts_with(HOSTED_THREADS)
 }
@@ -192,6 +205,9 @@ pub fn read(href: &str) -> Written {
     if let Some(thread) = thread_link(href) {
         return Written::Thread(thread);
     }
+    if workflow_run(href).is_some() {
+        return Written::Web;
+    }
     if let Some(file) = paths::from_destination(href) {
         return Written::File(file);
     }
@@ -271,6 +287,21 @@ mod tests {
             assert!(matches!(read(href), Written::Blocked), "{href}");
         }
         assert!(matches!(read("https://a.dev"), Written::Web));
+    }
+
+    #[test]
+    fn workflow_links_keep_the_server_and_run_instead_of_opening_a_path() {
+        let href = "/workflows?run=review%2F2+draft&env=studio#result";
+        assert!(matches!(read(href), Written::Web));
+        assert_eq!(
+            workflow_run(href),
+            Some(t3_core::intent::Panel::WorkflowRun {
+                environment: "studio".into(),
+                run: "review/2 draft".into()
+            })
+        );
+        assert!(workflow_run("/workflows?run=+&env=studio").is_none());
+        assert!(workflow_run("https://example.org/workflows?run=2&env=s").is_none());
     }
 
     #[test]

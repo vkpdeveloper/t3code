@@ -21,6 +21,8 @@ pub fn title(app: &App, owner: &ThreadRef, surface: &Surface) -> String {
             .or_else(|| t3_device::active_name(app, owner))
             .map_or_else(|| t(app, "Device", &[]), str::to_owned),
         Surface::Terminal => t(app, "Terminal", &[]),
+        Surface::WorkflowRun { environment, run } => t3_workflows::run_title(app, environment, run)
+            .unwrap_or_else(|| t(app, "Workflow", &[])),
         Surface::LinkedItems => t(app, "Linked items", &[]),
         Surface::Subagents => t(app, "Subagents", &[]),
         Surface::Thread { .. } => surface
@@ -47,6 +49,7 @@ pub fn mark(app: &App, owner: &ThreadRef, surface: &Surface, size: f32) -> El {
         Surface::Browser => plain(Icon::Globe),
         Surface::Device => plain(Icon::Smartphone),
         Surface::Terminal => plain(Icon::SquareTerminal),
+        Surface::WorkflowRun { .. } => plain(Icon::Workflow),
         Surface::LinkedItems => plain(Icon::Link2),
         Surface::Subagents => plain(Icon::Bot),
         Surface::Issue { .. } => plain(Icon::CircleDot),

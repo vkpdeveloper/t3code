@@ -225,6 +225,7 @@ fn body(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, surface: &Surface) -> E
         Surface::Browser => t3_preview::panel(app, cx, thread),
         Surface::Device => t3_device::panel(app, cx, thread),
         Surface::Terminal => t3_terminal::panel(app, cx, thread),
+        Surface::WorkflowRun { environment, run } => t3_workflows::panel(app, cx, environment, run),
         Surface::LinkedItems => linked::panel(app, thread),
         Surface::Subagents => subagents::panel(app, cx, thread),
         Surface::Thread { environment, thread: child } => {

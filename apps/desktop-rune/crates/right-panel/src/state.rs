@@ -17,6 +17,7 @@ pub enum Surface {
     Device,
     Terminal,
     LinkedItems,
+    WorkflowRun { environment: String, run: String },
     Subagents,
     Thread {
         environment: String,
@@ -84,6 +85,9 @@ impl Surface {
             Surface::Browser => "browser".into(),
             Surface::Device => "device".into(),
             Surface::Terminal => "terminal".into(),
+            Surface::WorkflowRun { environment, run } => {
+                format!("workflow-run:{environment}:{run}")
+            }
             Surface::LinkedItems => "linked-items".into(),
             Surface::Subagents => "subagents".into(),
             Surface::Thread { environment, thread } => format!("thread:{environment}:{thread}"),
@@ -113,6 +117,9 @@ impl From<&Panel> for Surface {
             Panel::Browser { .. } => Surface::Browser,
             Panel::Device => Surface::Device,
             Panel::Terminal { .. } => Surface::Terminal,
+            Panel::WorkflowRun { environment, run } => {
+                Surface::WorkflowRun { environment: environment.to_string(), run: run.to_string() }
+            }
             Panel::Subagent(thread) => Surface::thread(thread),
             Panel::PullRequest { environment, url } => {
                 Surface::PullRequest { environment: environment.to_string(), url: url.clone() }

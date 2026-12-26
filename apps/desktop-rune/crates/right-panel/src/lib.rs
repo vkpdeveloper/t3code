@@ -194,6 +194,9 @@ fn panel_owner<'a>(app: &'a App, source: &'a ThreadRef) -> &'a ThreadRef {
 }
 
 fn destination(app: &App, source: &ThreadRef, surface: Surface) -> (ThreadRef, Surface) {
+    if matches!(surface, Surface::WorkflowRun { .. }) && let Some(owner) = current(app) {
+        return (owner, surface);
+    }
     let owner = panel_owner(app, source);
     let surface = if owner == source { surface } else { surface.in_chat(source) };
     (owner.clone(), surface)

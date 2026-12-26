@@ -4404,6 +4404,7 @@ dependencies = [
  "t3-timeline-user",
  "t3-timeline-work",
  "t3-ui",
+ "t3-workflows",
  "tungstenite",
 ]
 

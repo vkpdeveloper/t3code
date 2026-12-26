@@ -1,6 +1,7 @@
 //! The first message of a provider workflow is its script. Its progress lives on the parent.
 
 use rune::{Cx, El, Tx, col, row, text};
+use t3_core::intent::{OpenPanel, Panel};
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
 use t3_store::{Item, ItemBody, Status, Store, Subagent, ThreadDetail, UserMessage};
@@ -62,6 +63,29 @@ pub(crate) fn opening(
         .child(icon(Icon::Workflow, 15.0).color(c.text_muted))
         .child(heading)
         .children(progress(app, &phases));
+    let origin = detail
+        .thread
+        .workflow_run
+        .as_ref()
+        .or_else(|| app.get::<Store>().thread(&parent)?.workflow_run.as_ref());
+    let header = if let Some(origin) = origin
+        && let Some(environment) = origin["environmentId"].as_str()
+        && let Some(run) = origin["runId"].as_str()
+        && !run.is_empty()
+        && !environment.is_empty()
+    {
+        let thread = thread.clone();
+        let panel = Panel::WorkflowRun { environment: environment.into(), run: run.into() };
+        let go = Button::icon(Icon::ArrowUpRight, t(app, "Open run", &[]))
+            .key(format!("{key}-run"))
+            .size(ButtonSize::Sm)
+            .on_press(move |app, tx| {
+                app.emit(tx, OpenPanel { thread: thread.clone(), panel: panel.clone() })
+            });
+        header.child(go.build(app))
+    } else {
+        header
+    };
     let opened = parent.clone();
     let mut body = col()
         .key(key.clone())

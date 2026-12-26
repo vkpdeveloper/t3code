@@ -39,6 +39,10 @@ pub enum Panel {
         terminal: Option<Arc<str>>,
     },
     Subagent(ThreadRef),
+    WorkflowRun {
+        environment: EnvironmentId,
+        run: Arc<str>,
+    },
     PullRequest {
         environment: EnvironmentId,
         url: String,

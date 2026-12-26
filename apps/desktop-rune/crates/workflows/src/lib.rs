@@ -37,8 +37,9 @@ pub use automation::{
 pub use automations::last_run;
 pub use deliveries::open_deliveries;
 pub use editor::{create, edit};
+pub use inbox::panel;
 pub use schedule::{Schedule, relative_run};
-pub use workflows::open as open_run;
+pub use workflows::{open as open_run, run_title};
 
 pub fn register(app: &mut App) {
     automation::register(app);
