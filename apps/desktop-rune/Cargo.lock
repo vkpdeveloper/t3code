@@ -4047,7 +4047,6 @@ dependencies = [
  "t3-terminal",
  "t3-thread-details",
  "t3-ui",
- "ureq",
 ]
 
 [[package]]
@@ -4138,6 +4137,7 @@ dependencies = [
  "t3-store",
  "t3-ui",
  "tungstenite",
+ "ureq",
 ]
 
 [[package]]

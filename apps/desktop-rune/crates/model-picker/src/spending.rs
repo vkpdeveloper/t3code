@@ -1,5 +1,5 @@
-//! An open header follows its live turns. A bounded snapshot needs one slice of older history.
-use std::collections::HashSet;
+//! What the threads on screen cost. A bounded snapshot needs one slice of older history.
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::time::Duration;
 
@@ -24,9 +24,14 @@ struct Catalog {
 
 struct RatesChanged;
 
+/// A side chat has its own composer next to the thread's.
+#[derive(Default)]
+struct Threads(HashMap<ThreadRef, Open>);
+
 #[derive(Default)]
 struct Open {
-    target: Option<ThreadRef>,
+    /// A composer that moves appears in its new place before it leaves the old one.
+    shown: usize,
     revision: Option<u64>,
     snapshot: Option<u64>,
     earlier: Option<History>,
@@ -36,27 +41,25 @@ struct Open {
 
 pub fn register(app: &mut App) {
     app.insert(Catalog::default());
-    app.insert_per_window::<Open>();
+    app.insert_per_window::<Threads>();
     app.on::<Connected>(|app, _, _| {
         if app.get::<Catalog>().failed {
             load_rates(app);
         }
     });
-    app.on_per_window::<RatesChanged>(|app, _, _| price(app));
+    app.on_per_window::<RatesChanged>(|app, _, _| price(app, |_| true));
     app.on_per_window::<server::ServerSettingsChanged>(|app, _, change| {
-        if crate::current(app).is_some_and(|t| t.environment == change.environment) {
-            price(app);
-        }
+        price(app, |target| target.environment == change.environment);
     });
     app.on_per_window::<DetailChanged>(|app, _, DetailChanged(target)| {
-        if app.get::<Open>().target.as_ref() == Some(target) {
+        if app.get::<Threads>().0.contains_key(target) {
             update(app, target);
         }
     });
 }
 
 pub fn show(app: &mut App, target: ThreadRef) {
-    *app.get_mut::<Open>() = Open { target: Some(target.clone()), ..Open::default() };
+    app.get_mut::<Threads>().0.entry(target.clone()).or_default().shown += 1;
     if app.get::<Catalog>().next <= now_ms() {
         load_rates(app);
     }
@@ -64,22 +67,32 @@ pub fn show(app: &mut App, target: ThreadRef) {
 }
 
 pub fn hide(app: &mut App, target: &ThreadRef) {
-    if app.get::<Open>().target.as_ref() == Some(target) {
-        *app.get_mut::<Open>() = Open::default();
+    let threads = &mut app.get_mut::<Threads>().0;
+    let Some(open) = threads.get_mut(target) else { return };
+    open.shown -= 1;
+    if open.shown == 0 {
+        threads.remove(target);
     }
 }
 
 pub fn get<'a>(app: &'a App, target: &ThreadRef) -> Option<&'a Breakdown> {
-    let open = app.get::<Open>();
-    (open.target.as_ref() == Some(target)).then_some(&open.prices)
+    app.get::<Threads>().0.get(target).map(|open| &open.prices)
 }
 
-fn price(app: &mut App) {
-    let open = app.get::<Open>();
-    let Some(target) = &open.target else { return };
-    let prices =
-        open.usage.prices(&app.get::<Catalog>().rates, server::settings(app, &target.environment));
-    app.get_mut::<Open>().prices = prices;
+fn price(app: &mut App, changed: impl Fn(&ThreadRef) -> bool) {
+    let rates = &app.get::<Catalog>().rates;
+    let threads = app.get::<Threads>().0.iter().filter(|(target, _)| changed(target));
+    let prices: Vec<_> = threads
+        .map(|(target, open)| {
+            (target.clone(), open.usage.prices(rates, server::settings(app, &target.environment)))
+        })
+        .collect();
+    let threads = &mut app.get_mut::<Threads>().0;
+    for (target, prices) in prices {
+        if let Some(open) = threads.get_mut(&target) {
+            open.prices = prices;
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -131,7 +144,7 @@ impl Open {
 }
 
 fn update(app: &mut App, target: &ThreadRef) {
-    let open = app.get::<Open>();
+    let Some(open) = app.get::<Threads>().0.get(target) else { return };
     let detail = app.get::<Store>().detail(target);
     if detail.is_some_and(|d| matches!(d.state, DetailState::Loading | DetailState::Stale)) {
         return;
@@ -147,6 +160,7 @@ fn update(app: &mut App, target: &ThreadRef) {
         let Some(handle) = app.handle.clone() else { return };
         let Some(env) = app.environments.get(&target.environment) else { return };
         let window = app.window().cloned();
+        let of = target;
         let target = target.clone();
         let known: HashSet<_> =
             detail.into_iter().flat_map(|d| &d.provider_turns).map(|t| t.id.clone()).collect();
@@ -158,17 +172,18 @@ fn update(app: &mut App, target: &ThreadRef) {
                 .map(|all| all.earlier(&known));
             handle.update(move |app: &mut App, _| {
                 app.within(window.as_ref(), |app| {
-                    let open = app.get_mut::<Open>();
-                    if open.target.as_ref() == Some(&target) && open.snapshot == Some(snapshot) {
+                    let open = app.get_mut::<Threads>().0.get_mut(&target);
+                    if let Some(open) = open.filter(|open| open.snapshot == Some(snapshot)) {
                         open.received(earlier, revision);
                         update(app, &target);
                     }
                 })
             });
         });
-        let open = app.get_mut::<Open>();
-        open.snapshot = Some(snapshot);
-        open.earlier = None;
+        if let Some(open) = app.get_mut::<Threads>().0.get_mut(of) {
+            open.snapshot = Some(snapshot);
+            open.earlier = None;
+        }
         return;
     }
     if open.revision == Some(revision) {
@@ -182,10 +197,11 @@ fn update(app: &mut App, target: &ThreadRef) {
     } else {
         Usage::default().with_turns(turns, nodes)
     };
-    let open = app.get_mut::<Open>();
-    open.revision = Some(revision);
-    open.usage = usage;
-    price(app);
+    if let Some(open) = app.get_mut::<Threads>().0.get_mut(target) {
+        open.revision = Some(revision);
+        open.usage = usage;
+    }
+    price(app, |it| it == target);
 }
 
 fn load_rates(app: &mut App) {

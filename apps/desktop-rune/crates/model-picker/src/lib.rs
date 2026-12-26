@@ -16,6 +16,7 @@ mod catalog;
 mod choice;
 mod context;
 mod control;
+mod cost;
 mod effort;
 mod limits;
 mod mark;
@@ -28,6 +29,7 @@ mod rows;
 mod rules;
 mod search;
 mod select;
+mod spending;
 #[cfg(test)]
 mod tests;
 
@@ -50,6 +52,7 @@ pub fn register(app: &mut App) {
     });
     app.on::<ProvidersChanged>(|app, tx, it| choice::follow_default(app, tx, &it.environment));
     picker::register(app);
+    spending::register(app);
 }
 
 /// Model, effort and permission controls in the composer footer.

@@ -1,11 +1,14 @@
-//! How full the agent's context window is.
+//! How full the agent's context window is, and what the thread cost so far.
 
 use rune::{Color, El, col, el, row, text};
 use rune_kit::Placement;
 use t3_core::{App, ThreadRef};
-use t3_prefs::t;
+use t3_prefs::{server, t, tr};
 use t3_store::{ContextUsage, Store};
 use t3_ui::{Tone, font, hover_card, motion, progress_ring};
+
+use crate::cost::Breakdown;
+use crate::spending;
 
 /// None until the agent has said how much it used.
 pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
@@ -27,6 +30,7 @@ pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
     let ink_strong = if ink == c.text_muted { c.text } else { ink };
     let shown = percent.clone().unwrap_or_else(|| used.clone());
     let ring = share.map(|share| progress_ring(app, title.clone(), share, 14.0));
+    let (open, close) = (thread.clone(), thread.clone());
     let trigger = row()
         .h(28.0)
         .px(6.0)
@@ -34,6 +38,8 @@ pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
         .items_center()
         .role("status")
         .label(title.clone())
+        .on_mount(move |app: &mut App, _| spending::show(app, open.clone()))
+        .on_unmount(move |app: &mut App, _| spending::hide(app, &close))
         .children(ring)
         .child(text(shown).font(font::SMALL).font_features([(*b"tnum", 1)]).color(ink));
     let parts = parts(usage);
@@ -81,8 +87,71 @@ pub fn meter(app: &App, thread: &ThreadRef) -> Option<El> {
             .children(bar)
             .child(text(of_limit).font(font::SMALL).color(c.text_faint))
             .child(col().w_full().children(lines).children(free).children(compacts))
+            .children(spending::get(app, thread).and_then(|it| cost(app, thread, it)))
     };
-    Some(hover_card(app, "composer-context", trigger, Placement::Top, card))
+    let key = format!("composer-context:{}:{}", thread.environment, thread.thread);
+    Some(hover_card(app, &key, trigger, Placement::Top, card))
+}
+
+/// None for an agent whose turns say neither what they used nor how long they took.
+fn cost(app: &App, thread: &ThreadRef, spent: &Breakdown) -> Option<El> {
+    let c = &app.colors;
+    let several = spent.models.len() > 1;
+    let speed = |speed: u64| t(app, "{speed} tok/s", &[("speed", (speed as i64).into())]);
+    let line = |name: String| {
+        let name = text(name).font(font::SMALL).color(c.text_muted).grow(1.0).min_w(0.0).truncate();
+        row().w_full().h(20.0).gap(8.0).items_center().child(name)
+    };
+    let head = spent.total.map(|total| {
+        row()
+            .w_full()
+            .items_center()
+            .child(text(t(app, "Cost", &[])).font(font::SMALL_MEDIUM).color(c.text).grow(1.0))
+            .child(number(app, "cost", &usd(app, total.input + total.output), c.text))
+    });
+    let sides = spent.total.into_iter().flat_map(|total| {
+        [("In", total.input), ("Out", total.output)].map(|(name, value)| {
+            line(t(app, name, &[])).child(number(app, name, &usd(app, value), c.text_prose))
+        })
+    });
+    let models = spent.models.iter().filter_map(|model| {
+        let of_model = model.speed.map(speed);
+        if of_model.is_none() && model.cost.is_none() {
+            return None;
+        }
+        if !several {
+            let shown = number(app, "speed", &of_model?, c.text_prose);
+            return Some(line(t(app, "Speed", &[])).child(shown));
+        }
+        let shown = of_model.map(|it| text(it).font(font::SMALL).color(c.text_faint));
+        let price = model.cost.map(|cost| {
+            number(app, &model.name, &usd(app, cost.input + cost.output), c.text_prose)
+        });
+        Some(line(model_name(app, thread, &model.name)).children(shown).children(price))
+    });
+    let mut sides: Vec<El> = sides.collect();
+    let mut models: Vec<El> = models.collect();
+    if !several {
+        sides.append(&mut models);
+    }
+    let groups = [sides, models].into_iter().filter(|lines| !lines.is_empty());
+    let groups: Vec<El> = groups.map(|lines| col().w_full().children(lines)).collect();
+    if groups.is_empty() {
+        return None;
+    }
+    let rule = el().w_full().h(1.0).fill(c.hairline);
+    Some(col().w_full().gap(8.0).child(rule).children(head).children(groups))
+}
+
+fn model_name(app: &App, thread: &ThreadRef, slug: &str) -> String {
+    let store = app.get::<Store>();
+    let instance = store.thread(thread).map(|it| &*it.model_selection.instance_id);
+    server::model_name(app, &thread.environment, instance.unwrap_or_default(), slug)
+}
+
+fn usd(app: &App, value: f64) -> String {
+    let least = value > 0.0 && value < 0.01;
+    if least { format!("<{}", tr(app).usd(0.01)) } else { tr(app).usd(value) }
 }
 
 /// How strong the empty part of the bar is, over the card.
