@@ -12,7 +12,7 @@ use t3_ui::{
     Button, ButtonKind, Dialog, FieldSize, Icon, Popover, Segmented, Select, input, labelled,
 };
 
-use crate::{Header, thread_menu};
+use crate::Header;
 
 const DIALOG: &str = "header-snooze";
 const CALENDAR: &str = "header-snooze-date";
@@ -234,7 +234,7 @@ fn submit(app: &mut App, tx: &mut Tx) {
         Ok(until) => {
             let thread = state.thread.clone();
             t3_ui::close(app, tx, DIALOG);
-            thread_menu::snooze(app, tx, &thread, until);
+            t3_sidebar_row::snooze(app, tx, &[thread], Some(until));
         }
         Err(error) => state.error = Some(error),
     }

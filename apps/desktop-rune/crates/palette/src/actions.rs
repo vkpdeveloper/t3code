@@ -169,31 +169,21 @@ fn open_thread(app: &App, place: &Place, items: &mut Vec<Item>) {
         items.push(act("restart-agent-session", title, Icon::RotateCcw, &terms, on(restart)));
     }
 
-    if row.is_settled() {
-        let run = on(|app, tx, thread| store::unsettle(app, tx, thread, quiet));
-        items.push(
-            act("settle", t("Un-settle thread"), Icon::CircleCheck, &["done", "active"], run)
-                .command("thread.settle"),
-        );
-    } else {
-        let run = on(|app, tx, thread| store::settle(app, tx, thread, quiet));
-        items.push(
-            act("settle", t("Settle thread"), Icon::CircleCheck, &["done", "finish"], run)
-                .command("thread.settle"),
-        );
-    }
-    let pin = if row.is_pinned() {
-        let run = on(|app, tx, thread| store::unpin(app, tx, thread, quiet));
-        act("pin", t("Unpin thread"), Icon::PinOff, &[], run)
-    } else {
-        let run = on(|app, tx, thread| store::pin(app, tx, thread, None, quiet));
-        act("pin", t("Pin thread"), Icon::Pin, &[], run)
-    };
-    items.push(pin.command("thread.pin"));
+    let (title, term) =
+        if row.is_settled() { ("Un-settle thread", "active") } else { ("Settle thread", "finish") };
+    let settle = on(t3_sidebar_row::toggle_settled);
+    items.push(
+        act("settle", t(title), Icon::CircleCheck, &["done", term], settle)
+            .command("thread.settle"),
+    );
+    let (title, icon) =
+        if row.is_pinned() { ("Unpin thread", Icon::PinOff) } else { ("Pin thread", Icon::Pin) };
+    let pin = on(t3_sidebar_row::toggle_pinned);
+    items.push(act("pin", t(title), icon, &[], pin).command("thread.pin"));
     let shell = data.shell(&thread.environment);
     let now = Timestamp::now();
     if shell.is_some_and(|shell| shell.is_snoozed(&row, now)) {
-        let run = on(|app, tx, thread| store::unsnooze(app, tx, thread, quiet));
+        let run = on(|app, tx, thread| t3_sidebar_row::wake(app, tx, std::slice::from_ref(thread)));
         items.push(act("wake", t("Wake thread"), Icon::Clock, &["unsnooze", "snooze"], run));
     } else if shell.is_some_and(|shell| shell.can_snooze(&row, now)) {
         let to = Page::Snooze(thread.clone());

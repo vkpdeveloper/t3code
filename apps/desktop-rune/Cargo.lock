@@ -4042,6 +4042,7 @@ dependencies = [
  "t3-right-panel",
  "t3-settings-appearance",
  "t3-sidebar-chrome",
+ "t3-sidebar-row",
  "t3-store",
  "t3-terminal",
  "t3-thread-details",
@@ -4195,6 +4196,7 @@ dependencies = [
  "t3-model-picker",
  "t3-prefs",
  "t3-settings-appearance",
+ "t3-sidebar-row",
  "t3-store",
  "t3-ui",
 ]

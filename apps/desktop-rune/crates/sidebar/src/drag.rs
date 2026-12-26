@@ -307,7 +307,7 @@ fn leave(app: &mut App, tx: &mut Tx, lift: &Lift, to: Section) {
     for thread in &lift.threads {
         match lift.from {
             Section::Pinned => {
-                store::unpin(app, tx, thread, or_toast("Failed to unpin thread"));
+                t3_sidebar_row::unpin_confirmed(app, tx, thread);
             }
             Section::Settled => {
                 store::unsettle(app, tx, thread, or_toast("Failed to un-settle thread"));

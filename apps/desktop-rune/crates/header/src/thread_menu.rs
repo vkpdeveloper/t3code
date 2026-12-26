@@ -4,6 +4,7 @@ use rune::{TextEdit, Tx};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::{client, server, t, t_in};
+use t3_sidebar_row::{toggle_pinned, toggle_settled};
 use t3_store::{Store, Thread, ThreadGroup, Timestamp, new_id};
 use t3_ui::{
     Button, Confirm, Dialog, FieldSize, Icon, Menu, MenuItem, Toast, confirm, copy, input, toast,
@@ -136,7 +137,7 @@ fn snooze_item(app: &App, reference: &ThreadRef, thread: &Thread) -> MenuItem {
         let reference = reference.clone();
         let wake = MenuItem::new(say("Wake thread")).icon(Icon::Clock);
         return wake.on_select(move |app, tx| {
-            t3_store::unsnooze(app, tx, &reference, report("Failed to wake thread"));
+            t3_sidebar_row::wake(app, tx, std::slice::from_ref(&reference));
         });
     }
     let item = MenuItem::new(say("Snooze")).icon(Icon::Clock);
@@ -150,9 +151,8 @@ fn snooze_item(app: &App, reference: &ThreadRef, thread: &Thread) -> MenuItem {
             let item = MenuItem::new(label);
             let item = if when.is_empty() { item } else { item.detail(when) };
             let reference = reference.clone();
-            item.on_select(move |app, tx| match choice.until() {
-                Some(until) => snooze(app, tx, &reference, until),
-                None => too_late(app, tx),
+            item.on_select(move |app, tx| {
+                t3_sidebar_row::snooze(app, tx, std::slice::from_ref(&reference), choice.until());
             })
         });
         let reference = reference.clone();
@@ -161,16 +161,6 @@ fn snooze_item(app: &App, reference: &ThreadRef, thread: &Thread) -> MenuItem {
                 .on_select(move |app, tx| snooze::open_custom(app, tx, &reference)),
         )
     })
-}
-
-pub fn snooze(app: &mut App, tx: &mut Tx, thread: &ThreadRef, until: Timestamp) {
-    t3_store::snooze(app, tx, thread, until, report("Failed to snooze thread"));
-}
-
-fn too_late(app: &mut App, tx: &mut Tx) {
-    let title = t(app, "Could not snooze thread", &[]);
-    let why = t(app, "That snooze time has passed. Choose another time.", &[]);
-    toast(app, tx, Toast::error(title).description(why));
 }
 
 fn auto_settle_item(app: &App, reference: &ThreadRef, thread: &Thread) -> MenuItem {
@@ -218,33 +208,6 @@ pub fn encoded(part: &str) -> String {
         if plain(byte) { char::from(byte).to_string() } else { format!("%{byte:02X}") }
     };
     part.bytes().map(encode).collect()
-}
-
-fn toggle_settled(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
-    match app.get::<Store>().thread(thread).map(|thread| thread.is_settled()) {
-        Some(true) => t3_store::unsettle(app, tx, thread, report("Failed to un-settle thread")),
-        Some(false) => t3_store::settle(app, tx, thread, report("Failed to settle thread")),
-        None => {}
-    }
-}
-
-fn toggle_pinned(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
-    fn unpin(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
-        t3_store::unpin(app, tx, thread, report("Failed to unpin thread"));
-    }
-    let Some(found) = app.get::<Store>().thread(thread) else { return };
-    if !found.is_pinned() {
-        return t3_store::pin(app, tx, thread, None, report("Failed to pin thread"));
-    }
-    if !client::settings(app).confirm_thread_unpin {
-        return unpin(app, tx, thread);
-    }
-    let question =
-        Confirm::new(t3_prefs::t!(app, "Unpin thread \"{title}\"?", title = found.title.clone()))
-            .body(t(app, "This will move the thread out of your pinned section.", &[]))
-            .action(t(app, "Unpin", &[]));
-    let thread = thread.clone();
-    confirm(app, tx, question.on_confirm(move |app, tx| unpin(app, tx, &thread)));
 }
 
 fn regenerate_title(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {

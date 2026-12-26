@@ -25,7 +25,7 @@ mod status;
 use rune::{Cx, El, Tx, el};
 use t3_core::{App, Slot, ThreadRef};
 
-pub use actions::{settle, unpin};
+pub use actions::{settle, snooze, toggle_pinned, toggle_settled, unpin, unpin_confirmed, wake};
 pub use group::{GroupHeading, NewThread, Section, group_row};
 pub use group_dialog::add as add_to_group;
 pub use menu::can_mark_unread;

@@ -77,6 +77,18 @@ fn changed(change: ThreadChange, failure: &'static str) -> impl t3_store::Done {
     }
 }
 
+pub fn toggle_settled(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    let Some(row) = app.get::<Store>().thread(thread) else { return };
+    let run = if row.is_settled() { unsettle } else { settle };
+    run(app, tx, std::slice::from_ref(thread));
+}
+
+pub fn toggle_pinned(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    let Some(row) = app.get::<Store>().thread(thread) else { return };
+    let run = if row.is_pinned() { unpin } else { pin };
+    run(app, tx, std::slice::from_ref(thread));
+}
+
 pub fn settle(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
     app.emit(tx, Leaving(threads.to_vec()));
     for thread in threads {
@@ -113,9 +125,7 @@ pub fn unpin(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
     }
     let run = move |app: &mut App, tx: &mut Tx| {
         for thread in &pinned {
-            let key = app.get::<Store>().thread(thread).and_then(|it| it.pin_order_key.clone());
-            let change = ThreadChange::Unpinned(thread.clone(), key);
-            t3_store::unpin(app, tx, thread, changed(change, "Could not unpin thread"));
+            unpin_confirmed(app, tx, thread);
         }
     };
     if !client::settings(app).confirm_thread_unpin {
@@ -128,6 +138,12 @@ pub fn unpin(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
     };
     let ask = Confirm::new(title).action(t(app, "Unpin", &[])).cancel_label(t(app, "Cancel", &[]));
     confirm(app, tx, ask.on_confirm(run));
+}
+
+pub fn unpin_confirmed(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    let Some(row) = app.get::<Store>().thread(thread).filter(|row| row.is_pinned()) else { return };
+    let change = ThreadChange::Unpinned(thread.clone(), row.pin_order_key.clone());
+    t3_store::unpin(app, tx, thread, changed(change, "Could not unpin thread"));
 }
 
 pub fn wake(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {

@@ -3,7 +3,6 @@
 use t3_core::Route;
 use t3_core::{App, ThreadRef, intent::Navigate};
 use t3_prefs::t;
-use t3_store::{quiet, snooze};
 use t3_ui::Icon;
 
 use crate::add_project::{self as add, Source};
@@ -112,7 +111,7 @@ fn snooze_rows(app: &App, thread: &ThreadRef) -> Group {
         let (thread, until) = (thread.clone(), choice.until);
         let icon = Lead::Icon(Icon::Clock);
         let mut item = Item::new(format!("snooze:{i}"), choice.label, icon, move |app, tx| {
-            snooze(app, tx, &thread, until, quiet);
+            t3_sidebar_row::snooze(app, tx, std::slice::from_ref(&thread), Some(until));
         });
         item.trail = Some(choice.when);
         item
