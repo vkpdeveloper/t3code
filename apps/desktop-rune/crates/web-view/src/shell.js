@@ -3,10 +3,12 @@
 //
 // `config` is { url, title, allow, proof }. With a proof the page is a tool app, which answers over
 // a private port: apps/web/src/components/chat/mcpAppDocumentLink.ts is the same protocol.
+// oxlint-disable-next-line no-unused-expressions -- The app calls this function with its settings.
 (config) => {
   const LOAD_TIMEOUT_MS = 5000;
   const MAX_UNCONFIRMED = 256;
   const tell = (kind, data) =>
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- WebKit's bridge takes one argument.
     webkit.messageHandlers.t3.postMessage(JSON.stringify({ kind, data: data ?? null }));
 
   const frame = document.createElement("iframe");

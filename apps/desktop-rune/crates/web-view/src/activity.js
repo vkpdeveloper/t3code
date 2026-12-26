@@ -2,6 +2,7 @@
 // person pressed something, or that it wants the wheel when it does not.
 (() => {
   const tell = (kind, data) =>
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- WebKit's bridge takes one argument.
     webkit.messageHandlers.t3.postMessage(JSON.stringify({ kind, data: data ?? null }));
 
   window.addEventListener("pointerdown", (event) => event.isTrusted && tell("active"), true);
