@@ -1,7 +1,7 @@
 //! Ready-made movements on top of [`t3_core::motion`], which is re-exported here. All of them
 //! answer a change in the view, can be interrupted, and leave an idle window still.
 
-use rune::{Color, Cx, El, Live, TextStyle, Transition, Vec2, col, el, text};
+use rune::{Align, Color, Cx, El, Live, Side, TextStyle, Transition, Vec2, col, el, memo, text};
 use t3_core::App;
 pub use t3_core::motion::*;
 
@@ -123,18 +123,42 @@ pub fn pop() -> Transition {
         .springs(OVERLAY)
 }
 
-/// Where a popup at `placement` grows from.
-pub(crate) fn from_trigger(placement: rune_kit::Placement) -> Transition {
-    let (side, align) = placement.split();
+/// Lets a placed popup grow out of what opened it: the button, row or point it is anchored to.
+/// Its placement does not say where that is, because a popup moves over to stay in the window.
+pub fn grow_from_anchor(popup_panel: El) -> El {
+    let anchor = popup_panel.cold.rare_get().and_then(|rare| rare.above.as_ref());
+    let Some(anchor) = anchor.filter(|anchor| !anchor.backdrop) else {
+        return popup_panel.transition(popup(0.5, 0.5));
+    };
+    let [x, y] = popup_panel
+        .key
+        .as_deref()
+        .and_then(|key| origin(key, &anchor.key))
+        .unwrap_or_else(|| toward(anchor.side, anchor.align));
+    popup_panel.transition(popup(x, y))
+}
+
+/// The point of the popup `panel` nearest to the middle of `anchor`, from 0 to 1 on each axis, once
+/// both are laid out. Rune builds the view again with it before the popup is first drawn.
+pub fn origin(panel: &str, anchor: &str) -> Option<[f32; 2]> {
+    let [x, y, w, h] = memo::window_layout(panel)?;
+    let [left, top, width, height] = memo::window_layout(anchor)?;
+    let along = |from: f32, length: f32, middle: f32| {
+        if length > 0.0 { ((middle - from) / length).clamp(0.0, 1.0) } else { 0.5 }
+    };
+    Some([along(x, w, left + width / 2.0), along(y, h, top + height / 2.0)])
+}
+
+fn toward(side: Side, align: Align) -> [f32; 2] {
     let along = match align {
-        rune::Align::Start => 0.0,
-        rune::Align::Center => 0.5,
-        rune::Align::End => 1.0,
+        Align::Start => 0.0,
+        Align::Center => 0.5,
+        Align::End => 1.0,
     };
     match side {
-        rune::Side::Bottom => popup(along, 0.0),
-        rune::Side::Top => popup(along, 1.0),
-        rune::Side::Left => popup(1.0, along),
-        rune::Side::Right => popup(0.0, along),
+        Side::Bottom => [along, 0.0],
+        Side::Top => [along, 1.0],
+        Side::Left => [1.0, along],
+        Side::Right => [0.0, along],
     }
 }

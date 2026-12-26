@@ -157,7 +157,7 @@ impl Select {
         }
         show(app, Vec::new(), |layer| {
             let trigger = select.build(&app.kit, layer);
-            grow_from_trigger(layer, Placement::BottomStart);
+            grow_from_trigger(layer);
             let trigger = trigger.h(height).radius(8.0);
             if inline { trigger } else { trigger.px(inset) }
         })
@@ -317,7 +317,7 @@ impl SearchSelect {
         }
         show(app, Vec::new(), |layer| {
             let trigger = select.build(&app.kit, layer);
-            grow_from_trigger(layer, Placement::BottomStart);
+            grow_from_trigger(layer);
             trigger
         })
     }
