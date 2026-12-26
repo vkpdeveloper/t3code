@@ -24,6 +24,7 @@ t3-device = { path = "../device" }
 t3-terminal = { path = "../terminal" }
 t3-pr-detail = { path = "../pr-detail" }
 t3-issues = { path = "../issues" }
+t3-thread-details = { path = "../thread-details" }
 t3-popout = { path = "../popout" }
 t3-timeline = { path = "../timeline" }
 t3-timeline-cards = { path = "../timeline-cards" }

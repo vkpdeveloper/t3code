@@ -1,5 +1,7 @@
 //! The pull requests and issues linked to a thread.
 
+mod stacks;
+
 use rune::{El, ScrollSpec, Tx, col, el, row, text};
 use t3_core::{App, ThreadRef};
 use t3_prefs::{now_ms, server, t, t_in, tr, ui_state};
@@ -80,7 +82,7 @@ fn sort_button(app: &App, selected: Sort) -> El {
 pub fn panel(app: &App, owner: &ThreadRef) -> El {
     let c = &app.colors;
     let thread = app.get::<Store>().thread(owner);
-    let mut pulls: Vec<&PullRequestLink> =
+    let pulls: Vec<&PullRequestLink> =
         thread.into_iter().flat_map(|thread| thread.shown_pull_requests()).collect();
     let issues: Vec<&IssueLink> = thread.into_iter().flat_map(|thread| &thread.issues).collect();
     t3_pr_detail::link_dialog(app, owner);
@@ -100,18 +102,8 @@ pub fn panel(app: &App, owner: &ThreadRef) -> El {
             .compact().action(add)
             .build(app);
     }
-    let updated = |link: &PullRequestLink| {
-        link.snapshot.as_ref().and_then(|snapshot| snapshot.updated_at).unwrap_or(link.linked_at)
-    };
-    pulls.sort_by_key(|link| (std::cmp::Reverse(updated(link)), std::cmp::Reverse(link.number)));
     let sort = ui_state::get::<Sort>(app, SORT).unwrap_or_default();
-    match sort {
-        Sort::Updated => {}
-        Sort::Number => pulls.sort_by(|a, b| {
-            (&a.host, &a.repository, a.number).cmp(&(&b.host, &b.repository, b.number))
-        }),
-        _ => pulls.sort_by_key(|link| rank(link, sort)),
-    }
+    let lines = stacks::lines(&pulls, sort);
     let open = pulls.iter().filter(|link| {
         link.snapshot.as_ref().is_none_or(|snapshot| snapshot.state == PullRequestState::Open)
     });
@@ -144,7 +136,7 @@ pub fn panel(app: &App, owner: &ThreadRef) -> El {
         .children((!issues.is_empty()).then(|| heading("Issues")))
         .children(issues.iter().map(|link| issue(app, owner, link)))
         .children(both.then(|| heading("Pull requests").mt(8.0)))
-        .children(pulls.iter().map(|link| pull(app, owner, link, many_repositories)));
+        .children(lines.iter().map(|line| pull(app, owner, line, many_repositories)));
     let scroll = col()
         .key("linked-items-scroll")
         .w_full()
@@ -222,7 +214,8 @@ fn issue(app: &App, owner: &ThreadRef, link: &IssueLink) -> El {
     })
 }
 
-fn pull(app: &App, owner: &ThreadRef, link: &PullRequestLink, with_repository: bool) -> El {
+fn pull(app: &App, owner: &ThreadRef, entry: &stacks::Line, with_repository: bool) -> El {
+    let link = entry.link;
     let c = &app.colors;
     let state = titles::link_state(link);
     let (glyph, color) = pull_request_mark(app, state);
@@ -257,6 +250,14 @@ fn pull(app: &App, owner: &ThreadRef, link: &PullRequestLink, with_repository: b
         Some(icon(glyph, 14.0).color(color).label(label.clone()).help(label))
     });
     let row = line(app, format!("linked-{}", link.url), mark, title, detail.join(" · "))
+        .pl(8.0 + 20.0 * entry.depth.min(3) as f32)
+        .children((entry.size > 1).then(|| {
+            row()
+                .items_center()
+                .gap(3.0)
+                .child(icon(Icon::Layers, 14.0).color(c.text_muted))
+                .child(text(entry.size.to_string()).font(font::TINY).color(c.text_muted))
+        }))
         .children(check)
         .children(
             watching

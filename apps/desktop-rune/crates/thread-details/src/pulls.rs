@@ -15,9 +15,9 @@ use crate::state::{fold, is_unfolded, set_unfolded};
 use crate::workspace::repository;
 
 /// Pull requests built on one another, base first. `depths` counts the steps from the base.
-struct Chain<'a> {
-    layers: Vec<&'a PullRequestLink>,
-    depths: Vec<usize>,
+pub struct Chain<'a> {
+    pub layers: Vec<&'a PullRequestLink>,
+    pub depths: Vec<usize>,
 }
 
 impl<'a> Chain<'a> {
@@ -33,7 +33,13 @@ fn is_open(link: &PullRequestLink) -> bool {
 }
 
 fn key(link: &PullRequestLink) -> (String, String, u64) {
-    (link.host.to_lowercase(), link.repository.to_lowercase(), link.number)
+    let host = link.host.trim().to_lowercase();
+    let host = match host.as_str() {
+        "altssh.gitlab.com" => "gitlab.com".into(),
+        "ssh.bitbucket.org" | "altssh.bitbucket.org" => "bitbucket.org".into(),
+        _ => host,
+    };
+    (host, link.repository.trim().to_lowercase(), link.number)
 }
 
 fn visible(links: &[PullRequestLink]) -> Vec<&PullRequestLink> {
@@ -57,12 +63,15 @@ fn stack_layers(link: &PullRequestLink) -> Vec<u64> {
     numbers.collect()
 }
 
-fn chains<'a>(links: &[&'a PullRequestLink]) -> Vec<Chain<'a>> {
+/// Group visible pull requests by the host's stack, then by matching branches.
+pub fn chains<'a>(links: &[&'a PullRequestLink]) -> Vec<Chain<'a>> {
     let mut chains = Vec::new();
     let mut stacks: Vec<(_, Vec<&PullRequestLink>)> = Vec::new();
+    let mut placed = HashSet::new();
     for link in links {
         let Some(id) = stack_id(link) else { continue };
         let (host, repository, _) = key(link);
+        placed.insert(key(link));
         let id = (host, repository, id);
         match stacks.iter_mut().find(|(known, _)| *known == id) {
             Some((_, members)) => members.push(link),
@@ -75,36 +84,37 @@ fn chains<'a>(links: &[&'a PullRequestLink]) -> Vec<Chain<'a>> {
             members.iter().filter(|member| layers.contains(&member.number)).count()
         };
         let layers = members.iter().map(|member| stack_layers(member));
-        let layers = layers.max_by_key(|it| (covers(it), it.len())).unwrap_or_default();
+        let layers = layers.rev().max_by_key(|it| (covers(it), it.len())).unwrap_or_default();
         let place = |number| layers.iter().position(|it| *it == number).unwrap_or(usize::MAX);
         members.sort_by_key(|member| place(member.number));
         chains.push(Chain { depths: (0..members.len()).collect(), layers: members });
     }
-    let rest: Vec<_> = links.iter().copied().filter(|it| stack_id(it).is_none()).collect();
+    if placed.is_empty() {
+        return derived(links);
+    }
+    let rest: Vec<_> = links.iter().copied().filter(|it| !placed.contains(&key(it))).collect();
     chains.extend(derived(&rest));
     chains
 }
 
 /// Chains read off the branches: one builds on another when its base is the other's head.
 fn derived<'a>(links: &[&'a PullRequestLink]) -> Vec<Chain<'a>> {
+    let mut heads = HashMap::<_, Vec<&PullRequestLink>>::new();
+    for &link in links {
+        if let Some(snapshot) = &link.snapshot {
+            let (host, repository, _) = key(link);
+            heads.entry((host, repository, &snapshot.head_branch)).or_default().push(link);
+        }
+    }
+    // Reusing a branch leaves older, closed requests behind.
+    for candidates in heads.values_mut().filter(|set| set.len() > 1) {
+        candidates.retain(|link| is_open(link));
+    }
     let parent_of = |link: &PullRequestLink| {
         let base = &link.snapshot.as_ref()?.base_branch;
         let (host, repository, _) = key(link);
-        let is_base = |other: &&&PullRequestLink| {
-            let (other_host, other_repository, _) = key(other);
-            other.snapshot.as_ref().is_some_and(|it| it.head_branch == *base)
-                && (&other_host, &other_repository) == (&host, &repository)
-        };
-        let candidates: Vec<_> = links.iter().filter(is_base).copied().collect();
-        // A reopened branch keeps its closed pull requests; the open one is meant.
-        let pick = match &candidates[..] {
-            [only] => Some(*only),
-            _ => {
-                let mut open = candidates.iter().filter(|it| is_open(it));
-                open.next().filter(|_| open.next().is_none()).copied()
-            }
-        }?;
-        (key(pick) != key(link) && !landed_before(link, pick)).then(|| key(pick))
+        let [parent] = heads.get(&(host, repository, base))?.as_slice() else { return None };
+        (!std::ptr::eq(*parent, link) && !landed_before(link, parent)).then(|| key(parent))
     };
     let parents: Vec<_> = links.iter().map(|link| parent_of(link)).collect();
     let mut children: HashMap<_, Vec<&'a PullRequestLink>> = HashMap::new();
@@ -116,8 +126,7 @@ fn derived<'a>(links: &[&'a PullRequestLink]) -> Vec<Chain<'a>> {
     let mut placed = HashSet::new();
     let mut chains = Vec::new();
     let bases = links.iter().zip(&parents).filter(|(_, parent)| parent.is_none());
-    // Branches that point at each other have no base, so each of them starts one of its own.
-    for start in bases.map(|(link, _)| *link).chain(links.iter().copied()) {
+    for start in bases.map(|(link, _)| *link) {
         let mut chain = Chain { layers: Vec::new(), depths: Vec::new() };
         let mut pending = vec![(start, 0)];
         while let Some((link, depth)) = pending.pop() {
@@ -131,6 +140,12 @@ fn derived<'a>(links: &[&'a PullRequestLink]) -> Vec<Chain<'a>> {
         }
         if !chain.layers.is_empty() {
             chains.push(chain);
+        }
+    }
+    // A cycle has no base. Show each of its links independently.
+    for link in links {
+        if !placed.contains(&key(link)) {
+            chains.push(Chain { layers: vec![link], depths: vec![0] });
         }
     }
     chains

@@ -31,6 +31,8 @@ use rune::Tx;
 use t3_core::{App, Route, Slot, ThreadRef, intent};
 use t3_prefs::{client, server};
 
+pub use pulls::{Chain as PullRequestChain, chains as pull_request_chains};
+
 pub fn register(app: &mut App) {
     app.insert_per_window::<state::Details>();
     app.fill(Slot::Overlay("thread-details"), card::overlay);
