@@ -279,6 +279,29 @@ mod tests {
     }
 
     #[test]
+    fn tabs_opened_from_a_side_chat_keep_their_source() {
+        let (mut rt, main, side) = two_chats();
+        rt.update(|app, tx| {
+            app.emit(tx, OpenPanel { thread: side.clone(), panel: Panel::Browser { url: None } })
+        });
+        for _ in 0..16 {
+            rt.frame(0.016);
+        }
+        assert!(t3_right_panel::is_open(&rt.state, &main));
+        assert!(rt.find(&format!("browser-{}-{}", side.environment, side.thread)).is_some());
+        assert!(ChatPane::Side.thread(&rt.state).is_none());
+
+        rt.update(|app, tx| app.emit(tx, OpenPanel { thread: side.clone(), panel: Panel::Files }));
+        for _ in 0..16 {
+            rt.frame(0.016);
+        }
+        assert!(
+            rt.find(&format!("files:{}:{}:/home/dev/atlas", side.environment, side.thread))
+                .is_some()
+        );
+    }
+
+    #[test]
     fn find_targets_the_focused_conversation() {
         let (mut rt, main, side) = two_chats();
         for thread in [&side, &main] {
@@ -298,27 +321,38 @@ mod tests {
 
     #[test]
     fn sending_beside_a_draft_keeps_the_draft_and_scroll_position() {
-        let (mut rt, main, side) = two_chats();
-        rt.update(|app, tx| {
-            t3_composer::set_text(app, tx, &main, "Unfinished");
-            t3_composer::set_text(app, tx, &side, "Only for the agent");
-            t3_composer::focus(app, tx, &side);
-        });
-        rt.frame(0.016);
-        let viewport = t3_timeline::viewport_key(&main);
-        rt.wheel(400.0, 300.0, 1200.0);
-        for _ in 0..32 {
+        for pane in [ChatPane::Main, ChatPane::Side] {
+            let (mut rt, main, side) = chats_with_queue(pane);
+            let (reading, sending) =
+                if pane == ChatPane::Main { (main, side) } else { (side, main) };
+            rt.update(|app, tx| {
+                t3_composer::set_text(app, tx, &reading, "Unfinished");
+                t3_composer::set_text(app, tx, &sending, "Only for the agent");
+                t3_composer::focus(app, tx, &sending);
+            });
             rt.frame(0.016);
+            let viewport = t3_timeline::viewport_key(&reading);
+            let (x, y) = rt.find(&viewport).unwrap();
+            rt.wheel(x, y, 1200.0);
+            for _ in 0..32 {
+                rt.frame(0.016);
+            }
+            assert_eq!(rt.scroll_pinned(&viewport), Some(false));
+            let before = rt.scroll_offset_f64(&viewport).unwrap();
+            rt.update(|app, tx| assert!(app.run_command("composer.sendAlternate", tx)));
+            for _ in 0..32 {
+                rt.frame(0.016);
+            }
+            assert!(t3_composer::is_empty(&rt.state, &sending));
+            assert_eq!(t3_composer::text(&rt.state, &reading), "Unfinished");
+            assert_eq!(rt.scroll_pinned(&viewport), Some(false));
+            assert_eq!(rt.scroll_offset_f64(&viewport), Some(before));
+
+            rt.update(|app, tx| app.emit(tx, t3_store::MessageSending(reading)));
+            for _ in 0..32 {
+                rt.frame(0.016);
+            }
+            assert_eq!(rt.scroll_pinned(&viewport), Some(true));
         }
-        assert_eq!(rt.scroll_pinned(&viewport), Some(false));
-        let before = rt.scroll_offset_f64(&viewport).unwrap();
-        rt.update(|app, tx| assert!(app.run_command("composer.sendAlternate", tx)));
-        for _ in 0..32 {
-            rt.frame(0.016);
-        }
-        assert!(t3_composer::is_empty(&rt.state, &side));
-        assert_eq!(t3_composer::text(&rt.state, &main), "Unfinished");
-        assert_eq!(rt.scroll_pinned(&viewport), Some(false));
-        assert_eq!(rt.scroll_offset_f64(&viewport), Some(before));
     }
 }

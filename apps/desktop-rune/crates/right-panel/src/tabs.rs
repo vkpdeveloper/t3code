@@ -311,16 +311,11 @@ fn tab_menu(
         MenuItem::new(t(app, "Open in main view", &[]))
             .on_select(move |app, tx| app.emit(tx, Navigate(Route::Thread(child.clone()))))
     });
-    let copy_path = match surface {
-        Surface::File { path } => {
-            let path = path.clone();
-            Some(
-                MenuItem::new(t(app, "Copy path", &[]))
-                    .on_select(move |_, tx| t3_ui::copy(tx, path.clone())),
-            )
-        }
-        _ => None,
-    };
+    let copy_path = surface.file().map(|path| {
+        let path = path.to_owned();
+        MenuItem::new(t(app, "Copy path", &[]))
+            .on_select(move |_, tx| t3_ui::copy(tx, path.clone()))
+    });
     let close_label = if picked { "Close selected tabs" } else { "Close" };
     let close_this = {
         let (owner, id) = (owner.clone(), id.to_owned());

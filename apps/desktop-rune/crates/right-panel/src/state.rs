@@ -10,15 +10,32 @@ use t3_core::intent::Panel;
 pub enum Surface {
     Diff,
     Files,
-    File { path: String },
+    File {
+        path: String,
+    },
     Browser,
     Device,
     Terminal,
     LinkedItems,
     Subagents,
-    Thread { environment: String, thread: String },
-    PullRequest { environment: String, url: String },
-    Issue { environment: String, url: String },
+    Thread {
+        environment: String,
+        thread: String,
+    },
+    /// The tab is in the main panel, but its content belongs to this conversation.
+    FromChat {
+        environment: String,
+        thread: String,
+        surface: Box<Surface>,
+    },
+    PullRequest {
+        environment: String,
+        url: String,
+    },
+    Issue {
+        environment: String,
+        url: String,
+    },
 }
 
 impl Surface {
@@ -29,9 +46,38 @@ impl Surface {
         }
     }
 
+    pub fn in_chat(self, source: &ThreadRef) -> Self {
+        match self {
+            Self::File { .. } | Self::Files | Self::Diff | Self::Browser | Self::Terminal => {
+                Self::FromChat {
+                    environment: source.environment.to_string(),
+                    thread: source.thread.to_string(),
+                    surface: Box::new(self),
+                }
+            }
+            _ => self,
+        }
+    }
+
+    pub fn source(&self) -> Option<ThreadRef> {
+        let Self::FromChat { environment, thread, .. } = self else { return None };
+        Some(ThreadRef { environment: environment.as_str().into(), thread: thread.as_str().into() })
+    }
+
+    pub fn file(&self) -> Option<&str> {
+        match self {
+            Self::File { path } => Some(path),
+            Self::FromChat { surface, .. } => surface.file(),
+            _ => None,
+        }
+    }
+
     /// The same for two surfaces that belong in one tab.
     pub fn id(&self) -> String {
         match self {
+            Surface::FromChat { environment, thread, surface } => {
+                format!("from:{environment}:{thread}:{}", surface.id())
+            }
             Surface::Diff => "diff".into(),
             Surface::Files => "files".into(),
             Surface::File { path } => format!("file:{path}"),
@@ -122,8 +168,7 @@ impl Tabs {
         self.open = true;
     }
 
-    pub fn preview(&mut self, path: String) {
-        let file = Surface::File { path };
+    pub fn preview(&mut self, file: Surface) {
         let id = file.id();
         if self.index(&id).is_none() {
             if let Some(at) = self.preview.as_ref().and_then(|old| self.index(old)) {
@@ -285,13 +330,13 @@ mod tests {
     #[test]
     fn previewing_preserves_kept_files_and_reuses_the_same_slot_until_edited() {
         let mut tabs = tabs("files");
-        tabs.preview("b".into());
+        tabs.preview(Surface::File { path: "b".into() });
         tabs.show(Surface::Browser);
-        tabs.preview("a".into());
-        tabs.preview("c".into());
+        tabs.preview(Surface::File { path: "a".into() });
+        tabs.preview(Surface::File { path: "c".into() });
         assert_eq!(order(&tabs), ["diff", "files", "file:a", "terminal", "file:c", "browser"]);
         tabs.keep("file:c");
-        tabs.preview("d".into());
+        tabs.preview(Surface::File { path: "d".into() });
         assert!(tabs.surface("file:c").is_some());
         tabs.close(|id| id == "file:d");
         assert!(tabs.preview.is_none());
