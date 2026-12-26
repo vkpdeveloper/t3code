@@ -14,7 +14,7 @@ use crate::draft::{self, Machine, Mode, move_draft};
 use crate::logic::{self, Ref};
 use crate::picker::{self, Column};
 use crate::place::{self, Place};
-use crate::{actions, checkout, pull_request};
+use crate::{Branches, actions, checkout, pull_request};
 
 #[derive(Clone)]
 pub(crate) enum Act {
@@ -269,6 +269,9 @@ fn no_project(app: &App, place: &Place) -> Option<Row> {
 }
 
 pub(crate) fn run(app: &mut App, tx: &mut Tx, thread: &ThreadRef, act: Act) {
+    if !matches!(act, Act::LoadMore) {
+        app.get_mut::<Branches>().making_scratch = None;
+    }
     match act {
         Act::Mode(mode) => {
             picker::focus_column(app, Column::Branch);
@@ -316,18 +319,27 @@ fn pick_machine(
 }
 
 /// Moves a draft to the folder for threads without a project on a machine that never used it,
-/// unless the draft went somewhere else or was sent meanwhile.
+/// unless the draft went somewhere else, was sent or got another pick meanwhile.
 fn make_scratch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, environment: EnvironmentId) {
     picker::close(app, tx);
     actions::focus_composer(app, tx, thread);
-    let Some(asked) = draft::draft(app, thread).map(|draft| draft.generation) else { return };
+    let Some((asked, machine)) =
+        draft::draft(app, thread).map(|draft| (draft.generation, draft.machine))
+    else {
+        return;
+    };
+    // Load balancing would move the draft away before the folder is there.
+    draft::settle(app, thread, Machine::Picked);
+    let state = app.get_mut::<Branches>();
+    let pick = state.ticket();
+    state.making_scratch = Some(pick);
     let (thread, target) = (thread.clone(), environment.clone());
     let method = "projects.ensureScratch";
     actions::request(app, tx, &environment, method, json!({}), move |app, tx, answer| {
         let is_waiting = Place::of(app, &thread).is_some_and(|place| {
             place.is_editable() && place.draft.is_some_and(|draft| draft.generation == asked)
         });
-        if !is_waiting {
+        if !is_waiting || app.get::<Branches>().making_scratch != Some(pick) {
             return;
         }
         match answer {
@@ -336,6 +348,7 @@ fn make_scratch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, environment: Env
                 pick_machine(app, tx, &thread, target, &project);
             }
             Err(error) => {
+                draft::settle(app, &thread, machine);
                 let title = t(app, "Could not start without a project", &[]);
                 toast(app, tx, Toast::error(title).description(logic::failure(&error)));
             }
