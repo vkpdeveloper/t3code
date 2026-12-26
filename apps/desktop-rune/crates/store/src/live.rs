@@ -18,7 +18,7 @@ use crate::{DetailChanged, ShellChanged, Store, detail, next_revision, shell};
 type Update<T> = Result<Vec<T>, Result<(), RpcError>>;
 
 /// Closed threads kept in memory, so going back to one is instant.
-const KEEP_CLOSED: usize = 8;
+const KEEP_CLOSED: usize = 32;
 const RETRY: Duration = Duration::from_secs(2);
 
 pub(crate) struct Stream {
@@ -218,7 +218,8 @@ fn on_shell(
 pub fn open_thread(app: &mut App, thread: &ThreadRef) {
     let open = app.get_mut::<Store>().details.entry(thread.clone()).or_default();
     open.views += 1;
-    if open.views == 1 {
+    // One that failed for another view, such as a preload, is asked for again.
+    if open.views == 1 || matches!(open.detail.state, DetailState::Failed(_)) {
         follow_detail(app, thread);
     }
 }

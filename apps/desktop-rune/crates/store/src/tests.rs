@@ -253,3 +253,16 @@ fn message_modes_match_the_wire() {
     assert_eq!(fields["text"], "Continue where you left off.");
     assert!(fields.get("context").is_none(), "absent, as the server refuses null");
 }
+
+#[test]
+fn opening_a_thread_whose_preload_failed_asks_again() {
+    let mut app = App::default();
+    register(&mut app);
+    let thread = ThreadRef { environment: "local".into(), thread: "t1".into() };
+    open_thread(&mut app, &thread);
+    let open = app.get_mut::<Store>().details.get_mut(&thread).unwrap();
+    open.detail.state = DetailState::Failed("busy".into());
+    open_thread(&mut app, &thread);
+    let state = &app.get::<Store>().detail(&thread).unwrap().state;
+    assert!(!matches!(state, DetailState::Failed(_)));
+}

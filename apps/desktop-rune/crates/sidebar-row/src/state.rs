@@ -5,7 +5,7 @@ use std::time::Duration;
 use rune::{Cx, TextEdit, Tx};
 use t3_core::{App, ThreadRef};
 use t3_prefs::client;
-use t3_store::Timestamp;
+use t3_store::{Store, Timestamp, close_thread, open_thread};
 
 use crate::group::GroupHeading;
 use crate::group_dialog::GroupDialog;
@@ -21,6 +21,8 @@ pub struct Rows {
     pub menu: Vec<ThreadRef>,
     pub group_menu: Option<GroupHeading>,
     pub hovering: Option<ThreadRef>,
+    /// Its conversation is followed before anything shows it.
+    preloading: Option<ThreadRef>,
     pub card: Option<ThreadRef>,
     pub custom_snooze: Option<CustomSnooze>,
     pub group_dialog: Option<GroupDialog>,
@@ -85,8 +87,30 @@ pub fn card_key(thread: &ThreadRef) -> String {
     format!("{}-card", crate::row_key(thread))
 }
 
+/// Follows the conversation under a resting pointer, so that a press shows it at once. Only one is
+/// followed at a time, and not for long after the pointer left: the page that opens follows it too.
+fn preload(app: &App, thread: &ThreadRef, over: bool) {
+    let thread = thread.clone();
+    let delay = Duration::from_millis(if over { 150 } else { 1000 });
+    t3_ui::after(app, delay, move |app, _| {
+        let rows = rows(app);
+        let (still, held) =
+            (rows.hovering.as_ref() == Some(&thread), rows.preloading.as_ref() == Some(&thread));
+        if over && still && !held && !app.get::<Store>().is_in_memory(&thread) {
+            open_thread(app, &thread);
+            if let Some(before) = app.get_mut::<Rows>().preloading.replace(thread) {
+                close_thread(app, &before);
+            }
+        } else if !over && !still && held {
+            app.get_mut::<Rows>().preloading = None;
+            close_thread(app, &thread);
+        }
+    });
+}
+
 /// Opens the details after a rest, and closes them late enough for the pointer to cross over.
 pub fn hover(app: &mut App, tx: &mut Tx, thread: &ThreadRef, over: bool) {
+    preload(app, thread, over);
     let rows = app.get_mut::<Rows>();
     if rows.renaming.is_some() {
         return;

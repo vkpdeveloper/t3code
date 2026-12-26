@@ -163,6 +163,11 @@ impl Store {
         self.details.get(thread).filter(|open| open.is_viewed()).map(|open| &open.detail)
     }
 
+    /// Whether opening a thread shows its conversation at once, from memory.
+    pub fn is_in_memory(&self, thread: &ThreadRef) -> bool {
+        self.details.get(thread).is_some_and(|open| open.detail.is_loaded())
+    }
+
     /// Messages sent from here that the thread does not show yet, oldest first. Draw them after
     /// the timeline. One that fails leaves this list and reports to its [`send_message`] callback.
     pub fn sending(&self, thread: &ThreadRef) -> impl Iterator<Item = &SendingMessage> {
