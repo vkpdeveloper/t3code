@@ -105,11 +105,11 @@ impl Client {
             Failure::new(Kind::Other, "The environment sent an unexpected answer.")
         })?;
         // The proof names the address as HTTP, and binds the ticket rather than the token.
-        let upgrade = format!("{}/ws", access.ws_base.replacen("ws", "http", 1));
+        let endpoint = websocket_endpoint(&access.ws_base);
+        let upgrade = endpoint.replacen("ws", "http", 1);
         let proof = self.proof("GET", &upgrade, Some(ticket))?;
         let url = format!(
-            "{}/ws?wsTicket={}&dpop={}&{SOCKET_QUERY}",
-            access.ws_base,
+            "{endpoint}?wsTicket={}&dpop={}&{SOCKET_QUERY}",
             encode(ticket),
             encode(&proof)
         );
@@ -226,6 +226,11 @@ pub fn environment_refusal(status: u16, body: &Value) -> Failure {
     failure.traced(trace)
 }
 
+fn websocket_endpoint(ws_base: &str) -> String {
+    let base = ws_base.trim_end_matches('/');
+    if base.ends_with("/ws") { base.to_owned() } else { format!("{base}/ws") }
+}
+
 fn check_protocol(about: &Value, label: &str) -> Result<(), Failure> {
     // Servers from before the number existed speak the first version.
     let theirs = about["orchestrationProtocolVersion"].as_i64().unwrap_or(1);
@@ -239,4 +244,17 @@ fn check_protocol(about: &Value, label: &str) -> Result<(), Failure> {
         }
     };
     Err(Failure::new(Kind::Blocked, source).with("host", label))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::websocket_endpoint;
+
+    #[test]
+    fn websocket_endpoint_avoids_duplicate_ws_suffix() {
+        assert_eq!(websocket_endpoint("wss://env.example"), "wss://env.example/ws");
+        assert_eq!(websocket_endpoint("wss://env.example/"), "wss://env.example/ws");
+        assert_eq!(websocket_endpoint("wss://env.example/ws"), "wss://env.example/ws");
+        assert_eq!(websocket_endpoint("wss://env.example/ws/"), "wss://env.example/ws");
+    }
 }
