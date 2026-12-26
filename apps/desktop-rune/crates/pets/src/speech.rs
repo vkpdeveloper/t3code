@@ -118,11 +118,16 @@ pub fn speaks_up(bot: &Bot, latest_run: Option<&str>, said: Timestamp) -> bool {
 
 /// By the clock in the hours' own time zone. An unknown zone has none, so nothing goes missing.
 fn is_quiet(hours: Option<&QuietHours>, at: Timestamp) -> bool {
-    let Some(QuietHours { from, to, time_zone }) = hours else { return false };
+    hours.is_some_and(|hours| in_quiet_hours(&hours.from, &hours.to, &hours.time_zone, at))
+}
+
+/// Whether a moment falls between two times of the day, by the clock in their own time zone.
+pub fn in_quiet_hours(from: &str, to: &str, time_zone: &str, at: Timestamp) -> bool {
     let Ok(zone) = TimeZone::get(time_zone) else { return false };
     let Ok(at) = jiff::Timestamp::from_millisecond(at.0) else { return false };
     let time = at.to_zoned(zone).strftime("%H:%M").to_string();
-    if from <= to { time >= *from && time < *to } else { time >= *from || time < *to }
+    let time = time.as_str();
+    if from <= to { time >= from && time < to } else { time >= from || time < to }
 }
 
 /// The hour of the day where the person is.

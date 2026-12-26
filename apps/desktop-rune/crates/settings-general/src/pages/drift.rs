@@ -66,7 +66,9 @@ fn follow(app: &mut App) {
     struct State {
         recent: Vec<Request>,
     }
-    let Some(here) = server::primary_environment(app) else { return };
+    let here = server::primary_environment(app)
+        .filter(|here| server::has_setting(app, here, "enableAgentComputerUse"));
+    let Some(here) = here else { return };
     app.call(&here, "computerUse.status", json!({}), |app, tx, reply| {
         let status = reply.ok().and_then(|status| serde_json::from_value(status).ok());
         app.get_mut::<Drift>().computer_use = status;

@@ -61,11 +61,13 @@ pub fn register(app: &mut App) {
 
     app.on::<intent::Connected>(|app, _, _| page::sync(app));
     app.on::<intent::Disconnected>(|app, _, gone| {
+        page::forget_saves(app, &gone.0);
         accounts::forget(app, &gone.0);
         sessions::forget(app, &gone.0);
         updates::forget(app, &gone.0);
         page::sync(app);
     });
+    app.on::<t3_prefs::server::ProviderSave>(|app, _, result| page::saved(app, result));
     app.on::<ScopeChanged>(|app, _, _| page::sync(app));
     app.on::<ProvidersChanged>(|app, _, _| page::sync(app));
     app.on::<ServerSettingsChanged>(|app, _, _| page::sync(app));

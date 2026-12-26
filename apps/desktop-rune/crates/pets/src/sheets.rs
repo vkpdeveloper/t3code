@@ -86,6 +86,17 @@ pub fn sheet_png(pet: &str) -> Option<&'static [u8]> {
     species(pet).map(|species| species.sheet)
 }
 
+/// A built-in pet at rest: the side of the square picture and its RGBA pixels.
+pub fn portrait(pet: &str) -> Option<(u32, Vec<u8>)> {
+    let image = rune::image::png_rgba8(sheet_png(pet)?).ok()?;
+    let across = image.width() as usize * 4;
+    let side = CELL as usize;
+    let rows = image.into_raw();
+    // Its first motion is resting, and the first frame of that is the still one.
+    let pixels = rows.chunks_exact(across).take(side).flat_map(|row| &row[..side * 4]);
+    Some((CELL, pixels.copied().collect()))
+}
+
 /// A cell's size and top left in a pet's square, as shares of its side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Fit {

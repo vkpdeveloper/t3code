@@ -45,7 +45,7 @@ fn reads(app: &App, driver: &str) -> String {
     match driver {
         "claudeAgent" | "grok" | "antigravity" => t!(app, "Session history and sign-in"),
         "opencode" => t!(app, "Usage database and Go key"),
-        "cursor" => t!(app, "Account usage from Cursor"),
+        "cursor" => t!(app, "Account usage from Grok Build"),
         _ => t!(app, "Session history"),
     }
 }

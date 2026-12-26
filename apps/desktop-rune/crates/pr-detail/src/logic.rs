@@ -90,6 +90,7 @@ pub fn primary(detail: &Detail) -> Option<Primary> {
 /// Whether the menu offers a merge that the main button does not.
 pub fn shows_merge_now(detail: &Detail) -> bool {
     detail.merge_queue.is_none()
+        && !detail.unresolved_threads_block_merge
         && matches!(primary(detail), Some(Primary::AutoMerge | Primary::Armed))
         && can(detail, Action::Merge)
 }
@@ -419,6 +420,9 @@ mod tests {
         detail.checks = vec![check(CheckStatus::Pending)];
         assert_eq!(primary(&detail), Some(Primary::AutoMerge));
         assert!(shows_merge_now(&detail));
+        detail.unresolved_threads_block_merge = true;
+        assert!(!shows_merge_now(&detail));
+        assert_eq!(primary(&detail), Some(Primary::AutoMerge));
 
         detail.viewer_permissions.actions.clear();
         assert_eq!(primary(&detail), None);

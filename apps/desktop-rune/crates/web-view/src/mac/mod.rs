@@ -333,10 +333,11 @@ fn configuration(
                 );
                 let start = WKUserScriptInjectionTime::AtDocumentStart;
                 let end = WKUserScriptInjectionTime::AtDocumentEnd;
-                let ours = [
-                    (include_str!("../activity.js").to_owned(), start, false),
-                    (crate::shell_script(framed), end, true),
-                ];
+                let mut activity = include_str!("../activity.js").to_owned();
+                if framed.proof.is_none() {
+                    activity.push_str(include_str!("../selection.js"));
+                }
+                let ours = [(activity, start, false), (crate::shell_script(framed), end, true)];
                 for (source, when, only_top) in ours {
                     let script =
                         WKUserScript::initWithSource_injectionTime_forMainFrameOnly_inContentWorld(

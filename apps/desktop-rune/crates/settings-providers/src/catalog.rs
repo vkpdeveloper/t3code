@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 pub struct Driver {
     pub id: &'static str,
     pub label: &'static str,
-    /// Shown before "Show more" when adding a provider.
+    /// Shown before "More agents" when adding a provider.
     pub featured: bool,
     pub badge: Option<&'static str>,
     pub fields: &'static [Field],
@@ -79,28 +79,28 @@ const PAID_BY_KEY: &[&str] = &["gemini-api-key", "agent-platform"];
 const ON_GOOGLE_CLOUD: &[&str] = &["oauth-business", "agent-platform"];
 
 const CODEX: &[Field] = &[
-    field("binaryPath", "Binary path", "Path to the Codex binary used by this instance.", "codex"),
-    field("homePath", "CODEX_HOME path", "Custom Codex home and config directory.", "~/.codex"),
+    field("binaryPath", "Command", "Program to run, as a name or a full path.", "codex"),
+    field(
+        "homePath",
+        "Config folder",
+        "Where Codex keeps its settings, sign-in and sessions. Sets CODEX_HOME.",
+        "~/.codex",
+    ),
     field(
         "shadowHomePath",
-        "Shadow home path",
-        "Account-specific Codex home. Keeps auth.json separate while sharing state from CODEX_HOME.",
+        "Account folder",
+        "Separate sign-in for a second account.",
         "~/.codex-t3/personal",
     ),
-    launch_arguments("Additional CLI arguments passed to codex app-server on session start.", ""),
+    launch_arguments("Extra arguments for codex app-server.", ""),
 ];
 
 const CLAUDE: &[Field] = &[
-    field(
-        "binaryPath",
-        "Binary path",
-        "Path to the Claude binary used by this instance.",
-        "claude",
-    ),
+    field("binaryPath", "Command", "Program to run, as a name or a full path.", "claude"),
     field(
         "homePath",
-        "CLAUDE_CONFIG_DIR path",
-        "Custom Claude home and config directory. Keeps .claude.json and .claude separate.",
+        "Config folder",
+        "Where Claude keeps its settings, sign-in and sessions. Sets CLAUDE_CONFIG_DIR.",
         "~/.claude",
     ),
     Field {
@@ -108,15 +108,14 @@ const CLAUDE: &[Field] = &[
         ..field(
             "autoCompactWindow",
             "Auto-compact after",
-            "Compact after 100,000 to 1,000,000 tokens. Leave empty to use Claude's default.",
+            "From 100,000 to 1,000,000 tokens.",
             "e.g. 300000",
         )
     },
     choice(
         "idleCompaction",
         "Compact idle threads",
-        "When to compact an idle thread over 200,000 tokens: after you return, just before its \
-         prompt cache expires, or never. Overrides the default in Providers > Advanced.",
+        "For idle threads over 200,000 tokens.",
         &[
             ("default", "Use default"),
             ("onReturn", "When you return"),
@@ -124,20 +123,25 @@ const CLAUDE: &[Field] = &[
             ("off", "Never"),
         ],
     ),
-    launch_arguments("Additional CLI arguments passed on session start.", "e.g. --chrome"),
+    launch_arguments("Extra arguments for claude.", "e.g. --chrome"),
 ];
 
 const OPENCODE: &[Field] = &[
-    field("binaryPath", "Binary path", "Path to the OpenCode binary.", "opencode"),
+    field("binaryPath", "Command", "Program to run, as a name or a full path.", "opencode"),
     field(
         "serverUrl",
         "Server URL",
-        "Leave blank to let T3 Code spawn the server when needed.",
+        "Leave empty and T3 Code starts one.",
         "http://127.0.0.1:4096",
     ),
     Field {
         kind: FieldKind::Secret,
-        ..field("serverPassword", "Server password", "Stored separately on the host.", "Optional")
+        ..field(
+            "serverPassword",
+            "Server password",
+            "Only if that server asks for one.",
+            "Optional",
+        )
     },
 ];
 
@@ -145,8 +149,7 @@ const ANTIGRAVITY: &[Field] = &[
     choice(
         "authMethod",
         "Sign-in method",
-        "Google account and Gemini Enterprise use your existing plan. Gemini API key and Agent \
-         Platform charge per use to your key or Google Cloud project.",
+        "API key and Agent Platform charge per use.",
         &[
             ("oauth-personal", "Google account"),
             ("oauth-business", "Gemini Enterprise"),
@@ -157,19 +160,14 @@ const ANTIGRAVITY: &[Field] = &[
     Field {
         kind: FieldKind::Secret,
         when: Some(("authMethod", PAID_BY_KEY)),
-        ..field(
-            "apiKey",
-            "API key",
-            "Gemini or Vertex AI express key. Stored separately on the host.",
-            "Optional",
-        )
+        ..field("apiKey", "API key", "Gemini or Vertex AI express key.", "Optional")
     },
     Field {
         when: Some(("authMethod", ON_GOOGLE_CLOUD)),
         ..field(
             "gcpProject",
-            "GCP project",
-            "Required for Gemini Enterprise. Agent Platform uses it when no API key is set.",
+            "Google Cloud project",
+            "The project's ID, not its name.",
             "my-project-id",
         )
     },
@@ -177,60 +175,48 @@ const ANTIGRAVITY: &[Field] = &[
         when: Some(("authMethod", ON_GOOGLE_CLOUD)),
         ..field(
             "gcpLocation",
-            "GCP location",
-            "Region for Gemini Enterprise or Agent Platform.",
+            "Google Cloud region",
+            "Needed together with the project.",
             "us-central1",
         )
     },
     Field {
         keep_empty: true,
-        ..field(
-            "binaryPath",
-            "Binary path",
-            "Custom ACP executable. Leave empty to select automatically.",
-            "Automatic",
-        )
+        ..field("binaryPath", "Command", "Program to run, as a name or a full path.", "Automatic")
     },
 ];
 
 const ACP: &[Field] = &[
-    choice("source", "ACP source", "", &[("registry", "ACP Registry"), ("local", "Local command")]),
+    choice(
+        "source",
+        "Agent source",
+        "",
+        &[("registry", "ACP Registry"), ("local", "Local command")],
+    ),
     Field {
         keep_empty: true,
         when: Some(("source", &["registry"])),
-        ..field(
-            "agentId",
-            "Registry agent ID",
-            "Agent identifier from the official ACP Registry, for example 'devin'.",
-            "devin",
-        )
+        ..field("agentId", "Agent ID", "From the ACP Registry, such as devin.", "devin")
     },
     Field {
         when: Some(("source", &["registry"])),
         ..field(
             "commandPath",
-            "Executable override",
-            "Executable on this environment. For registry agents, this overrides the distribution \
-             executable while keeping its arguments and environment.",
+            "Command",
+            "Runs instead of the registry's program.",
             "Registry default",
         )
     },
     Field {
         when: Some(("source", &["local"])),
-        ..field(
-            "commandPath",
-            "Executable",
-            "Executable name or path on this environment.",
-            "e.g. dsh",
-        )
+        ..field("commandPath", "Command", "Program to run, as a name or a full path.", "e.g. dsh")
     },
     Field {
         when: Some(("source", &["registry"])),
         ..field(
             "authMethodId",
-            "Authentication method",
-            "Optional ACP authentication method ID. By default, the first agent-managed method is \
-             selected.",
+            "Sign-in method",
+            "ID of a sign-in method the agent offers.",
             "auto",
         )
     },
@@ -244,7 +230,7 @@ pub const DRIVERS: &[Driver] = &[
         environment: &[EnvironmentField {
             name: "CURSOR_API_KEY",
             title: "Grok Build API key",
-            description: "Optional. Overrides browser sign-in for this provider.",
+            description: "Sign in, or use an API key.",
             placeholder: "Paste API key",
         }],
         ..driver("cursor", "Grok Build")
@@ -253,8 +239,8 @@ pub const DRIVERS: &[Driver] = &[
         featured: false,
         fields: &[field(
             "binaryPath",
-            "Binary path",
-            "Path to the fx binary. All fx instances on this machine share its fx login.",
+            "Command",
+            "Program to run, as a name or a full path.",
             "fx",
         )],
         ..driver("fx", "fx")
@@ -264,11 +250,16 @@ pub const DRIVERS: &[Driver] = &[
     Driver {
         featured: false,
         badge: Some("Early Access"),
-        fields: &[field("binaryPath", "Binary path", "Path to the Kiro CLI binary.", "kiro-cli")],
+        fields: &[field(
+            "binaryPath",
+            "Command",
+            "Program to run, as a name or a full path.",
+            "kiro-cli",
+        )],
         environment: &[EnvironmentField {
             name: "KIRO_API_KEY",
             title: "Kiro API key",
-            description: "Optional. Signs in without `kiro-cli login` (Kiro Pro and above).",
+            description: "Needs Kiro Pro or higher.",
             placeholder: "Paste API key",
         }],
         ..driver("kiro", "Kiro")
@@ -276,19 +267,31 @@ pub const DRIVERS: &[Driver] = &[
     Driver {
         fields: &[field(
             "binaryPath",
-            "Binary path",
-            "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
+            "Command",
+            "Program to run, as a name or a full path.",
+            "copilot",
+        )],
+        environment: &[EnvironmentField {
+            name: "COPILOT_GITHUB_TOKEN",
+            title: "GitHub token",
+            description: "Sign in, or use a GitHub token.",
+            placeholder: "Paste token",
+        }],
+        ..driver(COPILOT, "GitHub Copilot")
+    },
+    Driver {
+        fields: &[field(
+            "binaryPath",
+            "Command",
+            "Program to run, as a name or a full path.",
             "muse",
         )],
         ..driver("muse", "Muse Code")
     },
     Driver {
         fields: &[
-            field("binaryPath", "Binary path", "Path to the Pi coding agent binary.", "pi"),
-            launch_arguments(
-                "Additional CLI arguments passed to pi --mode rpc on session start.",
-                "",
-            ),
+            field("binaryPath", "Command", "Program to run, as a name or a full path.", "pi"),
+            launch_arguments("Extra arguments for pi --mode rpc.", ""),
         ],
         ..driver("pi", "Pi")
     },
@@ -296,6 +299,8 @@ pub const DRIVERS: &[Driver] = &[
 ];
 
 pub const ACP_REGISTRY: &str = "acpRegistry";
+/// Not every server can run it.
+pub const COPILOT: &str = "githubCopilot";
 
 const fn driver(id: &'static str, label: &'static str) -> Driver {
     Driver { id, label, featured: true, badge: None, fields: &[], environment: &[] }
@@ -307,7 +312,8 @@ pub fn find(id: &str) -> Option<&'static Driver> {
 
 /// Registry agents that already have a driver of their own.
 pub fn is_built_in_agent(agent: &str) -> bool {
-    ["cursor", "grok-build", "opencode", "opencode-v2", "pi-acp"].contains(&agent)
+    ["cursor", "github-copilot-cli", "grok-build", "opencode", "opencode-v2", "pi-acp"]
+        .contains(&agent)
 }
 
 /// The value a field has now; an unset choice is its first one.

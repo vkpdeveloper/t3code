@@ -34,7 +34,8 @@ use t3_store::ShellChanged;
 pub use edit::{Accepted, Action, Edit, Pill};
 pub use items::thread_link;
 pub use state::{
-    Context, SideChat, accept, dismiss, is_open, move_highlight, on_key, reset, set_context, update,
+    Context, SideChat, accept, active_kind, dismiss, is_open, move_highlight, on_key, reset,
+    set_context, update,
 };
 pub use trigger::{Kind, Trigger, at_prompt_start, detect};
 pub use view::menu;

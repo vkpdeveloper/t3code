@@ -102,6 +102,8 @@ records! {
         pub latest_run_background_wake: Option<bool>,
         /// A scheduled check that had nothing to say, so it does not mark the thread unread.
         pub latest_run_quiet: Option<bool>,
+        /// The previous report, when a check finished without a reply.
+        pub last_result_at: Option<Timestamp>,
         pub active_run_id: Option<Id>,
         pub activity_run_started_at: Option<Timestamp>,
         pub activity_run_status: Option<Status>,
@@ -122,6 +124,9 @@ records! {
         pub latest_user_authored_message_at: Option<Timestamp>,
         pub has_actionable_proposed_plan: bool,
         pub pending_background_tasks: Vec<BackgroundTask>,
+        /// A refusal can arrive before the shell lists the work that blocked the command.
+        #[serde(skip)]
+        pub background_work_refused: bool,
         pub running_subagent_count: Option<u32>,
         pub provider_instance_history: Vec<Id>,
         pub goal: Option<Goal>,

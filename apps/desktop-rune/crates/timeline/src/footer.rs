@@ -5,6 +5,7 @@ use t3_core::intent::AddContext;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{now_ms, t, tr};
 use t3_store::{Item, Status, Store};
+use t3_timeline_user::select::excerpt;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, motion};
 
 use crate::derive::Row;
@@ -26,16 +27,6 @@ pub fn ended(app: &App, status: Status) -> El {
     let failed = status == Status::Failed;
     let ink = if failed { app.colors.error } else { app.colors.text_muted };
     text(t(app, label, &[])).font(font::SMALL).color(ink)
-}
-
-/// A few words that name a passage: its start, on one line.
-pub fn excerpt(passage: &str) -> String {
-    const LONGEST: usize = 60;
-    let words = passage.split_whitespace().collect::<Vec<_>>().join(" ");
-    match words.char_indices().nth(LONGEST) {
-        Some((end, _)) => format!("{}…", words[..end].trim_end()),
-        None => words,
-    }
 }
 
 fn text_of(app: &App, thread: &ThreadRef, item: &str) -> String {

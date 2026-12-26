@@ -59,7 +59,8 @@ fn is_turned_on(settings: &ServerSettings, provider: &ServerProvider) -> bool {
     if instance.enabled == Some(false) || config == Some(false) {
         return false;
     }
-    let off_by_default = ["cursor", "fx", "kiro", "muse", "pi", "opencode", "antigravity"];
+    let off_by_default =
+        ["cursor", "githubCopilot", "fx", "kiro", "muse", "pi", "opencode", "antigravity"];
     instance.enabled.or(config).unwrap_or(!off_by_default.contains(&instance.driver.as_str()))
 }
 
@@ -170,6 +171,7 @@ pub fn name(provider: &ServerProvider) -> String {
         "cursor" => "Grok Build".into(),
         "grok" => "Grok Build (legacy ACP)".into(),
         "fx" => "fx".into(),
+        "githubCopilot" => "GitHub Copilot".into(),
         "kiro" => "Kiro".into(),
         "muse" => "Muse Code".into(),
         "acpRegistry" => "ACP Registry".into(),

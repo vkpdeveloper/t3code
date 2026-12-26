@@ -15,6 +15,7 @@ pub(crate) struct Draft {
     pub contexts: Vec<Value>,
     /// Why the last message did not go.
     pub error: Option<String>,
+    pub background_refusal: bool,
     /// The next message starts a fresh session.
     pub fresh: bool,
     /// The message shown from the history: its id, and the text as the editor holds it.
@@ -30,6 +31,7 @@ impl Draft {
             edit: editor(markdown::parse(prompt, rich), rich),
             contexts,
             error: None,
+            background_refusal: false,
             fresh: false,
             recalled: None,
             unsaved: false,
@@ -51,8 +53,17 @@ impl Draft {
 
     /// Records whose chip is still in the text, in a message's shape.
     pub fn context(&self) -> Option<Value> {
-        let named: Vec<&str> =
+        let mut named: Vec<&str> =
             self.edit.pills().filter_map(|(_, id)| tokens::context_id(id)).collect();
+        // An annotation names its screenshot even when the image has no chip of its own.
+        for record in &self.contexts {
+            if record["kind"] == "preview-annotation"
+                && record["contextId"].as_str().is_some_and(|id| named.contains(&id))
+                && let Some(image) = record["screenshotContextId"].as_str()
+            {
+                named.push(image);
+            }
+        }
         let records = self
             .contexts
             .iter()
@@ -184,6 +195,25 @@ mod tests {
         assert_ne!(draft.prompt(), before);
         draft.edit.undo();
         assert_eq!(draft.prompt(), before);
+    }
+
+    #[test]
+    fn restored_references_keep_their_records_and_annotation_screenshot() {
+        let prompt = "[Reply](t3-context://v1/response/r) [Page](t3-context://v1/preview-annotation/a) [Review](t3-context://v1/review-comment/c) ![Photo](t3-context://v1/image/i) [File](t3-context://v1/file/f) [Note](t3-context://v1/note/n)";
+        let records = serde_json::json!([
+            {"kind":"response","contextId":"r","itemId":"original"},
+            {"kind":"preview-annotation","contextId":"a","screenshotContextId":"s"},
+            {"kind":"image","contextId":"s","attachmentId":"shot"},
+            {"kind":"review-comment","contextId":"c","diff":"-old"},
+            {"kind":"image","contextId":"i","attachmentId":"photo"},
+            {"kind":"file","contextId":"f","attachmentId":"file"},
+            {"kind":"note","contextId":"n","payload":{"text":"full text"}},
+        ]);
+        for rich in [true, false] {
+            let draft = Draft::new(prompt, records.as_array().unwrap().clone(), rich);
+            assert_eq!(draft.prompt(), prompt);
+            assert_eq!(draft.context().unwrap()["records"], records);
+        }
     }
 
     #[test]

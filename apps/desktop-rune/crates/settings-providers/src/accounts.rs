@@ -57,6 +57,12 @@ pub enum Interaction {
         id: String,
         fields: Vec<Credential>,
     },
+    /// The computer has no keychain, so the sign-in could only be kept in a plain file.
+    PlaintextStorage {
+        id: String,
+    },
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -68,12 +74,14 @@ pub struct Credential {
 }
 
 impl Interaction {
-    fn id(&self) -> &str {
+    fn id(&self) -> Option<&str> {
         match self {
             Self::Browser { id, .. }
             | Self::DeviceCode { id, .. }
             | Self::Terminal { id, .. }
-            | Self::Credentials { id, .. } => id,
+            | Self::Credentials { id, .. }
+            | Self::PlaintextStorage { id } => Some(id),
+            Self::Unknown => None,
         }
     }
 }
@@ -89,6 +97,7 @@ impl Auth {
             Some(Interaction::Browser { url, .. } | Interaction::DeviceCode { url, .. }) => {
                 Some(url)
             }
+            Some(Interaction::Unknown | Interaction::PlaintextStorage { .. }) => None,
             _ => self.authorization_url.as_deref(),
         }
     }
@@ -228,7 +237,13 @@ fn subscribe(
 }
 
 fn on_auth(app: &mut App, tx: &mut Tx, target: &Target, value: Value) {
-    let Ok(auth) = serde_json::from_value::<Auth>(value) else { return };
+    let Ok(auth) = serde_json::from_value::<Auth>(value) else {
+        let error = t!(app, "Could not read the sign-in request. Update T3 Code and try again.");
+        let account = account_mut(app, target);
+        account.auth = None;
+        account.error = Some(error);
+        return;
+    };
     let account = account_mut(app, target);
     let finished = auth.phase == "succeeded"
         && account.auth.as_ref().is_some_and(|before| before.phase != "succeeded");
@@ -315,8 +330,21 @@ pub fn sign_in(app: &mut App, _: &mut Tx, target: &Target, method: Option<&str>,
         payload["methodId"] = method.into();
     }
     call(app, target, "provider.auth.start", payload, move |app, tx, target, state| {
+        let account = account_mut(app, target);
+        let flow = state["flowId"].as_str();
+        // The subscription can deliver the first question before the start call returns.
+        if state["phase"] == "starting"
+            && let Some(current) = account.auth.as_ref().filter(|auth| {
+                flow.is_some() && auth.flow_id.as_deref() == flow && auth.interaction.is_some()
+            })
+        {
+            if open && let Some(url) = current.url().map(str::to_owned) {
+                open_page(app, tx, target, &url);
+            }
+            return;
+        }
         if open {
-            account_mut(app, target).opening = state["flowId"].as_str().map(str::to_owned);
+            account.opening = flow.map(str::to_owned);
         }
         on_auth(app, tx, target, state);
     });
@@ -337,7 +365,14 @@ pub fn cancel_sign_in(app: &mut App, target: &Target) {
 }
 
 pub fn sign_out(app: &mut App, target: &Target) {
-    call(app, target, "provider.auth.logout", json!({}), done);
+    call(app, target, "provider.auth.logout", json!({}), |app, tx, target, _| {
+        if let Some(row) = crate::instances::row(app, target) {
+            let title = t!(app, "Signed out of {provider}", provider = row.label(None));
+            t3_ui::toast(app, tx, t3_ui::Toast::success(title));
+        }
+        let payload = json!({ "instanceId": *target.id });
+        app.call(&target.env, "server.refreshProviders", payload, |_, _, _| {});
+    });
 }
 
 pub fn remove_method(app: &mut App, target: &Target, method: &str) {
@@ -380,9 +415,9 @@ pub fn respond(
     then: impl FnOnce(&mut App, &mut Tx, &Target, Value) + Send + 'static,
 ) {
     let auth = account(app, target).and_then(|account| account.auth.as_ref());
-    let Some((flow, interaction)) = auth
-        .and_then(|auth| Some((auth.flow_id.clone()?, auth.interaction.as_ref()?.id().to_owned())))
-    else {
+    let Some((flow, interaction)) = auth.and_then(|auth| {
+        Some((auth.flow_id.clone()?, auth.interaction.as_ref()?.id()?.to_owned()))
+    }) else {
         return;
     };
     let payload = json!({ "flowId": flow, "interactionId": interaction, "response": response });
@@ -399,6 +434,10 @@ pub fn send_credentials(app: &mut App, target: &Target) {
     respond(app, target, response, |app, _, target, _| {
         account_mut(app, target).credentials.clear();
     });
+}
+
+pub fn allow_plaintext(app: &mut App, target: &Target, allow: bool) {
+    respond(app, target, json!({ "type": "plaintextStorage", "allow": allow }), done);
 }
 
 /// Sends the typed line to the sign-in terminal, or a bare key such as an arrow.
@@ -485,6 +524,25 @@ mod tests {
         .unwrap();
         assert_eq!(code.url(), Some("https://y.test"));
         assert!(!code.takes_callback());
+    }
+
+    #[test]
+    fn a_storage_question_or_unknown_step_replaces_the_browser() {
+        let question = |kind: &str| {
+            serde_json::from_value::<Auth>(json!({
+                "phase": "waiting", "flowId": "f", "authorizationUrl": "https://example.test",
+                "interaction": { "id": "q", "type": kind }
+            }))
+            .unwrap()
+        };
+        let storage = question("plaintextStorage");
+        assert_eq!(storage.url(), None);
+        assert!(
+            matches!(storage.interaction, Some(Interaction::PlaintextStorage { id }) if id == "q")
+        );
+        let future = question("passkey");
+        assert!(future.is_active() && future.url().is_none());
+        assert!(matches!(future.interaction, Some(Interaction::Unknown)));
     }
 
     #[test]

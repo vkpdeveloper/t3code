@@ -74,6 +74,20 @@ fn adds_up_days_models_and_providers() {
 }
 
 #[test]
+fn copilot_history_uses_the_servers_api_cost_and_total_tokens() {
+    let mut home = source("/sessions", "ok", 1);
+    home["fingerprint"]["provider"] = "githubCopilot".into();
+    let mut usage = bucket("2026-03-05", "claude-sonnet-5.6", 0.25, 100.);
+    usage["provider"] = "githubCopilot".into();
+    usage["totals"]["cachedInputTokens"] = 20.into();
+    usage["totals"]["reasoningTokens"] = 15.into();
+    let report = summary(EARLY, vec![home], vec![usage]);
+    let total = merged(&[("one", &report)]);
+    let row = &total.daily["2026-03-05"].by_provider[&Provider::Copilot];
+    assert_eq!((row.cost, row.tokens), (0.25, 120.));
+}
+
+#[test]
 fn counts_a_shared_folder_once_and_prefers_a_full_reading() {
     let full =
         summary(EARLY, vec![source("/a", "ok", 2)], vec![bucket("2026-03-05", "opus", 2.0, 1.0)]);

@@ -9,11 +9,12 @@ pub const NO_PROVIDER: &str = "t3code_no_provider";
 
 /// Drivers whose models are listed by the agent itself while it runs. A saved model can be missing
 /// from the list for a while without being wrong.
-const RUNTIME_CATALOG: [&str; 6] =
-    ["codex", "opencode", "antigravity", "cursor", "pi", "acpRegistry"];
+const RUNTIME_CATALOG: [&str; 7] =
+    ["codex", "opencode", "antigravity", "cursor", "githubCopilot", "pi", "acpRegistry"];
 
 /// Drivers that are off until the user turns them on.
-const OFF_BY_DEFAULT: [&str; 7] = ["cursor", "fx", "kiro", "muse", "pi", "opencode", "antigravity"];
+const OFF_BY_DEFAULT: [&str; 8] =
+    ["cursor", "githubCopilot", "fx", "kiro", "muse", "pi", "opencode", "antigravity"];
 
 /// One provider account.
 #[derive(Clone, Debug)]
@@ -203,6 +204,7 @@ pub fn kind_label(driver: &str) -> String {
         "cursor" => "Grok Build",
         "grok" => "Grok Build (legacy ACP)",
         "fx" => "fx",
+        "githubCopilot" => "GitHub Copilot",
         "kiro" => "Kiro",
         "muse" => "Muse Code",
         "acpRegistry" => "ACP Registry",

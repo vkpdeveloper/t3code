@@ -5,14 +5,27 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rune::{Cx, El, Titlebar, Tx, WindowHandle, WindowPlacement, el};
+use rune::{Cx, El, Taskbar, Titlebar, Tx, WindowHandle, WindowPlacement, el};
 use serde::{Deserialize, Serialize};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route, Slot};
 use t3_prefs::{client, ui_state};
 use t3_store::{ShellChanged, Store};
 
-pub(crate) const NAME: &str = "T3 Code";
+pub const NAME: &str = "T3 Code";
+
+/// Whether the user is in one of the app's windows.
+pub fn is_focused(app: &App) -> bool {
+    app.get::<Window>().focused
+}
+
+/// The count on the app's icon.
+pub fn set_taskbar(app: &App, badge: Taskbar) {
+    if let Some(window) = &app.get::<Window>().handle {
+        window.set_taskbar(badge);
+    }
+}
+
 /// As tall as the sidebar's first line and the thread header, which draw into it.
 pub(crate) const TITLEBAR: f32 = 52.0;
 const ZOOM: &str = "desktop.zoom";

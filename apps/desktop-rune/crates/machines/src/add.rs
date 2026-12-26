@@ -3,10 +3,11 @@
 use rune::{TextEdit, Tx, col, text};
 use serde_json::json;
 use t3_core::App;
-use t3_prefs::{server::primary_environment, t};
+use t3_prefs::server::{has_setting, primary_environment};
+use t3_prefs::t;
 use t3_ui::{Button, Dialog, FieldSize, close, font, input, open};
 
-use crate::live::Machines;
+use crate::live::{HOSTS, Machines};
 
 const DIALOG: &str = "machines-add-ssh";
 
@@ -22,8 +23,11 @@ pub struct AddForm {
 /// SSH machines belong to the server this app runs with.
 pub fn can_add(app: &App) -> bool {
     let machines = app.get::<Machines>();
-    primary_environment(app)
-        .is_some_and(|id| machines.is_connected(&id) && machines.grants(&id).change_settings)
+    primary_environment(app).is_some_and(|id| {
+        has_setting(app, &id, HOSTS)
+            && machines.is_connected(&id)
+            && machines.grants(&id).change_settings
+    })
 }
 
 pub fn start(app: &mut App, tx: &mut Tx) {

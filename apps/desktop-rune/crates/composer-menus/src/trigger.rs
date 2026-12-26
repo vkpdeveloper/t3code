@@ -27,10 +27,71 @@ pub struct Trigger {
     pub query: String,
     /// The bytes that accepting a suggestion replaces, sign included.
     pub range: Range<usize>,
+    /// Keep the previous search until its results tell us whether the next word fits.
+    search: Option<String>,
 }
 
 fn is_space(c: char) -> bool {
     c.is_whitespace() || c == '\u{feff}'
+}
+
+fn finished_words(query: &str) -> &str {
+    query.rmatch_indices(is_space).next().map_or("", |(i, space)| &query[..i + space.len()])
+}
+
+impl Trigger {
+    pub(crate) fn search(&self) -> &str {
+        self.search.as_deref().unwrap_or(&self.query)
+    }
+
+    pub(crate) fn multiword(&self) -> bool {
+        self.kind == Kind::Mention && self.query.contains(is_space)
+    }
+
+    /// Only an active search can cross a space. Moving the caret through prose never starts one.
+    pub(crate) fn continued(&self, previous: &str, text: &str, caret: usize) -> Option<Self> {
+        if self.kind != Kind::Mention {
+            return None;
+        }
+        if previous == text {
+            return (caret == self.range.end).then(|| self.clone());
+        }
+        let start = self.range.start;
+        if !text.starts_with(previous.get(..=start)?) {
+            return None;
+        }
+        let query = text.get(start + 1..caret)?;
+        if query.starts_with(is_space)
+            || query.contains(['\n', '\r', '\t', '\u{fffc}', '@'])
+            || ends_mention(&text[..start], query)
+        {
+            return None;
+        }
+        let same_words = self.search.is_none() && self.query.starts_with(finished_words(query));
+        Some(Self {
+            kind: Kind::Mention,
+            query: query.to_owned(),
+            search: (!same_words).then(|| self.search().to_owned()),
+            range: start..caret,
+        })
+    }
+
+    /// Results are capped, so try one more word before treating an unmatched phrase as prose.
+    pub(crate) fn settle(&mut self, pending: bool, named: impl Fn(&str) -> bool) -> bool {
+        let Some(search) = &self.search else { return true };
+        let finished = finished_words(&self.query);
+        if named(finished) {
+            self.search = None;
+        } else if !pending {
+            if !search.starts_with(finished) && !named(finished_words(search)) {
+                return false;
+            }
+            if self.query != finished && self.query != *search {
+                self.search = Some(self.query.clone());
+            }
+        }
+        true
+    }
 }
 
 /// The trigger that ends at byte `caret` of `text`, if any.
@@ -50,6 +111,7 @@ pub fn detect(text: &str, caret: usize) -> Option<Trigger> {
         kind,
         query: word[at + sign.len_utf8()..].to_owned(),
         range: start + at..caret,
+        search: None,
     };
 
     if let Some(typed) = word.strip_prefix('/') {
@@ -113,13 +175,13 @@ fn mention(word: &str) -> Option<usize> {
         _ => None,
     })?;
     let query = &word[at + 1..];
-    if names_lines(query) {
-        return None;
-    }
+    (!query.contains('\u{fffc}') && !ends_mention(&word[..at], query)).then_some(at)
+}
+
+fn ends_mention(before: &str, query: &str) -> bool {
     // The `)` that closes `(@src/a.ts)` ends the mention; `(@app/(home)/a.ts` keeps its own pair.
     let count = |bracket| query.matches(bracket).count();
-    let closed = word[..at].ends_with('(') && count(')') > count('(');
-    (!closed).then_some(at)
+    names_lines(query) || (before.ends_with('(') && count(')') > count('('))
 }
 
 /// `table.tsx:266-271` and `terminal-1:12` already name lines, so there is nothing to search for.
@@ -273,6 +335,58 @@ mod tests {
             assert_eq!(at_end(text), None, "{text}");
         }
         assert!(at_end("$3d-model").is_some());
+    }
+
+    #[test]
+    fn a_name_can_grow_and_shrink_before_the_rest_of_the_message() {
+        let mut text = "看 @Foreign now".to_owned();
+        let mut open = detect(&text, text.len() - 4).unwrap();
+        for query in ["Foreign ", "Foreign Sub", "Foreign ", "Foreign"] {
+            let next = format!("看 @{query} now");
+            let caret = next.len() - 4;
+            open = detect(&next, caret).or_else(|| open.continued(&text, &next, caret)).unwrap();
+            assert!(open.settle(false, |words| "Foreign Subsidiaries".contains(words)));
+            assert_eq!(open.search(), query);
+            assert_eq!(&next[open.range.clone()], format!("@{query}"));
+            assert_eq!(&next[open.range.end..], " now");
+            text = next;
+        }
+    }
+
+    #[test]
+    fn continuation_requires_an_open_mention_and_an_intact_prefix() {
+        for (before, after) in [
+            ("@", "@ word"),
+            ("@alice", "@alice and bob@example.com"),
+            ("@My", "@My File.ts:12"),
+            ("(@My", "(@My File)"),
+            ("@My", "@My\nFile"),
+            ("@My", "@My\tFile"),
+            ("@My", "@My \u{fffc}"),
+            ("a @My", "b @My File"),
+            ("/model", "/model "),
+            ("$review", "$review "),
+        ] {
+            let open = detect(before, before.len()).unwrap();
+            assert!(open.continued(before, after, after.len()).is_none(), "{after}");
+        }
+        let text = "@My File";
+        assert!(detect(text, text.len()).is_none());
+        let open = detect(text, 3).unwrap();
+        assert!(open.continued(text, text, text.len()).is_none());
+    }
+
+    #[test]
+    fn waits_for_the_previous_search_then_gives_prose_one_more_word() {
+        let fuzzy = |words: &str| "foreignKeys.ts".contains(words);
+        let first = detect("@foreign", 8).unwrap();
+        let mut second = first.continued("@foreign", "@foreign can", 12).unwrap();
+        assert!(second.settle(true, fuzzy));
+        assert_eq!(second.search(), "foreign");
+        assert!(second.settle(false, fuzzy));
+        assert_eq!(second.search(), "foreign can");
+        let mut third = second.continued("@foreign can", "@foreign can you", 16).unwrap();
+        assert!(!third.settle(false, fuzzy));
     }
 
     #[test]

@@ -16,10 +16,14 @@ fn main() {
         ..AppSpec::new("T3 Code", (1100.0, 780.0), App::default, view)
     };
     let app = t3_desktop::configure(rune::App::new(spec)).on_key_capture(
-        |app: &mut App, key: &KeyEvent, tx: &mut Tx| app.on_key.is_some_and(|f| f(app, key, tx)),
+        |app: &mut App, key: &KeyEvent, tx: &mut Tx| {
+            (!t3_palette::is_open(app) && t3_wrapped::on_key(app, key, tx))
+                || app.on_key.is_some_and(|f| f(app, key, tx))
+        },
     );
+    let app = app.on_quit_request(t3_file_preview::before_quit);
     let app = t3_popout::configure(app.on_ime(t3_terminal::on_ime));
-    let app = t3_native::configure(app);
+    let app = t3_native::configure(t3_notify::configure(app));
     let handle = app.handle();
     app.init(move || {
         let mut app = App::default();
@@ -76,6 +80,7 @@ fn register(app: &mut App) {
     t3_pets::register(app);
     t3_workflows::register(app);
     t3_usage::register(app);
+    t3_wrapped::register(app);
     t3_machines::register(app);
     t3_onboarding::register(app);
     t3_cloud::register(app);
@@ -86,6 +91,7 @@ fn register(app: &mut App) {
     t3_settings_tools::register(app);
     t3_settings_system::register(app);
     t3_desktop::register(app);
+    t3_notify::register(app);
     t3_native::register(app);
     t3_popout::register(app, view);
 }
@@ -93,6 +99,11 @@ fn register(app: &mut App) {
 /// Wiring between features that do not know each other.
 fn connect(app: &mut App) {
     t3_desktop::set_snapshot_target(app, t3_composer::current);
+    app.on::<t3_desktop::WindowClosed>(|app, _, _| {
+        t3_composer::save_drafts(app);
+        t3_file_preview::flush_all(app);
+    });
+    app.on::<t3_desktop::Quitting>(|app, _, _| t3_composer::save_drafts(app));
     app.on::<t3_native::OpenFolder>(|app, tx, open| {
         t3_palette::open_folder(app, tx, &open.environment, open.folder.clone());
     });
@@ -110,6 +121,9 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn window(app: &App, cx: &mut Cx<App>) -> El {
+    if app.modal == Some(Route::Page("wrapped")) && app.window().is_none() {
+        return app.compose(el().w_full().h_full(), cx);
+    }
     let slot = |slot: Slot, cx: &mut Cx<App>| app.slot(&slot, cx).unwrap_or_else(el);
     // Retire the whole previous page together. Otherwise its text and composer linger over
     // the next one. Start the incoming page already readable, even on rapid switches.
@@ -141,6 +155,7 @@ fn modal(app: &App, cx: &mut Cx<App>) -> El {
             let content = t3_settings_general::frame(app, cx, section, content);
             t3_ui::page_modal(app, cx, "settings", &t(app, "Settings", &[]), content)
         }
+        Some(Route::Page("wrapped")) => app.slot(&Slot::Page("wrapped"), cx).unwrap_or_else(el),
         Some(Route::Page(page)) => {
             let content = app.slot(&Slot::Page(page), cx).unwrap_or_else(el);
             t3_ui::page_modal(app, cx, page, &t(app, "Usage", &[]), content)

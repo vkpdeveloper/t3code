@@ -270,6 +270,8 @@ fn action_button(
             t3_prefs::t!(app, "Merge this {term} ({method})", term = term, method = method.clone()),
         ),
     };
+    let blocked = next == Action::Merge && detail.unresolved_threads_block_merge;
+    let tip = if blocked { t(app, "Resolve all threads before merging", &[]) } else { tip };
     let (reference, pull, detail) = (thread.clone(), pull.clone(), detail.clone());
     let kind = match next {
         Action::Resolve | Action::Fix => ButtonKind::GhostDanger,
@@ -280,7 +282,7 @@ fn action_button(
         .kind(kind)
         .size(ButtonSize::Micro)
         .tooltip(tip)
-        .disabled(is_waiting)
+        .disabled(is_waiting || blocked)
         .on_press(move |app, tx| {
             let (number, url) = (pull.at.number, &*pull.url);
             match next {

@@ -27,10 +27,21 @@ struct Opened {
 enum Content {
     Loading,
     Text(String, bool),
+    Html(t3_documents::Html),
     Document(Arc<[u8]>),
     /// Nothing here can draw it.
     Unknown,
     Failed(String),
+}
+
+pub fn fetch_html(
+    app: &App,
+    source: &Source,
+    then: impl FnOnce(&mut App, &mut Tx, Option<t3_documents::Html>) + Send + 'static,
+) {
+    media::fetch(app, source, move |app, _, bytes| {
+        media::away(app, move || t3_documents::Html::read(&bytes.ok()?), then);
+    });
 }
 
 pub(crate) fn open_file(app: &mut App, tx: &mut Tx, thread: &ThreadRef, file: &Attachment) {
@@ -39,10 +50,18 @@ pub(crate) fn open_file(app: &mut App, tx: &mut Tx, thread: &ThreadRef, file: &A
     t3_ui::open(app, tx, DIALOG);
     let (source, id) = (Source::attachment(&thread.environment, file), file.id.clone());
     let document = t3_documents::supports(&file.name);
+    let html = file.mime_type.split(';').next() == Some("text/html")
+        || matches!(
+            crate::text::extension(&file.name).to_ascii_lowercase().as_str(),
+            "html" | "htm"
+        );
     media::fetch(app, &source, move |app, tx, bytes| {
         let read = move || match bytes {
             Err(why) => Content::Failed(why),
             Ok(bytes) if document => Content::Document(bytes.into()),
+            Ok(bytes) if html => {
+                t3_documents::Html::read(&bytes).map(Content::Html).unwrap_or_else(|| words(bytes))
+            }
             Ok(bytes) => words(bytes),
         };
         media::away(app, read, move |app, tx, content| {
@@ -113,6 +132,15 @@ fn content(app: &App, cx: &mut Cx<App>, opened: &Opened, window: f32) -> El {
             .w_full()
             .h((window - 64.0).min(860.0) - 125.0)
             .child(t3_documents::viewer(app, cx, &opened.file.name, bytes)),
+        Content::Html(page) => {
+            let width = cx.layout_size(DIALOG).map_or(760.0, |[width, _]| width);
+            let area = col().key(DIALOG).w_full().px(24.0).pb(20.0).child(page.draw(
+                app,
+                width - 48.0,
+                1.0,
+            ));
+            crate::select::area(app, area, &opened.thread, DIALOG, Some(DIALOG))
+        }
         Content::Text(words, cut) => col()
             .key("words")
             .w_full()

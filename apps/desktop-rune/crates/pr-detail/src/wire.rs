@@ -233,6 +233,8 @@ records! {
         behind_by: Option<u32>,
         auto_merge_enabled: Option<bool>,
         auto_merge_method: Option<MergeMethod>,
+        /// The host merges nothing at once until every thread is resolved. Auto-merge can still wait.
+        unresolved_threads_block_merge: bool,
         merge_queue: Option<MergeQueue>,
         workflow_approvals_required: Option<u32>,
         review_decision: Option<ReviewDecision>,

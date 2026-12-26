@@ -65,6 +65,7 @@ fn show_settled(thread: &mut Thread, now: Timestamp, accepted: bool) {
     thread.pending_runtime_request = None;
     thread.settled_at = thread.settled_at.filter(|_| thread.is_settled()).or(Some(now));
     thread.settled_override = Some("settled".into());
+    thread.last_result_at = None;
     if thread.active_order_key.take().is_some() {
         thread.unsettled_at = None;
     }
@@ -227,7 +228,10 @@ pub fn visit(
     done: impl Done,
 ) {
     // A clock behind the server's must not leave the thread unread.
-    let completed = app.get::<Store>().thread(thread).and_then(|it| it.latest_run_completed_at);
+    let completed = app
+        .get::<Store>()
+        .thread(thread)
+        .and_then(|it| it.result_at().or(it.latest_run_completed_at));
     let at = completed.max(Some(Timestamp::now()));
     let change = move |thread: &mut Thread, _, _| {
         thread.last_visited_at = thread.last_visited_at.max(at);
@@ -242,10 +246,10 @@ pub fn visit(
 
 /// The server refuses when no run has completed.
 pub fn mark_unread(app: &mut App, tx: &mut Tx, thread: &ThreadRef, done: impl Done) {
-    // As the server does it: seen just before the last run ended, and a snooze that is over
+    // As the server does it: seen just before the last report, and a snooze that is over
     // ends, or the row would say it woke again.
     let change = |thread: &mut Thread, now, _| {
-        let Some(completed) = thread.latest_run_completed_at else { return };
+        let Some(completed) = thread.result_at() else { return };
         thread.last_visited_at = Some(completed.plus(-1));
         if thread.snoozed_until.is_some_and(|until| until <= now) {
             (thread.snoozed_until, thread.snoozed_at) = (None, None);

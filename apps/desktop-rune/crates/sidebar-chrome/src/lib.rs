@@ -48,6 +48,7 @@ pub use undo::{UndoAction, show_undo, undo};
 pub use update::{AppUpdate, UpdateStage};
 
 pub fn register(app: &mut App) {
+    header::register(app);
     history::register(app);
     top_bar::register(app);
     scope::register(app);

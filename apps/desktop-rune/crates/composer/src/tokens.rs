@@ -40,7 +40,7 @@ pub(crate) fn find(line: &str, open: bool) -> Vec<Token> {
         }
         let Some(start) = start else { break };
         let token = match line.as_bytes()[start] {
-            b'[' if after_opening(line, start) => link(line, start, open),
+            b'[' => link(line, start, open),
             b'@' if line[..start].chars().next_back().is_none_or(char::is_whitespace) => {
                 tool(line, start, open).or_else(|| mention(line, start, open))
             }
@@ -109,9 +109,17 @@ fn link(line: &str, start: usize, open: bool) -> Option<Token> {
     }
     if let Some(rest) = href.strip_prefix(CONTEXT_HREF) {
         let (kind, id) = rest.split_once('/')?;
+        let range = if kind == "image" && line[..start].ends_with('!') {
+            start - 1..range.end
+        } else {
+            range
+        };
         let label = if label.is_empty() { kind } else { label.as_str() };
         let known = !kind.is_empty() && !id.is_empty() && !id.contains('/');
         return known.then(|| Token { range, kind: Kind::Context, label: label.into() });
+    }
+    if !after_opening(line, start) {
+        return None;
     }
     let path = decode(href);
     let drive = path.as_bytes().get(1) == Some(&b':') && path.as_bytes()[0].is_ascii_alphabetic();

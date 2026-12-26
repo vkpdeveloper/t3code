@@ -109,7 +109,9 @@ fn heading(
         .gap(8.0)
         .items_center()
         .child(text(name).font(font::BODY_MEDIUM).color(c.text).truncate().shrink())
-        .children(version.map(|version| text(version).font(font::MONO).color(c.text_muted)))
+        .children(version.map(|version| {
+            text(version).font(font::SMALL).color(c.text_muted).max_w(80.0).truncate()
+        }))
         .children(mark)
 }
 
@@ -136,7 +138,7 @@ fn summary(app: &App, target: &Target, row_now: &Row, provider: Option<&ServerPr
         .child(line)
 }
 
-fn switches(app: &App, target: &Target, row_now: &Row, name: &str, on: &Enablement) -> El {
+pub fn switches(app: &App, target: &Target, row_now: &Row, name: &str, on: &Enablement) -> El {
     // Turning a provider off stays possible when the policy refuses turning it on.
     let refused =
         (!on.enabled).then(|| policy::enable_denial(app, &target.env, row_now.driver())).flatten();

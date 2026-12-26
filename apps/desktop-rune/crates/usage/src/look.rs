@@ -15,7 +15,7 @@ pub fn tabular(style: TextStyle) -> TextStyle {
 }
 
 impl Provider {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Codex,
         Self::Claude,
         Self::Grok,
@@ -23,6 +23,7 @@ impl Provider {
         Self::Opencode,
         Self::Antigravity,
         Self::Pi,
+        Self::Copilot,
         Self::Muse,
     ];
 
@@ -35,6 +36,7 @@ impl Provider {
             Self::Opencode => "opencode",
             Self::Antigravity => "antigravity",
             Self::Pi => "pi",
+            Self::Copilot => "githubCopilot",
             Self::Muse => "muse",
         }
     }
@@ -48,6 +50,7 @@ impl Provider {
             Self::Opencode => "OpenCode",
             Self::Antigravity => "Antigravity",
             Self::Pi => "Pi",
+            Self::Copilot => "GitHub Copilot",
             Self::Muse => "Muse Code",
         }
     }
@@ -61,6 +64,7 @@ impl Provider {
             Self::Opencode => rgb(0x5b9bbd),
             Self::Antigravity => rgb(0x8c7bd1),
             Self::Pi => rgb(0x4d9f8a),
+            Self::Copilot => rgb(0xbe62bb),
             Self::Muse => rgb(0x0866ff),
         }
     }

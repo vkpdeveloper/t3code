@@ -3,7 +3,7 @@
 use rune::Tx;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{client, server, t, t_in};
-use t3_store::{Shell, Status, Store, Thread, Timestamp};
+use t3_store::{Shell, Store, Thread, Timestamp};
 use t3_ui::{Icon, Menu, MenuItem, copy};
 
 use crate::{actions, group_dialog, snooze};
@@ -31,10 +31,8 @@ pub fn fill(app: &App, menu: Menu, target: &ThreadRef) -> Menu {
 }
 
 pub fn can_mark_unread(thread: &Thread) -> bool {
-    thread.latest_run_completed_at.is_some()
-        && !matches!(thread.status, Status::Interrupted | Status::Cancelled)
-        && thread.latest_run_quiet != Some(true)
-        && thread.can_archive()
+    // Like the web menu, only offer the action for a result from the latest run itself.
+    thread.latest_run_quiet != Some(true) && thread.result_at().is_some() && thread.can_archive()
 }
 
 fn place(app: &App, menu: Menu, target: &ThreadRef, shell: &Shell, thread: &Thread) -> Menu {

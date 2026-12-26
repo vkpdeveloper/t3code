@@ -265,7 +265,7 @@ pub fn failed(app: &App, chat: &Chat, failed: &Failed) -> El {
         ),
         _ => reason,
     };
-    let can_retry = server::capability(app, &chat.at.environment, "botsRetry");
+    let can_retry = server::capability(app, &chat.at.environment, "botCare");
     let mut buttons = Vec::new();
     if failure.retryable && can_retry {
         let (at, run) = (chat.at.clone(), failed.run.clone());

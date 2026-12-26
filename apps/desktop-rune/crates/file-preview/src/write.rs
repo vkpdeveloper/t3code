@@ -1,16 +1,16 @@
 //! Sends drafts to the server when [`crate::save::Saves`] says it is time.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
-use rune::Tx;
+use rune::{QuitResponse, Tx};
 use serde_json::json;
 use t3_core::{App, EnvironmentId, RpcError};
 use t3_prefs::t;
-use t3_ui::{Toast, after, dismiss_toast, toast};
+use t3_ui::{Confirm, Toast, after, confirm, dismiss_toast, toast};
 
 use crate::load;
 use crate::save::{Next, Outcome, revision};
-use crate::state::{FileKey, Files};
+use crate::state::{Content, FileKey, Files, OpenFile};
 use crate::text;
 
 fn toast_key(key: &FileKey) -> String {
@@ -23,10 +23,14 @@ pub fn edited(app: &mut App, tx: &mut Tx, key: &FileKey) {
     if let Some(file) = files.file_mut(key) {
         file.marked = None;
     }
+    let quitting = files.quit_deadline.is_some();
     let Some(text) = files.text_mut(key) else { return };
     let first = !text.saves.is_pending();
     let loaded = &text.loaded;
     text.saves.edited(Instant::now(), || revision(loaded));
+    if quitting {
+        text.saves.flush();
+    }
     if first && let Some(file) = files.file(key) {
         let thread = file.thread.clone();
         app.emit(tx, crate::Editing(thread));
@@ -46,15 +50,85 @@ pub fn flush(app: &mut App, key: &FileKey) {
 
 /// Every draft on this server gets another chance, as when it came back.
 pub fn resume(app: &mut App, _tx: &mut Tx, environment: &EnvironmentId) {
-    let drafts = app
-        .get::<Files>()
-        .open
-        .iter()
-        .filter(|(key, file)| key.environment == *environment && file.has_draft());
+    flush_where(app, |key| key.environment == *environment);
+}
+
+pub fn flush_all(app: &mut App) {
+    flush_where(app, |_| true);
+}
+
+fn flush_where(app: &mut App, include: impl Fn(&FileKey) -> bool) {
+    let drafts =
+        app.get::<Files>().open.iter().filter(|(key, file)| include(key) && file.has_draft());
     let drafts: Vec<FileKey> = drafts.map(|(key, _)| key.clone()).collect();
     for key in drafts {
         flush(app, &key);
     }
+}
+
+/// Leave the event loop running so even a write of an older edit can finish and send its successor.
+pub fn before_quit(app: &mut App, tx: &mut Tx) -> QuitResponse {
+    let files = app.get::<Files>();
+    if !files.open.values().any(OpenFile::has_draft) {
+        return QuitResponse::Quit;
+    }
+    if files.quit_deadline.is_some() {
+        return QuitResponse::Defer;
+    }
+    flush_all(app);
+    let limit = Duration::from_secs(1);
+    let deadline = Instant::now() + limit;
+    app.get_mut::<Files>().quit_deadline = Some(deadline);
+    let timer = app.handle.clone().is_some_and(|handle| {
+        rune::task::spawn_after("quit-save", limit, move || {
+            handle.update(move |app: &mut App, tx| {
+                if app.get::<Files>().quit_deadline == Some(deadline) {
+                    finish_quit(app, tx, true);
+                }
+            });
+        })
+        .is_ok()
+    });
+    finish_quit(app, tx, !timer);
+    QuitResponse::Defer
+}
+
+fn finish_quit(app: &mut App, tx: &mut Tx, timed_out: bool) {
+    let files = app.get_mut::<Files>();
+    if files.quit_deadline.is_none() {
+        return;
+    }
+    if !timed_out
+        && files
+            .open
+            .values()
+            .any(|file| matches!(&file.content, Content::Text(text) if text.saves.is_writing()))
+    {
+        return;
+    }
+    files.quit_deadline = None;
+    if !files.open.values().any(OpenFile::has_draft) {
+        tx.quit();
+        return;
+    }
+    // A tray quit or a held quit shortcut may have hidden the window.
+    if let Some(handle) = &app.handle {
+        handle.open();
+    }
+    tx.set_window_opacity(1.0);
+    let question = Confirm::new(t(app, "Quit without saving?", &[]))
+        .body(t(
+            app,
+            "Some file changes could not be saved. If you quit now, you may lose them.",
+            &[],
+        ))
+        .action(t(app, "Quit anyway", &[]))
+        .cancel_label(t(app, "Cancel", &[]))
+        .danger()
+        .unasked()
+        .on_confirm(|_, tx| tx.quit())
+        .on_cancel(|_, tx| tx.cancel_quit());
+    confirm(app, tx, question);
 }
 
 fn pump(app: &mut App, key: &FileKey) {
@@ -122,6 +196,7 @@ fn wrote(app: &mut App, tx: &mut Tx, key: &FileKey, result: Result<(), RpcError>
         report(tx, key, outcome, error);
     }
     pump(app, key);
+    finish_quit(app, tx, false);
 }
 
 /// Says why a draft is not saved. The panel shows a changed file itself, so that needs a message

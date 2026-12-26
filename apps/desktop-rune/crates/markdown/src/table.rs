@@ -27,7 +27,7 @@ pub fn open(app: &mut App, tx: &mut Tx, table: TableMenu) {
 
 /// The menu hangs from the button in the message, which cannot hold it: rows there are cached.
 pub fn menu(app: &App, cx: &mut Cx<App>, open: &TableMenu) -> El {
-    let Some([x, y, w, h]) = cx.layout(&open.button) else { return el() };
+    let Some([x, y, w, h]) = cx.window_layout(&open.button) else { return el() };
     if !t3_ui::is_open(app, MENU) {
         return el();
     }

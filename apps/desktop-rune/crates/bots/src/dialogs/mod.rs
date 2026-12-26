@@ -3,7 +3,7 @@
 mod add_pet;
 pub mod create;
 mod fields;
-mod machines;
+pub mod machines;
 mod pet_grid;
 pub mod routine;
 pub mod settings;

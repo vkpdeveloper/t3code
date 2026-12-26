@@ -23,6 +23,8 @@ use crate::state::*;
 
 /// A dropped connection is often back within seconds, so until then the last readings stay.
 const RECONNECT_GRACE: i64 = 20_000;
+/// The setting of a server that follows machines. T3 Code's own does not.
+pub const HOSTS: &str = "machineHosts";
 const SAMPLE_EVERY: Duration = Duration::from_secs(15);
 const LOOK_AGAIN: Duration = Duration::from_secs(3);
 
@@ -146,7 +148,13 @@ pub fn register(app: &mut App) {
         refresh(app, tx);
     });
     app.on::<server::ServerConfigChanged>(|app, tx, _| refresh(app, tx));
-    app.on::<server::ServerSettingsChanged>(|app, tx, _| refresh(app, tx));
+    app.on::<server::ServerSettingsChanged>(|app, tx, changed| {
+        let followed = app.get::<Machines>().servers.get(&changed.environment);
+        if followed.is_some_and(|it| it.connected && it.subscriptions.is_empty()) {
+            follow(app, &changed.environment);
+        }
+        refresh(app, tx);
+    });
     app.on::<ShellChanged>(|app, tx, ShellChanged(environment)| {
         let gone = app.get::<Store>().shell(environment).is_none();
         if gone && app.get::<Machines>().servers.contains_key(environment) {
@@ -257,6 +265,9 @@ fn follow(app: &mut App, environment: &EnvironmentId) {
     let Some(server) = machines.servers.get_mut(environment) else { return };
     unfollow(server);
     let following = server.following;
+    if !server::has_setting(app, environment, HOSTS) {
+        return;
+    }
     let listen = |method, hear: fn(&mut Server, StreamEvent)| {
         let id = environment.clone();
         app.subscribe(environment, method, json!({}), move |app, tx, event| {

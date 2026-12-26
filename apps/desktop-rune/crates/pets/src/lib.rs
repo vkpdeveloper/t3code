@@ -18,7 +18,8 @@ mod talk;
 mod view;
 mod wire;
 
-pub use sheets::sheet_png;
+pub use sheets::{portrait, sheet_png};
+pub use speech::in_quiet_hours;
 
 use rune::Tx;
 use serde_json::Value;

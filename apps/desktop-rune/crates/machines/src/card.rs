@@ -349,6 +349,7 @@ fn agent_name(provider: &ServerProvider) -> String {
         "cursor" => "Grok Build".to_owned(),
         "grok" => "Grok Build (legacy ACP)".to_owned(),
         "fx" => "fx".to_owned(),
+        "githubCopilot" => "GitHub Copilot".to_owned(),
         "kiro" => "Kiro".to_owned(),
         "muse" => "Muse Code".to_owned(),
         "acpRegistry" => "ACP Registry".to_owned(),

@@ -118,6 +118,8 @@ pub enum Gone {
 pub enum Event {
     /// JSON a framed page sent.
     Message(String),
+    /// A trusted context click in a document. The window supplies the pointer position.
+    Selection(String, (f32, f32)),
     /// The framed page finished loading.
     Loaded,
     /// A tool app's document is no longer the one that was loaded.
@@ -322,4 +324,23 @@ fn origin(url: &str) -> Option<String> {
 fn read_note(note: &str) -> Option<(String, Value)> {
     let mut note: Value = serde_json::from_str(note).ok()?;
     Some((note["kind"].as_str()?.to_owned(), note["data"].take()))
+}
+
+fn selected_text(data: &Value) -> Option<&str> {
+    let text = data.as_str()?;
+    (!text.trim().is_empty() && text.encode_utf16().nth(8000).is_none()).then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn selection_only_accepts_bounded_text() {
+        assert_eq!(selected_text(&json!("sample")), Some("sample"));
+        assert_eq!(selected_text(&json!({"text":"ok", "action":"cite"})), None);
+        assert_eq!(selected_text(&json!(" ")), None);
+        assert!(selected_text(&json!("🌿".repeat(4000))).is_some());
+        assert!(selected_text(&json!("🌿".repeat(4001))).is_none());
+    }
 }

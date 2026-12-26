@@ -3774,6 +3774,7 @@ dependencies = [
  "rune",
  "serde_json",
  "t3-core",
+ "t3-documents",
  "t3-markdown",
  "t3-prefs",
  "t3-rpc",
@@ -3868,7 +3869,6 @@ dependencies = [
  "rune-dbus",
  "rune-kit",
  "rune-media-av",
- "rune-notify",
  "rune-update",
  "rune-url",
  "serde",
@@ -4146,6 +4146,21 @@ version = "0.1.0"
 dependencies = [
  "rune",
  "t3-backend",
+ "t3-core",
+ "t3-desktop",
+ "t3-prefs",
+ "t3-store",
+ "t3-ui",
+]
+
+[[package]]
+name = "t3-notify"
+version = "0.1.0"
+dependencies = [
+ "rune",
+ "rune-notify",
+ "serde_json",
+ "t3-bots",
  "t3-core",
  "t3-desktop",
  "t3-prefs",
@@ -4766,6 +4781,7 @@ dependencies = [
  "t3-documents",
  "t3-markdown",
  "t3-prefs",
+ "t3-queue",
  "t3-rpc",
  "t3-store",
  "t3-thread-find",
@@ -4866,6 +4882,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "t3-wrapped"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "jiff 0.2.46",
+ "rune",
+ "serde",
+ "serde_json",
+ "t3-backend",
+ "t3-cloud",
+ "t3-core",
+ "t3-prefs",
+ "t3-settings-connections",
+ "t3-ui",
+ "t3-usage",
+]
+
+[[package]]
 name = "t3code-desktop"
 version = "0.1.0"
 dependencies = [
@@ -4894,6 +4928,7 @@ dependencies = [
  "t3-markdown",
  "t3-model-picker",
  "t3-native",
+ "t3-notify",
  "t3-onboarding",
  "t3-palette",
  "t3-pets",
@@ -4927,6 +4962,7 @@ dependencies = [
  "t3-ui",
  "t3-usage",
  "t3-workflows",
+ "t3-wrapped",
 ]
 
 [[package]]

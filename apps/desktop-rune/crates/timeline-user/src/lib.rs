@@ -25,6 +25,7 @@ mod note;
 mod playback;
 mod preview;
 mod row;
+pub mod select;
 mod text;
 mod viewer;
 mod zoom;
@@ -40,10 +41,12 @@ use t3_store::DetailChanged;
 pub use actions::fork_from_run;
 use folds::Folds;
 pub use media::{Picture, Source, fetch, image, retry};
+pub use preview::fetch_html;
 pub use row::{revision, sending_row};
 pub use viewer::{Media, open_media, thumbnail};
 
 pub fn register(app: &mut App) {
+    app.insert_per_window::<select::Selected>();
     app.insert(media::Loads::default());
     app.insert(playback::Sounds::default());
     app.insert(viewer::Viewer::default());

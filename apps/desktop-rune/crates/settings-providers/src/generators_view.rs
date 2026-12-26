@@ -25,12 +25,16 @@ pub fn view(app: &App, env: &EnvironmentId) -> El {
     dialog(app);
     models_dialog(app);
     let to = env.clone();
-    let add = Button::new(t!(app, "Add generator"))
-        .key("text-generators-add")
-        .kind(ButtonKind::GhostMuted)
-        .size(ButtonSize::Sm)
-        .lead(Icon::Plus)
-        .on_press(move |app, tx| generators::edit(app, tx, &to, None));
+    let title = t!(app, "Add generator");
+    let add = if rune::memo::layout_size("text-generators").is_some_and(|size| size[0] < 320.0) {
+        Button::icon(Icon::Plus, title.clone()).tooltip(title)
+    } else {
+        Button::new(title).lead(Icon::Plus)
+    }
+    .key("text-generators-add")
+    .kind(ButtonKind::GhostMuted)
+    .size(ButtonSize::Sm)
+    .on_press(move |app, tx| generators::edit(app, tx, &to, None));
     let all = generators::sorted(app, env);
     let mut rows: Vec<El> =
         all.into_iter().map(|(id, saved)| generator(app, env, id, saved)).collect();

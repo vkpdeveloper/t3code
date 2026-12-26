@@ -12,6 +12,8 @@ use crate::catalog::Catalog;
 struct Window {
     id: String,
     used_percent: Option<f64>,
+    #[serde(default)]
+    overage_allowed: bool,
     resets_at: Option<String>,
     model_ids: Option<Vec<String>>,
     provider_ids: Option<Vec<String>>,
@@ -72,7 +74,9 @@ fn blocking(provider: &ServerProvider, model: &str, now: i64) -> Option<UsedUp> 
     let maker = model.split('/').next().unwrap_or_default();
     let used_up: Vec<&Window> = windows
         .iter()
-        .filter(|it| it.id != ignored && it.used_percent.unwrap_or(0.0) >= 100.0)
+        .filter(|it| {
+            !it.overage_allowed && it.id != ignored && it.used_percent.unwrap_or(0.0) >= 100.0
+        })
         .filter(|it| it.model_ids.as_ref().is_none_or(|ids| ids.iter().any(|id| id == model)))
         .filter(|it| it.provider_ids.as_ref().is_none_or(|ids| ids.iter().any(|id| id == maker)))
         .filter(|it| it.resets_at.as_deref().and_then(parse_time).is_none_or(|at| at > now))

@@ -137,8 +137,9 @@ fn summary(app: &App, place: &Place, branch: Option<El>, open: bool) -> El {
     let c = &app.colors;
     let say = |words: String| ink(app, text(words).font(font::SMALL_MEDIUM), open);
     let title = place.project.title.to_string();
+    // The names give way first, never the pictures.
     let mut whole = row()
-        .min_w(0.0)
+        .min_w(14.0)
         .shrink()
         .gap(6.0)
         .items_center()
@@ -154,10 +155,12 @@ fn summary(app: &App, place: &Place, branch: Option<El>, open: bool) -> El {
     let environment = place.environment();
     let named = |glyph: El, words: String| {
         row()
+            .min_w(14.0)
+            .shrink()
             .gap(6.0)
             .items_center()
             .child(ink(app, glyph, open).opacity(0.7))
-            .child(say(words).truncate().max_w(180.0))
+            .child(say(words).truncate().shrink().max_w(180.0))
     };
     let balance = |words: String| named(icon(Icon::Scale, 14.0), words);
     let balancing = can_balance(app, place)

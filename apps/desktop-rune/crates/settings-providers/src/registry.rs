@@ -182,8 +182,8 @@ pub fn view(app: &App, env: &EnvironmentId, draft: u64, search_now: &Search) -> 
         .items_center()
         .flex_wrap()
         .child(el().grow(1.0).min_w(160.0).child(field))
-        .child(button("registry-manual", "Enter manually", ButtonKind::GhostMuted, false))
-        .child(button("registry-local", "Local ACP command", ButtonKind::Outline, true));
+        .child(button("registry-manual", "Enter a registry ID", ButtonKind::GhostMuted, false))
+        .child(button("registry-local", "Run a local command", ButtonKind::Outline, true));
     let first = env.clone();
     let mut parts = col()
         .key("registry")

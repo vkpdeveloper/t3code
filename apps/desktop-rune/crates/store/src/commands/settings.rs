@@ -74,6 +74,22 @@ pub fn set_workspace(
     dispatch(app, tx, thread, "thread.metadata.update", fields, done);
 }
 
+/// Undo a failed checkout only if another pick hasn't moved the thread on.
+pub fn restore_workspace(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: &ThreadRef,
+    branch: Option<&str>,
+    worktree_path: Option<&str>,
+    expected_branch: &str,
+    done: impl Done,
+) {
+    let fields = json!({
+        "branch": branch, "worktreePath": worktree_path, "expectedBranch": expected_branch,
+    });
+    dispatch(app, tx, thread, "thread.metadata.update", fields, done);
+}
+
 /// What to do when a usage limit resets.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecoverLimit {

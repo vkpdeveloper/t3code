@@ -27,7 +27,6 @@ pub fn html(app: &App, cx: &Cx<App>, thread: &ThreadRef, page: &HtmlPage) -> El 
     let frame = el()
         .key(key.clone())
         .w_full()
-        .h(page.height_at(width, known))
         .hover_group()
         .on_mount({
             let (key, what) = (key.clone(), what.clone());
@@ -37,14 +36,25 @@ pub fn html(app: &App, cx: &Cx<App>, thread: &ThreadRef, page: &HtmlPage) -> El 
             let key = key.clone();
             move |app: &mut App, tx: &mut Tx| pages::leave(app, tx, &key)
         });
+    let frame = if running.is_some_and(|it| it.document.is_some()) {
+        frame.min_h(48.0)
+    } else {
+        frame.h(page.height_at(width, known))
+    };
     let Some(running) = running else { return frame };
     let shown = known.is_some() || running.loaded;
     match (&running.view, running.stage) {
-        (Some(view), _) => {
-            let host = el().key(format!("{key}:page")).w_full().h_full();
-            let host = view.place(host, app.colors.is_dark(), app_shortcuts(app));
-            // An estimated height would show as a jump.
-            let host = host.opacity(if shown { 1.0 } else { 0.0 });
+        (_, Stage::Running) => {
+            let host = if let Some(document) = &running.document {
+                document.draw(app, (width - 40.0).max(1.0), 1.0).pr(40.0)
+            } else if let Some(view) = &running.view {
+                let host = el().key(format!("{key}:page")).w_full().h_full();
+                let host = view.place(host, app.colors.is_dark(), app_shortcuts(app));
+                // An estimated height would show as a jump.
+                host.opacity(if shown { 1.0 } else { 0.0 })
+            } else {
+                return frame;
+            };
             let expand = Button::icon(Icon::Maximize2, t(app, "Open full screen", &[]))
                 .key(format!("{key}:expand"))
                 .kind(ButtonKind::Secondary)

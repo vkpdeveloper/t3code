@@ -57,6 +57,12 @@ pub enum Pick {
 }
 
 impl Item {
+    pub(crate) fn matches_name(&self, folded: &str) -> bool {
+        fold(&self.label).contains(folded)
+            || matches!(&self.pick, Pick::Text { pill: Some(Pill::File { path, .. }), .. }
+                if fold(path).contains(folded))
+    }
+
     fn new(id: String, mark: Mark, label: impl Into<String>, description: String) -> Self {
         let label = label.into();
         Self { id, mark, label, muted: 0, description, source: None, pick: Pick::Nothing }
@@ -328,6 +334,10 @@ pub fn commands(
     let start = around.at_start;
     let built_in = [
         ("model", when(true, "Switch response model for this thread")),
+        (
+            "wrapped",
+            when(server::any_capability(app, "wrappedHistory"), "Open your T3 Code Wrapped 2026"),
+        ),
         ("secret", when(context.secret, "Add a key or password, kept out of chat")),
         ("side", side("Ask a side question in a new side chat").filter(|_| start)),
         ("btw", side("Same as /side").filter(|_| start)),
@@ -393,6 +403,7 @@ pub fn commands(
             );
             let pick = match name {
                 "model" => Pick::Action(Action::Model),
+                "wrapped" => Pick::Action(Action::Wrapped),
                 "secret" => Pick::Action(Action::Secret),
                 "fork" => Pick::Action(Action::Fork),
                 "clear" => Pick::Action(Action::Clear),

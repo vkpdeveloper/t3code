@@ -22,11 +22,45 @@ pub struct Page {
     /// The instance a link asked for. Only that one is reported when it does not exist.
     linked: Option<Target>,
     is_shown: bool,
+    detail: bool,
+    saves: HashMap<Target, (i64, Option<bool>)>,
     /// The next change of "Checked 2m ago" is on its way.
     ticking: bool,
 }
 
-const LIST: f32 = 272.0;
+pub fn forget_saves(app: &mut App, env: &EnvironmentId) {
+    app.get_mut::<Page>().saves.retain(|target, _| target.env != *env);
+}
+
+pub fn saving(app: &mut App, target: &Target) {
+    app.get_mut::<Page>().saves.insert(target.clone(), (now_ms(), None));
+}
+
+pub fn saved(app: &mut App, result: &server::ProviderSave) {
+    let target = Target::new(&result.environment, &result.instance);
+    let at = now_ms();
+    app.get_mut::<Page>().saves.insert(target.clone(), (at, Some(result.saved)));
+    if result.saved {
+        after(app, Duration::from_secs(2), move |app, _| {
+            let saves = &mut app.get_mut::<Page>().saves;
+            if saves.get(&target) == Some(&(at, Some(true))) {
+                saves.remove(&target);
+            }
+        });
+    }
+}
+
+pub fn save_mark(app: &App, target: &Target) -> Option<El> {
+    let (_, saved) = app.get::<Page>().saves.get(target)?;
+    let (words, color) = match saved {
+        None => ("Saving…", app.colors.text_muted),
+        Some(true) => ("Saved", app.colors.text_muted),
+        Some(false) => ("Not saved", app.colors.error),
+    };
+    Some(rune::text(t!(app, words)).font(font::SMALL).color(color).role("status"))
+}
+
+const LIST: f32 = 264.0;
 /// The width from which the list and the instance stand side by side.
 const WIDE: f32 = 720.0;
 
@@ -45,6 +79,7 @@ fn selected(app: &App, env: &EnvironmentId, rows: &[Row]) -> Option<String> {
 pub fn select(app: &mut App, tx: &mut Tx, target: &Target) {
     let page = app.get_mut::<Page>();
     page.selected.insert(target.env.clone(), target.id.to_string());
+    page.detail = true;
     page.linked = None;
     models_view::regroup(app);
     sync(app);
@@ -58,6 +93,7 @@ pub fn removed(app: &mut App, target: &Target) {
     }
     if page.selected.get(&target.env).is_some_and(|id| *id == *target.id) {
         page.selected.remove(&target.env);
+        page.detail = false;
         models_view::regroup(app);
         sync(app);
     }
@@ -154,8 +190,11 @@ fn content(app: &App, window: f32) -> Vec<El> {
     }
     add_view::dialog(app);
     chatgpt::dialog(app);
-    let mut sections = vec![providers(app, &env, window), usage_sources::view(app, &env)];
-    if !policy::limits_drivers(app, &env) {
+    let mut sections = vec![providers(app, &env, window)];
+    if server::has_setting(app, &env, "usageLimitSources") {
+        sections.push(usage_sources::view(app, &env));
+    }
+    if server::has_setting(app, &env, "textGenerators") && !policy::limits_drivers(app, &env) {
         sections.push(generators_view::view(app, &env));
     }
     sections.push(advanced::view(app, &env));
@@ -191,38 +230,71 @@ fn providers(app: &App, env: &EnvironmentId, window: f32) -> El {
         .child(updates::refresh_button(app, env));
 
     let chosen = selected(app, env, &rows);
-    let list = list::view(app, env, &rows, chosen.as_deref());
+    let width = rune::memo::layout_size("providers-card").map_or(WIDE, |size| size[0]);
+    let wide = width >= WIDE;
+    let list = || list::view(app, env, &rows, if wide { chosen.as_deref() } else { None });
     let row_now = chosen.as_ref().and_then(|id| rows.iter().find(|row| row.id == *id));
-    let editor = match row_now {
+    let editor = || match row_now {
         Some(row) => editor::view(app, &Target::new(env, &row.id), row),
         None => {
             let words = if chosen.is_some() {
-                t!(app, "This provider instance is no longer available on this device.")
+                t!(app, "This provider is no longer available on this device.")
             } else {
-                t!(app, "No providers configured.")
+                t!(app, "No providers yet. Add one to start working with an agent.")
             };
             Empty::new(words).tone(Tone::Info).compact().build(app)
         }
     };
-    let width = rune::memo::layout_size("providers-card").map_or(WIDE, |size| size[0]);
-    let body = if width >= WIDE {
+    let body = if wide {
         let list = col()
             .key("providers-list")
             .w(LIST)
             .h_full()
             .scroll(ScrollSpec::default())
             .border_sides([0.0, 1.0, 0.0, 0.0], c.hairline)
-            .child(list);
+            .child(list());
         let editor = col()
-            .key(format!("providers-editor-{}", chosen.unwrap_or_default()))
+            .key(format!("providers-editor-{}", chosen.as_deref().unwrap_or_default()))
             .grow(1.0)
             .w(0.0)
             .h_full()
             .scroll(ScrollSpec::default())
-            .child(editor);
+            .child(editor());
         row().w_full().h((window - 176.0).clamp(512.0, 704.0)).child(list).child(editor)
+    } else if app.get::<Page>().detail {
+        let back = Button::new(t!(app, "All providers"))
+            .key("providers-back")
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
+            .lead(Icon::ChevronLeft)
+            .on_press(|app, tx| {
+                app.get_mut::<Page>().detail = false;
+                tx.animated();
+            });
+        let switch = row_now.map(|provider| {
+            let target = Target::new(env, &provider.id);
+            let name = provider.label(server::provider(app, env, &provider.id));
+            let on = crate::scoped::enablement(app, &target, provider);
+            list::switches(app, &target, provider, &name, &on)
+        });
+        col()
+            .key("providers-detail")
+            .w_full()
+            .items_start()
+            .pt(8.0)
+            .child(
+                row()
+                    .w_full()
+                    .pl(8.0)
+                    .pr(16.0)
+                    .items_center()
+                    .child(back.build(app))
+                    .child(el().grow(1.0))
+                    .children(switch),
+            )
+            .child(editor())
     } else {
-        col().w_full().child(list).child(editor)
+        list()
     };
     let body = settings_card(app).key("providers-card").w_full().clip_rounded(12.0).child(body);
     col().key("providers-section").w_full().gap(10.0).child(head).child(body)

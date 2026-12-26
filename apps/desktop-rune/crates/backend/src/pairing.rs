@@ -62,7 +62,7 @@ impl PairingTarget {
         })?;
         // The code works once, so do not spend it on a server this app cannot use.
         descriptor.check(None)?;
-        let token = http::sign_in(&self.http_base, &self.credential)?;
+        let token = http::sign_in(&self.http_base, &self.credential, None)?;
         secrets
             .write(&descriptor.environment_id, &token)
             .map_err(|error| Failure::blocked(Blocked::Configuration, Message::plain(error)))?;

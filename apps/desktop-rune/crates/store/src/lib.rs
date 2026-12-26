@@ -47,7 +47,7 @@ pub use live::{
 };
 pub use model::*;
 pub use saved_secret::{SavedSecret, is_secret_name, saved_secret_text, saved_secrets};
-pub use shell::Shell;
+pub use shell::{Shell, is_background_work_refusal};
 pub use status::{ChildRequest, ThreadStatus};
 pub use wire::{Id, Timestamp, new_id};
 

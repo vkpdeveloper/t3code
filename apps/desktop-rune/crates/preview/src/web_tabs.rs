@@ -267,9 +267,12 @@ fn hear(app: &mut App, tx: &mut Tx, thread: &ThreadRef, tab: &TabId, event: Even
                 on_key(app, &event, tx);
             }
         }
-        Event::Message(_) | Event::Loaded | Event::Gone(_) | Event::Escape | Event::Hovered(_) => {
-            tx.live_only()
-        }
+        Event::Selection(..)
+        | Event::Message(_)
+        | Event::Loaded
+        | Event::Gone(_)
+        | Event::Escape
+        | Event::Hovered(_) => tx.live_only(),
     }
 }
 

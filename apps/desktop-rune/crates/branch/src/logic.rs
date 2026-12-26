@@ -26,6 +26,27 @@ pub(crate) struct Target {
     pub stays: bool,
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum Selection {
+    Reuse,
+    MoveThenSwitch,
+    Switch,
+}
+
+impl Target {
+    pub fn selection(&self, on_server: bool) -> Selection {
+        if self.stays {
+            Selection::Switch
+        } else if self.reuse {
+            Selection::Reuse
+        } else if on_server {
+            Selection::MoveThenSwitch
+        } else {
+            Selection::Switch
+        }
+    }
+}
+
 /// `project_checkout` is the root of the repository the project folder is in, once known.
 pub(crate) fn target(
     project: &str,
@@ -243,6 +264,18 @@ mod tests {
         // The default branch belongs in the project folder.
         let main = target("/p", None, Some("/w"), &Ref { is_default: true, ..branch("main") });
         assert_eq!((main.cwd.as_str(), main.worktree, main.stays), ("/p", None, false));
+    }
+
+    #[test]
+    fn a_server_thread_moves_before_git_changes_a_shared_checkout() {
+        let main = Ref { is_default: true, ..branch("main") };
+        let from_tree = target("/p", None, Some("/w"), &main);
+        assert_eq!(from_tree.selection(true), Selection::MoveThenSwitch);
+        assert_eq!(from_tree.selection(false), Selection::Switch);
+        let checked_out = Ref { worktree_path: Some("/p".into()), ..main };
+        let reuse = target("/p", None, Some("/w"), &checked_out);
+        assert_eq!(reuse.selection(true), Selection::Reuse);
+        assert_eq!(target("/p", None, None, &checked_out).selection(true), Selection::Switch);
     }
 
     #[test]

@@ -1,10 +1,9 @@
 //! What surrounds the window: its frame and place, the application menu, quitting, links,
-//! notifications, updates and window snapshots.
+//! updates and window snapshots.
 
 mod crash;
 mod links;
 mod menu;
-mod notify;
 mod quit;
 mod shortcut;
 mod snapshot;
@@ -17,7 +16,7 @@ mod xauth;
 use rune::{Key, KeyEvent, Mods, SharedWindowSpec, Tx};
 use t3_core::App;
 
-pub use links::{AppLink, link_prompt, show_thread, take_pairing_link};
+pub use links::{AppLink, app_id, link_prompt, show_thread, shows_as_written, take_pairing_link};
 pub use menu::keep_from_menu;
 pub use shortcut::{GlobalShortcut, listen as listen_everywhere};
 pub use snapshot::{capture_window, set_snapshot_target, snapshot_available, snapshot_problem};
@@ -26,7 +25,16 @@ pub use updates::{
     Track, UpdateChanged, UpdateStatus, Updates, check as check_for_updates,
     download as download_update, install as install_update, set_track, track_blocked, updates,
 };
-pub use window::{reset_zoom, zoom_in, zoom_out};
+pub use window::{NAME, is_focused, reset_zoom, set_taskbar, zoom_in, zoom_out};
+
+/// One of the app's windows came to the front.
+pub struct WindowFocused;
+
+/// The main window closed, possibly leaving the app running.
+pub struct WindowClosed;
+
+/// The app is about to end.
+pub struct Quitting;
 
 type OnKey = fn(&mut App, &KeyEvent, &mut Tx) -> bool;
 
@@ -37,7 +45,6 @@ pub fn register(app: &mut App) {
     window::register(app);
     links::register(app);
     sound::register(app);
-    notify::register(app);
     snapshot::register(app);
     updates::register(app);
     menu::register(app);
@@ -59,7 +66,6 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
     updates::mark_started();
     let app = crash::configure(app);
     let app = window::configure(app);
-    let app = notify::configure(app);
     // On a Mac closing the window is not quitting: agents go on, and the Dock brings it back.
     let app = if cfg!(target_os = "macos") { app.keep_running() } else { app };
     app.standard_menus()
@@ -71,18 +77,21 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
             raise(app);
             true
         })
-        .on_close(|app: &mut App, _| {
-            // A closed window need not say that it lost the focus.
-            app.get_mut::<window::Window>().focused = false;
-            window::flush(app);
-            t3_prefs::flush(app);
-        })
-        .on_quit(|app: &mut App, _| {
-            notify::forget_all(app);
+        .on_close(closed)
+        .on_quit(|app: &mut App, tx: &mut Tx| {
+            app.emit(tx, Quitting);
             window::flush(app);
             t3_prefs::flush(app);
         })
         .on_quit_cleanup(t3_backend::QUIT_LIMIT, t3_backend::quit)
+}
+
+/// Hiding to the tray skips the normal close callback.
+pub fn closed(app: &mut App, tx: &mut Tx) {
+    app.get_mut::<window::Window>().focused = false;
+    app.emit(tx, WindowClosed);
+    window::flush(app);
+    t3_prefs::flush(app);
 }
 
 /// Brings the window in front of other apps, also when it was closed or minimized.
@@ -123,7 +132,7 @@ fn on_focus(app: &mut App, focused: bool, tx: &mut Tx) {
     app.get_mut::<window::Window>().focused = focused;
     if focused {
         app.set_front();
-        notify::window_focused(app);
+        app.emit(tx, WindowFocused);
         t3_backend::wake(app);
     } else {
         menu::disarm(app);

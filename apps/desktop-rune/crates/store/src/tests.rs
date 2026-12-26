@@ -57,6 +57,55 @@ fn compact_rows_are_filled_in() {
 }
 
 #[test]
+fn background_work_is_stoppable_even_when_the_turn_failed() {
+    let mut shell = demo();
+    let failure =
+        json!({"latestRunId": "a", "status": "failed", "lastErrorCode": "background_work_running"});
+    apply(&mut shell, patched(3, failure));
+    assert!(shell.thread("t1").unwrap().can_stop());
+    let tasks = json!({"pendingBackgroundTasks":[{"kind":"command","taskId":"build"}]});
+    apply(&mut shell, patched(4, tasks));
+    let thread = shell.thread("t1").unwrap();
+    assert!(thread.can_stop());
+    assert!(!thread.is_working(), "failed turns cannot be steered");
+    apply(&mut shell, patched(5, json!({"pendingBackgroundTasks":[]})));
+    assert!(!shell.thread("t1").unwrap().can_stop());
+}
+
+#[test]
+fn a_rejected_command_offers_stop_until_it_succeeds_or_a_new_run_starts() {
+    let mut shell = demo();
+    let refused = Err(RpcError::Failed(json!({"code":"background_work_running"})));
+    let send = json!({"type":"message.dispatch"});
+    let stop = json!({"type":"thread.stop"});
+    shell.command_result("t1", &send, &refused);
+    shell.command_result("t1", &stop, &Err(RpcError::Interrupted));
+    assert!(shell.thread("t1").unwrap().can_stop());
+    shell.command_result("t1", &stop, &Ok(json!({})));
+    assert!(!shell.thread("t1").unwrap().can_stop());
+    shell.command_result("t1", &send, &refused);
+    apply(&mut shell, patched(3, json!({"latestRunId":"b","status":"completed"})));
+    assert!(!shell.thread("t1").unwrap().can_stop());
+}
+
+#[test]
+fn a_quiet_check_preserves_only_an_unseen_report() {
+    let mut shell = demo();
+    let check = json!({
+        "status": "completed", "latestRunId": "check", "latestRunQuiet": true,
+        "latestRunCompletedAt": Timestamp(300), "lastVisitedAt": Timestamp(100)
+    });
+    apply(&mut shell, patched(3, check));
+    assert!(!shell.thread("t1").unwrap().is_unread(), "old server, no report time");
+    apply(&mut shell, patched(4, json!({"lastResultAt": Timestamp(200)})));
+    assert!(shell.thread("t1").unwrap().is_unread());
+    apply(&mut shell, patched(5, json!({"lastVisitedAt": Timestamp(200)})));
+    assert!(!shell.thread("t1").unwrap().is_unread());
+    apply(&mut shell, patched(6, json!({"latestRunQuiet": false})));
+    assert!(shell.thread("t1").unwrap().is_unread());
+}
+
+#[test]
 fn patches_change_only_what_they_name() {
     let mut shell = demo();
     let before = shell.thread("t1").unwrap().revision;
