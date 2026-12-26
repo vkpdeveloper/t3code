@@ -11,7 +11,7 @@ fn main() {
 }
 
 fn setup(app: &mut App) {
-    let dir = std::env::temp_dir().join(format!("t3-right-panel-scene-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("t3-right-panel-scene-{}", t3_store::new_id()));
     let dir = std::env::var_os("SCENE_STATE").map_or(dir, Into::into);
     t3_store::register(app);
     t3_prefs::register_in(app, &dir);
@@ -158,23 +158,35 @@ mod tests {
     use t3_store::fixtures;
 
     fn two_chats() -> (Runtime<App>, ThreadRef, ThreadRef) {
+        chats_with_queue(ChatPane::Main)
+    }
+
+    fn chats_with_queue(pane: ChatPane) -> (Runtime<App>, ThreadRef, ThreadRef) {
         let size = (1400.0, 800.0);
         let scene =
             rune::App::new(AppSpec::new("Two chats", size, App::default, |app: &App, cx| {
                 let main = col()
+                    .key("thread")
                     .grow(1.0)
                     .min_w(0.0)
                     .h_full()
                     .children(app.slot(&Slot::Timeline, cx))
                     .children(app.slot(&Slot::Composer, cx));
+                let thread = t3_composer::current(app).unwrap();
+                let main = t3_composer::drop_target(app, &thread, main);
                 row().w_full().h_full().child(main).children(app.slot(&Slot::RightPanel, cx))
             }));
         let handle = scene.handle();
         let mut rt = scene.headless_runtime(size, Env::default());
         rt.state.handle = Some(handle.clone());
         setup(&mut rt.state);
-        let Route::Thread(main) = rt.state.route.clone() else { unreachable!() };
-        let side = ThreadRef { thread: "asking".into(), ..main.clone() };
+        let Route::Thread(long) = rt.state.route.clone() else { unreachable!() };
+        let asking = ThreadRef { thread: "asking".into(), ..long.clone() };
+        let (main, side) = match pane {
+            ChatPane::Main => (long, asking.clone()),
+            ChatPane::Side => (asking.clone(), long),
+        };
+        rt.state.route = Route::Thread(main.clone());
         let client = t3_rpc::Client::connect(&standin::serve(), |_| {}).unwrap();
         rt.state.environments.insert(
             main.environment.clone(),
@@ -190,7 +202,7 @@ mod tests {
             app.emit(tx, intent::Connected(parent.environment.clone()));
             app.emit(tx, intent::Navigate(Route::Thread(parent.clone())));
             for id in ["approval", "questions"] {
-                fixtures::resolve(app, tx, &child, id);
+                fixtures::resolve(app, tx, &asking, id);
             }
             app.emit(tx, OpenPanel { thread: parent, panel: Panel::Subagent(child) });
         });
@@ -199,6 +211,71 @@ mod tests {
         }
         assert_eq!(ChatPane::Side.thread(&rt.state), Some(&side));
         (rt, main, side)
+    }
+
+    #[test]
+    fn edit_queued_message_uses_only_the_focused_queue() {
+        for pane in [ChatPane::Main, ChatPane::Side] {
+            let (mut rt, main, side) = chats_with_queue(pane);
+            let (queued, empty) = if pane == ChatPane::Main { (main, side) } else { (side, main) };
+            for target in [&empty, &queued] {
+                rt.update(|app, tx| t3_composer::focus(app, tx, target));
+                rt.frame(0.016);
+                rt.update(|app, tx| assert!(app.run_command("thread.editQueuedMessage", tx)));
+                assert_eq!(t3_queue::is_editing(&rt.state, &queued), target == &queued);
+                assert!(!t3_queue::is_editing(&rt.state, &empty));
+            }
+        }
+    }
+
+    #[test]
+    fn the_stash_opens_only_in_the_focused_chat() {
+        let (mut rt, _main, side) = two_chats();
+        rt.update(|app, tx| t3_composer::focus(app, tx, &side));
+        rt.frame(0.016);
+        rt.update(|app, tx| assert!(app.run_command("composer.stash", tx)));
+        for _ in 0..16 {
+            rt.frame(0.016);
+        }
+        assert_eq!(rt.a11y_json().matches("Nothing stashed yet.").count(), 1);
+        rt.update(|_, tx| assert!(ChatPane::focused(tx) == ChatPane::Side));
+    }
+
+    #[test]
+    fn pastes_and_drops_stay_in_their_own_chat() {
+        let key = format!("ghp_{}", "aB3dEF".repeat(6));
+        for pane in [ChatPane::Main, ChatPane::Side] {
+            let (mut rt, main, side) = two_chats();
+            let (thread, other) =
+                if pane == ChatPane::Main { (&main, &side) } else { (&side, &main) };
+            rt.update(|app, tx| t3_composer::focus(app, tx, thread));
+            rt.frame(0.016);
+            let other_text = t3_composer::text(&rt.state, other);
+            let holds = t3_requests::pasted::holds_keys(&rt.state, thread);
+            rt.paste(format!("test\n{key}"));
+            rt.frame(0.016);
+            let text = t3_composer::text(&rt.state, thread);
+            assert!(text.starts_with("test"));
+            assert_eq!(text.contains(&key), !holds);
+            assert_eq!(t3_composer::text(&rt.state, other), other_text);
+
+            let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../native/assets/menu-bar.png");
+            rt.settle_all();
+            rt.frame(0.016);
+            let point = rt.find(&t3_timeline::viewport_key(thread)).unwrap();
+            rt.drag_files(vec![image.clone()], Some(point));
+            for _ in 0..16 {
+                rt.frame(0.016);
+            }
+            assert!(t3_attachments::is_dropping(&rt.state, thread));
+            rt.drop_files(vec![image], Some(point));
+            for _ in 0..16 {
+                rt.frame(0.016);
+            }
+            assert_eq!(t3_attachments::count(&rt.state, thread), 1, "drop in {thread:?}");
+            assert_eq!(t3_attachments::count(&rt.state, other), 0);
+        }
     }
 
     #[test]

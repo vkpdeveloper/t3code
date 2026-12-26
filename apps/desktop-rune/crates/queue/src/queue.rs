@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use rune::{LiveRegion, Tx};
-use t3_core::{App, Route, RpcError, ThreadRef, motion};
+use t3_core::{App, ChatPane, RpcError, ThreadRef, motion};
 use t3_prefs::t;
 use t3_store::{Id, Store};
 use t3_ui::{Toast, toast};
@@ -102,7 +102,7 @@ pub fn refresh(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
         let count = now.len();
         let count_changed = strip.shown.len() != count;
         strip.shown = now;
-        if count_changed && matches!(&app.route, Route::Thread(open) if open == thread) {
+        if count_changed && ChatPane::of(app, thread).thread(app) == Some(thread) {
             tx.announce(
                 t!(
                     app,

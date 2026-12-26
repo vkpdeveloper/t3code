@@ -87,7 +87,14 @@ pub struct Stash {
     composer: Option<Composer>,
 }
 
+impl Stash {
+    pub fn open_in(&self, thread: &ThreadRef) -> Option<&Open> {
+        self.open.as_ref().filter(|open| &open.thread == thread)
+    }
+}
+
 pub struct Open {
+    thread: ThreadRef,
     pub highlighted: usize,
     /// What had the keyboard before.
     focused: Option<String>,
@@ -113,7 +120,7 @@ pub fn stash_or_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
         return;
     }
     let Some(composer) = app.get::<Stash>().composer.filter(|_| !is_asked(app, thread)) else {
-        return toggle_stash(app, tx);
+        return toggle_stash(app, tx, thread);
     };
     if !edit::can_stash(app, thread) {
         return;
@@ -126,7 +133,7 @@ pub fn stash_or_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     if draft.prompt.trim().is_empty() && draft.attachments.is_empty() {
         match &*stash.entries {
             [only] => restore(app, tx, thread, &only.id.clone()),
-            _ => toggle_stash(app, tx),
+            _ => toggle_stash(app, tx, thread),
         }
         return;
     }
@@ -158,12 +165,12 @@ pub fn stash_or_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
 }
 
 /// Opens or closes the list of stashed prompts.
-pub fn toggle_stash(app: &mut App, tx: &mut Tx) {
-    if app.get::<Stash>().open.is_some() {
+pub fn toggle_stash(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    if app.get::<Stash>().open_in(thread).is_some() {
         return close(app, tx, true);
     }
     let focused = tx.focused_path().map(str::to_owned);
-    app.get_mut::<Stash>().open = Some(Open { highlighted: 0, focused });
+    app.get_mut::<Stash>().open = Some(Open { thread: thread.clone(), highlighted: 0, focused });
     for entry in app.get::<Stash>().entries.clone() {
         show_images(app, &entry);
     }
