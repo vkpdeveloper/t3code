@@ -238,7 +238,34 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
             ..row
         })
     };
-    groups.into_iter().filter_map(row).collect()
+    let mut rows: Vec<Row> = groups.into_iter().filter_map(row).collect();
+    rows.extend(no_project(app, place));
+    rows
+}
+
+/// The way back to a thread without a project: on this machine where it can, else the usual one.
+fn no_project(app: &App, place: &Place) -> Option<Row> {
+    let own = place.environment();
+    let primary = server::primary_environment(app);
+    let others = app.environments.keys().filter(|id| server::has_scratch(app, id));
+    let environment = [Some(own), primary.as_ref()]
+        .into_iter()
+        .flatten()
+        .find(|id| server::has_scratch(app, id))
+        .or_else(|| others.min())?;
+    let folder = app.get::<Store>().projects().find(|(at, project)| {
+        *at == environment && server::is_scratch(app, at, &project.workspace_root)
+    });
+    let act = match folder {
+        Some((_, project)) => Act::Move(environment.clone(), project.id.clone()),
+        None => Act::Machine(environment.clone(), None),
+    };
+    let lead = Lead::Icon(Icon::MessageSquareDashed);
+    Some(Row {
+        selected: place.is_scratch(app),
+        disabled: environment != own && place::keeps_machine(app, place.thread),
+        ..Row::new("no-project", t(app, "No project", &[]), lead, act)
+    })
 }
 
 pub(crate) fn run(app: &mut App, tx: &mut Tx, thread: &ThreadRef, act: Act) {
