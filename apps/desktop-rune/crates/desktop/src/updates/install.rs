@@ -192,7 +192,7 @@ pub(super) fn install(download: &Download, kind: Kind) -> Result<Next, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::updates::feed::{Source, Track};
+    use crate::updates::feed::Source;
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
 
@@ -232,7 +232,7 @@ mod tests {
     fn only_the_file_the_manifest_names_is_kept() {
         let get = |file| {
             let source = Source::parse(&format!("provider: generic\nurl: {}", serve(file)));
-            let release = source.unwrap().newest(Track::Stable).unwrap();
+            let release = source.unwrap().newest().unwrap();
             assert_eq!(release.manifest.version, "9.0.0");
             download(&release, Kind::Deb, |_, _| {})
         };

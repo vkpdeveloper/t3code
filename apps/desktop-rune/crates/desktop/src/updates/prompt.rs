@@ -138,8 +138,8 @@ fn dialog(app: &App, _: &mut Cx<App>) -> El {
 }
 
 fn open_downloads(app: &mut App, tx: &mut Tx) {
-    if let Some(source) = &updates(app).source {
+    if let Some(page) = updates(app).page() {
         // A system without a browser has nothing better to offer.
-        let _ = tx.open_url(&source.page());
+        let _ = tx.open_url(&page);
     }
 }

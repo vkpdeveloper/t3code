@@ -6,19 +6,21 @@ use rune::{El, Tx, col, el, row, text};
 use rune_kit::markdown::{CodeFrame, DiagramFrame, DiffFrame};
 use t3_core::App;
 use t3_core::motion::swap;
+use t3_core::theme::Colors;
 use t3_ui::{Icon, font, motion};
 
 use crate::open::enlarge_diagram;
+use crate::picture::{self, Shot};
 use crate::state::{Block, Mark, choose, copied};
-use crate::style::{CODE_FONT, RADIUS, code_fill};
+use crate::style::{CODE_FONT, CODE_PAD, RADIUS, code_fill};
 use crate::view::Look;
 
-const HEADER: f32 = 32.0;
+pub const HEADER: f32 = 32.0;
 
 pub fn code(look: &Look, piece: usize, title: Option<&str>, card: El, frame: &CodeFrame) -> El {
     let block = (piece, frame.index);
     let language = frame.language.filter(|language| !language.is_empty());
-    let lead = lead(look, title, language);
+    let lead = lead(&look.colors, title, language);
     let wrapped = frame.wrapped;
     let words = &look.words;
     let label = if wrapped { &words.unwrap } else { &words.wrap };
@@ -28,15 +30,24 @@ pub fn code(look: &Look, piece: usize, title: Option<&str>, card: El, frame: &Co
         });
     });
     let source = frame.source.to_owned();
-    let tools = [wrap, copy(look, (Mark::Code, block), source)];
+    let shot = Shot {
+        code: source.clone(),
+        language: language.map(str::to_owned),
+        title: title.map(str::to_owned),
+    };
+    let picture = take_picture(look, (Mark::CodePicture, block), shot);
+    let tools = [wrap, picture, copy(look, (Mark::Code, block), source)];
     boxed(look, (Mark::Code, block), lead, tools, card)
 }
 
 pub fn diff(look: &Look, piece: usize, card: El, frame: &DiffFrame) -> El {
     let block = (piece, frame.index);
     let source = frame.source.to_owned();
-    let lead = lead(look, None, Some("diff"));
-    boxed(look, (Mark::Diff, block), lead, [copy(look, (Mark::Diff, block), source)], card)
+    let lead = lead(&look.colors, None, Some("diff"));
+    let shot = Shot { code: source.clone(), language: Some("diff".to_owned()), title: None };
+    let picture = take_picture(look, (Mark::DiffPicture, block), shot);
+    let tools = [picture, copy(look, (Mark::Diff, block), source)];
+    boxed(look, (Mark::Diff, block), lead, tools, card)
 }
 
 pub fn diagram(look: &Look, piece: usize, card: El, frame: &DiagramFrame) -> El {
@@ -70,12 +81,11 @@ pub fn diagram(look: &Look, piece: usize, card: El, frame: &DiagramFrame) -> El 
             .child(card)
     };
     let tools = [flip, copy(look, (Mark::Code, block), source.trim_end().to_owned())];
-    boxed(look, (Mark::Code, block), lead(look, None, Some("mermaid")), tools, content)
+    boxed(look, (Mark::Code, block), lead(&look.colors, None, Some("mermaid")), tools, content)
 }
 
 /// The file a block names, else its language.
-fn lead(look: &Look, title: Option<&str>, language: Option<&str>) -> El {
-    let c = &look.colors;
+pub fn lead(c: &Colors, title: Option<&str>, language: Option<&str>) -> El {
     let (name, file) = match (title, language) {
         (Some(title), _) => (title, Some(title.to_owned())),
         (None, Some(language)) => (language, extension(language).map(|end| format!("a.{end}"))),
@@ -116,7 +126,7 @@ fn boxed<const N: usize>(
     let header = row()
         .w_full()
         .h(HEADER)
-        .pl(14.0)
+        .pl(CODE_PAD)
         .pr(6.0)
         .pt(4.0)
         .gap(8.0)
@@ -141,6 +151,15 @@ fn copy(look: &Look, id: (Mark, Block), source: String) -> El {
     tool(look, "copy", which, label, done, move |app, key, tx| {
         t3_ui::copy(tx, source.strip_suffix('\n').unwrap_or(&source));
         copied(app, key, id);
+    })
+}
+
+fn take_picture(look: &Look, id: (Mark, Block), shot: Shot) -> El {
+    let done = look.choices.copied == Some(id);
+    let (which, label) =
+        if done { (Icon::Check, &look.words.copied) } else { (Icon::Image, &look.words.picture) };
+    tool(look, "picture", which, label, done, move |app, key, tx| {
+        picture::copy(app, tx, key, id, shot.clone());
     })
 }
 

@@ -1,7 +1,8 @@
 use std::path::PathBuf;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use rune::{El, FileDialogOptions, LiveRegion, Tx};
+use rune::{El, FileDialogOptions, LiveRegion, Pixels, SubtreeCaptureOptions, Tx};
 use t3_core::App;
 
 use crate::button::{Button, ButtonSize};
@@ -21,6 +22,32 @@ pub fn after(app: &App, delay: Duration, then: impl FnOnce(&mut App, &mut Tx) + 
     };
     // The only failure is a machine that cannot start one more thread.
     let _ = rune::task::spawn_after("ui-after", delay, run);
+}
+
+/// Takes a picture of the element named `key`, from the next frame that draws it.
+pub fn take_picture(
+    app: &App,
+    tx: &mut Tx,
+    key: &str,
+    options: SubtreeCaptureOptions,
+    then: impl FnOnce(&mut App, Result<Pixels, String>, &mut Tx) + 'static,
+) {
+    // Rune looks for a finished picture only when something wakes the window, so an idle one
+    // would keep it waiting until the pointer moves.
+    let waiting = Arc::new(());
+    keep_awake(app, Arc::downgrade(&waiting));
+    tx.capture_subtree_with(key, options, move |app: &mut App, taken, tx: &mut Tx| {
+        drop(waiting);
+        then(app, taken, tx);
+    });
+}
+
+fn keep_awake(app: &App, waiting: Weak<()>) {
+    after(app, Duration::from_millis(16), move |app, _| {
+        if waiting.strong_count() > 0 {
+            keep_awake(app, waiting);
+        }
+    });
 }
 
 /// Copies text and says so to screen readers. Failures show a toast.
