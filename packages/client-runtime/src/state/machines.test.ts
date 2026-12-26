@@ -134,6 +134,14 @@ describe("mergeMachineSources", () => {
     ).toEqual(["environment:mini", "environment:air", "ssh:air:msi-box"]);
   });
 
+  it("prefers the direct view of an SSH machine over a relayed one, so it can be removed", () => {
+    const dell = source(dellId, "dell", [local("dell"), ssh("aws", null, "offline")]);
+    const linked = [{ environmentId: dellId, label: "dell", machines: dell.machines, error: null }];
+    const mini = source(miniId, "Mac mini", [local("macmini")], linked);
+    const aws = mergeMachineSources([mini, dell]).filter((entry) => entry.kind === "ssh");
+    expect(aws.map((entry) => [entry.key, entry.via])).toEqual([["ssh:dell:aws", null]]);
+  });
+
   it("shows a machine two environments serve once, keeping the one that reports", () => {
     const stale = EnvironmentId.make("stale");
     const dev = EnvironmentId.make("dev");

@@ -35,7 +35,9 @@ pub fn view(app: &App, machine: &Machine) -> El {
         .children(
             vitals(entry, &machine.health).map(|vitals| vital_row(app, vitals).key("vitals")),
         );
-    if entry.is_own() && entry.reachable {
+    if app.get::<Machines>().removing.contains(&entry.key) {
+        card.opacity(0.5).disabled(true)
+    } else if entry.is_own() && entry.reachable {
         card.child(running_here(app, &entry.environment).key("running"))
     } else {
         card
@@ -131,6 +133,7 @@ fn options(app: &App, machine: &Machine) -> Option<El> {
         .ghost()
         .build(app);
     let (environment, label) = (entry.environment.clone(), entry.label.clone());
+    let key = entry.key.clone();
     Some(menu(app, &format!("machine-menu-{}", entry.key), trigger, |menu| {
         menu.placement(Placement::BottomEnd).item(
             MenuItem::new(t!(app, "Remove")).danger().on_select(move |app, tx| {
@@ -138,17 +141,21 @@ fn options(app: &App, machine: &Machine) -> Option<El> {
                     .cancel_label(t!(app, "Cancel"))
                     .action(t!(app, "Remove"))
                     .danger();
-                let (environment, id) = (environment.clone(), id.clone());
+                let (environment, id, key) = (environment.clone(), id.clone(), key.clone());
                 let question =
-                    question.on_confirm(move |app, tx| remove(app, tx, &environment, &id));
+                    question.on_confirm(move |app, tx| remove(app, tx, &environment, &id, &key));
                 confirm(app, tx, question);
             }),
         )
     }))
 }
 
-fn remove(app: &mut App, _: &mut Tx, environment: &EnvironmentId, id: &str) {
-    app.call(environment, "machines.remove", json!({ "id": id }), |app, tx, result| {
+fn remove(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, id: &str, key: &str) {
+    app.get_mut::<Machines>().removing.insert(key.to_owned());
+    tx.animated();
+    let key = key.to_owned();
+    app.call(environment, "machines.remove", json!({ "id": id }), move |app, tx, result| {
+        app.get_mut::<Machines>().removing.remove(&key);
         if let Err(error) = result {
             let title = t!(app, "That did not work.");
             toast(app, tx, Toast::error(title).description(error.to_string()));

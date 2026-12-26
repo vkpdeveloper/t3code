@@ -220,7 +220,8 @@ records! {
         base_branch: String,
         created_at: String,
         updated_at: String,
-        observed_at: Option<String>,
+        /// When the server asked the host, in milliseconds.
+        observed_at: Option<i64>,
         merged_at: Option<String>,
         merged_by: Option<Actor>,
         closed_at: Option<String>,
@@ -243,7 +244,7 @@ records! {
         visibility: Visibility,
     }
     ChecksReply {
-        observed_at: Option<String>,
+        observed_at: Option<i64>,
         checks: Vec<Check>,
         workflow_approvals_required: Option<u32>,
     }

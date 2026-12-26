@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use t3_core::intent::Connected;
 use t3_core::{App, EnvironmentId, RpcError, StreamEvent, Subscription};
-use t3_prefs::{parse_time, server, ui_state};
+use t3_prefs::{server, ui_state};
 
 use crate::forge::{self, Forge, Link};
 use crate::talk::Filter;
@@ -578,9 +578,7 @@ fn poll(app: &mut App, key: &Key, turn: u32) {
 
 fn merge_checks(detail: &mut Remote<Detail>, reply: ChecksReply) {
     let Some(known) = detail.get() else { return };
-    let at = |time: &Option<String>| time.as_deref().and_then(parse_time);
-    let older =
-        matches!((at(&reply.observed_at), at(&known.observed_at)), (Some(a), Some(b)) if a < b);
+    let older = matches!((reply.observed_at, known.observed_at), (Some(a), Some(b)) if a < b);
     if older || (known.checks == reply.checks && reply.workflow_approvals_required.is_none()) {
         return;
     }

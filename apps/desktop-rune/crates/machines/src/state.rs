@@ -291,13 +291,17 @@ fn ssh_entries(sources: &[Source]) -> Vec<Entry> {
         card: None,
         history: History::default(),
     };
-    for source in sources {
-        let reachable = source.connected && !source.stale;
+    let reach = |source: &Source| {
         let lost = (!source.connected).then(|| source.label.clone());
-        collect(
-            status(&source.environment, None, reachable, lost.clone()),
-            source.machines.as_ref(),
-        );
+        (source.connected && !source.stale, lost)
+    };
+    // All direct ones first: only those can be removed.
+    for source in sources {
+        let (reachable, lost) = reach(source);
+        collect(status(&source.environment, None, reachable, lost), source.machines.as_ref());
+    }
+    for source in sources {
+        let (reachable, lost) = reach(source);
         for link in &source.linked {
             let lost_link = link.error.as_ref().map(|_| link.label.clone());
             let reachable = reachable && lost_link.is_none();

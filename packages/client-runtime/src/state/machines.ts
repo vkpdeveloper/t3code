@@ -272,16 +272,21 @@ export function mergeMachineSources(sources: ReadonlyArray<MachineSource>): Mach
     return true;
   });
 
+  // All direct ones first: only those can be removed.
   for (const source of sources) {
-    const reachable = source.connected && !source.stale;
-    const lostServer = source.connected ? null : source.label;
-    collectSsh(source.environmentId, null, { reachable, lostServer }, source.machines);
+    const status = {
+      reachable: source.connected && !source.stale,
+      lostServer: source.connected ? null : source.label,
+    };
+    collectSsh(source.environmentId, null, status, source.machines);
+  }
+  for (const source of sources) {
     const via = { environmentId: source.environmentId, label: source.label };
     for (const link of source.linked) {
       const lostLink = link.error === null ? null : link.label;
       const status = {
-        reachable: reachable && lostLink === null,
-        lostServer: lostServer ?? lostLink,
+        reachable: source.connected && !source.stale && lostLink === null,
+        lostServer: source.connected ? lostLink : source.label,
       };
       collectSsh(link.environmentId, via, status, link.machines);
     }
