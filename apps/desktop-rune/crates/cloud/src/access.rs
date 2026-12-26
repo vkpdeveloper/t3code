@@ -226,9 +226,12 @@ pub fn environment_refusal(status: u16, body: &Value) -> Failure {
     failure.traced(trace)
 }
 
+/// The relay may name the socket itself or only its host. Same rule as `rpcSocketUrl` in
+/// `packages/client-runtime/src/authorization/remote.ts`.
 fn websocket_endpoint(ws_base: &str) -> String {
     let base = ws_base.trim_end_matches('/');
-    if base.ends_with("/ws") { base.to_owned() } else { format!("{base}/ws") }
+    let host = base.split_once("://").map_or(base, |(_, rest)| rest);
+    if host.contains('/') { base.to_owned() } else { format!("{base}/ws") }
 }
 
 fn check_protocol(about: &Value, label: &str) -> Result<(), Failure> {
@@ -251,10 +254,16 @@ mod tests {
     use super::websocket_endpoint;
 
     #[test]
-    fn websocket_endpoint_avoids_duplicate_ws_suffix() {
-        assert_eq!(websocket_endpoint("wss://env.example"), "wss://env.example/ws");
-        assert_eq!(websocket_endpoint("wss://env.example/"), "wss://env.example/ws");
-        assert_eq!(websocket_endpoint("wss://env.example/ws"), "wss://env.example/ws");
-        assert_eq!(websocket_endpoint("wss://env.example/ws/"), "wss://env.example/ws");
+    fn websocket_endpoint_adds_a_path_only_to_a_bare_host() {
+        for (base, endpoint) in [
+            ("wss://env.example", "wss://env.example/ws"),
+            ("wss://env.example/", "wss://env.example/ws"),
+            ("wss://env.example/ws", "wss://env.example/ws"),
+            ("wss://env.example/ws/", "wss://env.example/ws"),
+            ("wss://env.example/socket", "wss://env.example/socket"),
+            ("ws://ws", "ws://ws/ws"),
+        ] {
+            assert_eq!(websocket_endpoint(base), endpoint);
+        }
     }
 }
