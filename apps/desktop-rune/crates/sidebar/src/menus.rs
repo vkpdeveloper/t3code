@@ -115,7 +115,7 @@ fn folder(app: &App, menu: Menu) -> Menu {
     let pin = t(app, if pinned { "Unpin project" } else { "Pin project" }, &[]);
     menu.item(
         MenuItem::new(t(app, "New thread", &[]))
-            .icon(Icon::SquarePen)
+            .icon(Icon::Plus)
             .on_select(move |app, tx| headings::new_thread(app, tx, &start)),
     )
     .item(
@@ -187,7 +187,7 @@ pub fn new_thread_in_group(app: &App, group: &t3_store::ThreadGroup) -> MenuItem
             t3_composer::new_thread_in_group(app, tx, &environment, &project, Some(&group));
         }
     };
-    let item = MenuItem::new(t(app, "New thread in group", &[])).icon(Icon::SquarePen);
+    let item = MenuItem::new(t(app, "New thread in group", &[])).icon(Icon::Plus);
     match destinations.as_slice() {
         [] => item.disabled(true),
         [(environment, project)] => item.on_select(start(environment, &project.id)),
