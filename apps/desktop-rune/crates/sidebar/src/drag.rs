@@ -117,7 +117,7 @@ fn on_move(app: &mut App, tx: &mut Tx, drag: &Drag) {
         }
         select::clear(app);
         app.get_mut::<Sidebar>().touch();
-        tx.animated();
+        state::glide(tx);
         let Some(dragging) = &mut app.get_mut::<Sidebar>().drag else { return };
         (dragging.lift, dragging.folder) = (lift, folder);
     }
@@ -171,7 +171,7 @@ fn aim(app: &mut App, picked: Vec<Picked>, tx: &mut Tx) {
     }
     (dragging.place, dragging.folder) = (place, folder);
     sidebar.touch();
-    tx.animated();
+    state::glide(tx);
 }
 
 /// The folder beside which a moved one lands when it is over the row `key`.
@@ -234,7 +234,7 @@ fn cancel(app: &mut App, tx: &mut Tx) {
     let sidebar = app.get_mut::<Sidebar>();
     sidebar.drag = None;
     sidebar.touch();
-    tx.animated();
+    state::glide(tx);
 }
 
 fn finish(app: &mut App, tx: &mut Tx) {

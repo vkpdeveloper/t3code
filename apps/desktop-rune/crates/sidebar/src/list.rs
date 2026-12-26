@@ -277,7 +277,7 @@ fn split(input: &Input, list: &mut List) -> Sections {
     list.active_keys = active_keys(&active, input);
     let mut active: Vec<Entry> = active;
     active.sort_by(|a, b| {
-        let key = |entry: &Entry| list.active_keys.get(&entry.thread).cloned();
+        let key = |entry: &Entry| list.active_keys.get(&entry.thread);
         key(a).cmp(&key(b)).then_with(|| a.thread.cmp(&b.thread))
     });
     let keys = pinned.iter().filter_map(|entry| {
@@ -300,9 +300,9 @@ fn split(input: &Input, list: &mut List) -> Sections {
         (std::cmp::Reverse(at), entry.thread.clone())
     });
     snoozed.sort_by_key(|entry| (entry.shell.snoozed_until, entry.thread.clone()));
-    settled.sort_by_key(|entry| {
-        let at = entry.shell.settled_at.unwrap_or_else(|| entry.shell.active_at());
-        (std::cmp::Reverse(at), entry.thread.clone())
+    settled.sort_by(|a, b| {
+        let at = |entry: &Entry| entry.shell.settled_at.unwrap_or_else(|| entry.shell.active_at());
+        at(b).cmp(&at(a)).then_with(|| a.thread.cmp(&b.thread))
     });
     HashMap::from([
         (Section::Pinned, units(pinned, input, false)),

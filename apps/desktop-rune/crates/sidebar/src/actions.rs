@@ -127,5 +127,5 @@ pub fn delete(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
 
 fn done(app: &mut App, tx: &mut Tx) {
     select::clear(app);
-    tx.animated();
+    crate::state::glide(tx);
 }

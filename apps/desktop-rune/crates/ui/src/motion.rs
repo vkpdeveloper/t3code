@@ -64,7 +64,7 @@ pub fn selection(app: &App, group: &str, radius: f32) -> El {
         .radius(radius)
         .fill(app.colors.accent_soft())
         .matched(format!("{group}-selection"))
-        .matched_motion(CONTROL)
+        .matched_motion(ROWS)
         .matched_in_place()
         .a11y_hidden()
 }

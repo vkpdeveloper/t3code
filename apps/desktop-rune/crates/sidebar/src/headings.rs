@@ -102,7 +102,7 @@ pub fn folder(app: &App, folder: &Folder) -> El {
     });
     let label = t(app, "New thread in {project}", &[("project", folder.label.as_str().into())]);
     let start = folder.key.clone();
-    let new = Button::icon(Icon::SquarePen, label)
+    let new = Button::icon(Icon::Plus, label)
         .key(format!("{key}-new"))
         .size(ButtonSize::Xs)
         .ghost()
@@ -182,7 +182,7 @@ pub fn more_settled(app: &App, key: &str, hidden: usize) -> El {
         let sidebar = app.get_mut::<Sidebar>();
         sidebar.settled_shown += SETTLED_PAGE;
         sidebar.touch();
-        tx.animated();
+        state::glide(tx);
     })
 }
 
@@ -194,7 +194,7 @@ pub fn more_in_folder(app: &App, key: &str, folder: &str, hidden: Option<usize>)
     let folder = folder.to_owned();
     more(app, key, label, move |app, tx| {
         app.get_mut::<Sidebar>().toggle_all_in_folder(&folder);
-        tx.animated();
+        state::glide(tx);
     })
 }
 

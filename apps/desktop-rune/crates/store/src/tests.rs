@@ -14,7 +14,7 @@ fn shell(events: impl IntoIterator<Item = Value>) -> Shell {
 }
 
 fn apply(shell: &mut Shell, event: Value) -> Applied {
-    shell.apply(ShellEvent::read(event).expect("a known event"))
+    shell.apply(ShellEvent::read(event))
 }
 
 // Captured from a server, with the folder renamed.

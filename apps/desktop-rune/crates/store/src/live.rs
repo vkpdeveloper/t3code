@@ -181,13 +181,18 @@ fn on_shell(
                     && shell.thread(&thread.thread).is_none()
             });
             let mut awaited: Vec<_> = awaited.map(|(thread, _)| thread.clone()).collect();
-            let resync = events.into_iter().any(|event| shell.apply(event) == Applied::Resync);
+            let before = shell.revision();
+            let resync = shell.apply(events) == Applied::Resync;
+            let changed = shell.revision() != before;
             awaited.retain(|thread| shell.thread(&thread.thread).is_some());
             if resync {
                 follow_shell(app, environment);
             }
             for thread in awaited {
                 follow_detail(app, &thread);
+            }
+            if !changed {
+                return;
             }
         }
         // `Disconnected` follows and says so itself.

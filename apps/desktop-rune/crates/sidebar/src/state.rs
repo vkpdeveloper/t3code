@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use rune::Tx;
-use t3_core::{App, EnvironmentId, ThreadRef};
+use t3_core::{App, EnvironmentId, ThreadRef, motion};
 use t3_prefs::{client, ui_state};
 use t3_sidebar_chrome::Scope;
 use t3_store::{Store, ThreadStatus, Timestamp};
@@ -112,6 +112,12 @@ impl Sidebar {
     }
 }
 
+/// Lets the rows move to their new places.
+pub fn glide(tx: &mut Tx) {
+    tx.animated();
+    tx.motion(motion::ROWS);
+}
+
 /// Opens or closes a heading and remembers it.
 pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
     let sidebar = app.get_mut::<Sidebar>();
@@ -128,7 +134,7 @@ pub fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
     sidebar.touch();
     let toggled = sidebar.toggled.clone();
     ui_state::set(app, TOGGLED, &toggled);
-    tx.animated();
+    glide(tx);
 }
 
 fn stamp(app: &App) -> Stamp {
@@ -305,34 +311,30 @@ impl Returns {
         let Some(shell) = store.shell(environment) else {
             return;
         };
-        for thread in shell.threads() {
-            let id = || ThreadRef { environment: environment.clone(), thread: thread.id.clone() };
-            if is_at_work(shell, thread) {
-                self.working.insert(id(), None);
-                self.finished.remove(&id());
-                continue;
+        let finished = &mut self.finished;
+        self.working.retain(|id, waiting| {
+            let here = (id.environment == *environment).then(|| shell.thread(&id.thread));
+            let Some(thread) = here.flatten().filter(|thread| !is_at_work(shell, thread)) else {
+                return true;
+            };
+            if let Some(until) = waiting {
+                return *until > now;
             }
-            match self.working.get(&id()) {
-                Some(None) => {
-                    let ended = thread.latest_run_completed_at.unwrap_or(now);
-                    self.finished.insert(id(), (ended, thread.active_order_at));
-                    let status = shell.status(thread);
-                    let is_over = status.needs_user()
-                        || status == ThreadStatus::Failed
-                        || thread.is_settled()
-                        || thread.is_pinned()
-                        || now.0 - ended.0 > STALE;
-                    if is_over {
-                        self.working.remove(&id());
-                    } else {
-                        self.working.insert(id(), Some(now.plus(GRACE)));
-                    }
-                }
-                Some(Some(until)) if *until <= now => {
-                    self.working.remove(&id());
-                }
-                _ => {}
-            }
+            let ended = thread.latest_run_completed_at.unwrap_or(now);
+            finished.insert(id.clone(), (ended, thread.active_order_at));
+            let status = shell.status(thread);
+            *waiting = Some(now.plus(GRACE));
+            !(status.needs_user()
+                || status == ThreadStatus::Failed
+                || thread.is_settled()
+                || thread.is_pinned()
+                || now.0 - ended.0 > STALE)
+        });
+        // Few of the threads are at work, so only those cost more than a look.
+        for thread in shell.threads().filter(|thread| is_at_work(shell, thread)) {
+            let id = ThreadRef { environment: environment.clone(), thread: thread.id.clone() };
+            self.finished.remove(&id);
+            self.working.insert(id, None);
         }
     }
 }
@@ -346,7 +348,7 @@ pub fn on_shell_changed(app: &mut App, tx: &mut Tx, environment: &EnvironmentId)
     crate::navigate::follow_open_thread(app, tx, environment);
     crate::select::forget_missing(app);
     if before.is_some_and(|before| before != list(app).version) {
-        tx.animated();
+        glide(tx);
     }
     arm(app);
 }
@@ -368,7 +370,7 @@ fn arm(app: &mut App) {
             sidebar.armed = None;
         }
         list(app);
-        tx.animated();
+        glide(tx);
         arm(app);
     });
 }
