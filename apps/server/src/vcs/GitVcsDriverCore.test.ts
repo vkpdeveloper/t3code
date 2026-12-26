@@ -6460,6 +6460,19 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
   });
 
   describe("repository status", () => {
+    it.effect("reads a checked-out branch from HEAD and defers other states to Git", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        assert.equal(yield* driver.currentBranchFromMetadata(cwd), initialBranch);
+        yield* git(cwd, ["switch", "-c", "feature/next"]);
+        assert.equal(yield* driver.currentBranchFromMetadata(cwd), "feature/next");
+        yield* git(cwd, ["switch", "--detach"]);
+        assert.isUndefined(yield* driver.currentBranchFromMetadata(cwd));
+      }),
+    );
+
     it.effect("does not open a project folder laid out as a bare repository", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
