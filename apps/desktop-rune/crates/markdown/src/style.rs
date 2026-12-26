@@ -13,6 +13,8 @@ const PROSE: f32 = 840.0;
 pub const GAP: f32 = 12.0;
 pub const HEADING_ROOM: f32 = 24.0;
 pub const CODE_FONT: TextStyle = TextStyle::new(12.0, 400.0).lh(19.0).mono();
+/// Beside the code on both sides.
+pub const CODE_PAD: f32 = 14.0;
 pub const RADIUS: f32 = 12.0;
 
 /// Behind code. A theme's own code colour is often its canvas over again, and a block without a
@@ -50,7 +52,7 @@ pub fn style(app: &App, body: TextStyle, ink: Color) -> MarkdownStyle {
         // The frame paints it already; the renderer picks readable ink from it.
         .code_block(code_fill(c), clear)
         .code_block_radius(0.0)
-        .code_block_padding(14.0, 6.0)
+        .code_block_padding(CODE_PAD, 6.0)
         .code_block_font(CODE_FONT)
         .code_margin(0.0, GAP)
         .syntax_theme(syntax_theme(app))

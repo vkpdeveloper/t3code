@@ -267,14 +267,10 @@ fn save(app: &mut App, tx: &mut Tx, shown: f32) {
     sketch.saving = true;
     sketch.failed = false;
     let options = SubtreeCaptureOptions::new().scale(width as f32 / shown);
-    tx.capture_subtree_with(
-        MARKS,
-        options,
-        |app: &mut App, captured, tx: &mut Tx| match captured {
-            Ok(marks) => flatten(app, tx, marks),
-            Err(_) => failed(app, tx),
-        },
-    );
+    t3_ui::take_picture(app, tx, MARKS, options, |app, captured, tx| match captured {
+        Ok(marks) => flatten(app, tx, marks),
+        Err(_) => failed(app, tx),
+    });
 }
 
 fn flatten(app: &mut App, tx: &mut Tx, marks: rune::Pixels) {

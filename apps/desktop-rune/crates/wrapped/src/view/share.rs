@@ -6,11 +6,13 @@ const KEY: &str = "wrapped-card";
 fn failed(app: &mut App, tx: &mut Tx) {
     toast(app, tx, Toast::error(t(app, "Could not save image", &[])))
 }
-fn export(tx: &mut Tx, scale: f32, save: bool) {
-    tx.capture_subtree_with(
+fn export(app: &App, tx: &mut Tx, scale: f32, save: bool) {
+    t3_ui::take_picture(
+        app,
+        tx,
         KEY,
         rune::SubtreeCaptureOptions::new().scale(scale),
-        move |app: &mut App, result, tx: &mut Tx| {
+        move |app, result, tx| {
             let Ok(pixels) = result else { return failed(app, tx) };
             if save {
                 t3_ui::choose_save_path(
@@ -83,11 +85,11 @@ pub(super) fn finale(v: &mut Canvas, app: &App, s: &Story) {
     let bw = if portrait { (v.span() - 108.) / 2. } else { 164. };
     let x = w / 2. - bw - 54.;
     v.button(app, "arrow-left", "Back", [x, y, 44., 44.], false, |a, tx| step(a, tx, -1));
-    v.button(app, "copy", "Copy Image", [x + 50., y, bw, 44.], true, move |_, tx| {
-        export(tx, scale, false)
+    v.button(app, "copy", "Copy Image", [x + 50., y, bw, 44.], true, move |app, tx| {
+        export(app, tx, scale, false)
     });
-    v.button(app, "download", "Save PNG", [x + 58. + bw, y, bw, 44.], true, move |_, tx| {
-        export(tx, scale, true)
+    v.button(app, "download", "Save PNG", [x + 58. + bw, y, bw, 44.], true, move |app, tx| {
+        export(app, tx, scale, true)
     });
     v.button(app, "rotate-ccw", "Replay", [x + 64. + bw * 2., y, 44., 44.], false, |a, tx| {
         step(a, tx, 0)
