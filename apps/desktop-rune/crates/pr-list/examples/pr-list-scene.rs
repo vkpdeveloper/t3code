@@ -138,7 +138,7 @@ fn answer(socket: &mut WebSocket<TcpStream>, request: &Value) {
         })),
         ("pullRequests.invalidate", _) => Ok(Value::Null),
         ("pullRequests.runAction", _) => Ok(json!({ "state": "closed", "isDraft": false,
-            "updatedAt": "2026-12-25T10:00:00Z", "observedAt": "2026-12-25T10:00:00Z" })),
+            "updatedAt": "2026-12-25T10:00:00Z", "observedAt": 1_798_192_800_000_i64 })),
         ("pullRequests.detail", "merge") => Ok(json!({ "state": "open", "isDraft": false,
             "mergeability": "mergeable", "headSha": "4f1c2d3",
             "capabilities": { "actions": ["merge"], "mergeMethods": ["squash", "merge"],
