@@ -13,7 +13,7 @@ use t3_ui::{
     separator, status_dot,
 };
 
-use crate::overview::{self, Agent, Counts, Member, Overview, Phase};
+use crate::overview::{self, Agent, AgentStatus, Counts, Member, Overview, Phase};
 use crate::subagent::{self, About};
 use crate::{clock, names, state, text as plain};
 
@@ -104,6 +104,7 @@ fn nothing(app: &App, thread: &ThreadRef) -> El {
 /// `1 working · 3 done · 4 subagents`
 fn summary(app: &App, counts: &Counts) -> String {
     let parts = [
+        (counts.waiting, "{count} waiting on you"),
         (counts.working, "{count} working"),
         (counts.done, "{count} done"),
         (counts.failed, "{count} failed"),
@@ -119,8 +120,9 @@ fn summary(app: &App, counts: &Counts) -> String {
     parts.join(" \u{b7} ")
 }
 
-fn short_status(app: &App, status: Status) -> String {
-    let word = match overview::plain_status(status) {
+fn short_status(app: &App, status: AgentStatus) -> String {
+    let AgentStatus::Run(run) = status else { return subagent::status_label(app, status) };
+    let word = match overview::plain_status(run) {
         Status::Pending => "Queued",
         Status::Running => "Running",
         Status::Waiting => "Waiting",
@@ -193,15 +195,15 @@ impl View<'_> {
         let model =
             known.or(selection.map(|selection| &*selection.model)).filter(|m| !m.is_empty());
 
-        let needs = opens.as_ref().and_then(|child| subagent::attention(app, child));
-        let parked = agent.status == Status::Idle
+        let parked = agent.status == AgentStatus::Run(Status::Idle)
             && record.is_some_and(|record| record.parked == Some(true));
-        let status = if parked { Status::Waiting } else { agent.status };
+        let status = if parked { AgentStatus::Run(Status::Waiting) } else { agent.status };
         let spent =
             |compact| clock::elapsed(app, agent.started, agent.ended, agent.active, compact);
 
         let report = record.filter(|_| !agent.restarted).and_then(|record| {
-            plain::report(agent.status, record.result.as_deref(), record.progress.as_deref())
+            let AgentStatus::Run(run) = agent.status else { return None };
+            plain::report(run, record.result.as_deref(), record.progress.as_deref())
         });
         let said = agent.thread.and_then(|thread| thread.latest_visible_message.as_ref());
         let said = said.filter(|message| &*message.role == "assistant").map(|m| m.text.as_str());
@@ -231,7 +233,11 @@ impl View<'_> {
             }
         }
         if let Some(preview) = preview {
-            let ink = if agent.status == Status::Failed { c.error } else { c.text_muted };
+            let ink = if agent.status == AgentStatus::Run(Status::Failed) {
+                c.error
+            } else {
+                c.text_muted
+            };
             let words = if lead { format!("\u{b7} {preview}") } else { preview };
             second.push(small(words, ink).truncate().shrink());
         }
@@ -297,7 +303,7 @@ impl View<'_> {
             avatar: avatar(app, place, instance, driver, agent.status),
             title: title.clone(),
             beside_title,
-            end: Some(trailing(app, status, agent.active, needs, spent(true))),
+            end: Some(trailing(app, status, agent.active, spent(true))),
             second,
             updated,
             open: opens,
@@ -376,13 +382,16 @@ impl View<'_> {
             .child_thread_id
             .clone()
             .map(|thread| ThreadRef { environment: self.parent.environment.clone(), thread });
-        let needs = child.as_ref().and_then(|child| subagent::attention(app, child));
+        let thread =
+            child.as_ref().and_then(|child| app.get::<Store>().thread(child)).map(|it| &**it);
+        let status = AgentStatus::of(thread, member.status);
         let end = match agent.cached {
+            _ if status.needs_user() => short_status(app, status),
             Some(true) => t(app, "Cached", &[]),
-            _ => spent(true).unwrap_or_else(|| short_status(app, member.status)),
+            _ => spent(true).unwrap_or_else(|| short_status(app, status)),
         };
-        let ink = if needs.is_some() {
-            c.accent
+        let ink = if status.needs_user() {
+            c.attention
         } else if failed {
             c.error
         } else {
@@ -394,10 +403,10 @@ impl View<'_> {
         let line = self.row(Row {
             key: key.clone(),
             depth,
-            avatar: avatar(app, &self.parent.environment, instance, driver, member.status),
+            avatar: avatar(app, &self.parent.environment, instance, driver, status),
             title: agent.label.clone(),
             beside_title: Vec::new(),
-            end: Some(text(needs.unwrap_or(end)).font(TINY).color(ink)),
+            end: Some(text(end).font(TINY).color(ink)),
             second: second.into_iter().collect(),
             updated: None,
             open: child,
@@ -419,7 +428,7 @@ impl View<'_> {
                     driver,
                     model: agent.model.as_deref(),
                     selection: selection.as_ref(),
-                    status: member.status,
+                    status,
                     elapsed: spent(false),
                     report,
                     parent: None,
@@ -547,7 +556,7 @@ fn avatar(
     environment: &str,
     instance: &str,
     driver: Option<&str>,
-    status: Status,
+    status: AgentStatus,
 ) -> El {
     let c = &app.colors;
     let ink = color(app, status);
@@ -565,22 +574,16 @@ fn avatar(
 }
 
 /// `Running · 2m` at the end of a row.
-fn trailing(
-    app: &App,
-    status: Status,
-    active: bool,
-    needs: Option<String>,
-    spent: Option<String>,
-) -> El {
+fn trailing(app: &App, status: AgentStatus, active: bool, spent: Option<String>) -> El {
     let c = &app.colors;
-    let failed = status == Status::Failed;
-    let ink = match (&needs, failed) {
-        (Some(_), _) => c.attention,
-        (None, true) => c.error,
-        (None, false) => c.text_muted,
-    };
-    let named = active || failed || status == Status::Waiting || needs.is_some() || spent.is_none();
-    let word = named.then(|| needs.unwrap_or_else(|| short_status(app, status)));
+    let failed = status == AgentStatus::Run(Status::Failed);
+    let ink = if status.needs_user() || failed { color(app, status) } else { c.text_muted };
+    let named = active
+        || failed
+        || status == AgentStatus::Run(Status::Waiting)
+        || status.needs_user()
+        || spent.is_none();
+    let word = named.then(|| short_status(app, status));
     let spent = spent.map(|spent| if named { format!("\u{b7} {spent}") } else { spent });
     row()
         .gap(4.0)
@@ -600,9 +603,10 @@ fn preview(said: Option<&str>) -> Option<String> {
     plain::card_detail(rest.flatten().or(Some(said)))
 }
 
-fn color(app: &App, status: Status) -> Color {
+fn color(app: &App, status: AgentStatus) -> Color {
     let c = &app.colors;
-    match status {
+    let AgentStatus::Run(run) = status else { return c.attention };
+    match run {
         Status::Completed => c.success,
         Status::Failed => c.error,
         status if status.is_active() => c.accent,

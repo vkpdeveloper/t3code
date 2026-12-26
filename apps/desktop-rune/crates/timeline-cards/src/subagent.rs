@@ -9,16 +9,22 @@ use t3_core::{App, ThreadRef};
 use t3_prefs::{t, t_in, tr};
 use t3_store::{
     Item, ModelSelection, NotificationItem, Status, Store, Subagent, SubagentItem, Thread,
-    ThreadStatus, Timestamp,
+    Timestamp,
 };
 use t3_ui::{Icon, busy_mark, font, hover_card, icon};
 
 use crate::line::{self, Line};
+use crate::overview::AgentStatus;
 use crate::{answered, clock, names, overview, text as plain};
 
 /// How a status reads beside an agent.
-pub(crate) fn status_label(app: &App, status: Status) -> String {
-    let word = match overview::plain_status(status) {
+pub(crate) fn status_label(app: &App, status: AgentStatus) -> String {
+    let run = match status {
+        AgentStatus::NeedsApproval => return t(app, "Needs approval", &[]),
+        AgentStatus::NeedsInput => return t(app, "Needs input", &[]),
+        AgentStatus::Run(run) => run,
+    };
+    let word = match overview::plain_status(run) {
         Status::Pending => "Queued",
         Status::Running => "Running",
         Status::Waiting => "Waiting",
@@ -28,15 +34,6 @@ pub(crate) fn status_label(app: &App, status: Status) -> String {
         _ => "Stopped",
     };
     t_in(app, "subagent status", word, &[])
-}
-
-/// What an agent's thread waits for the person to do.
-pub(crate) fn attention(app: &App, thread: &ThreadRef) -> Option<String> {
-    match app.get::<Store>().status(thread) {
-        ThreadStatus::Approval => Some(t(app, "Needs approval", &[])),
-        ThreadStatus::Input | ThreadStatus::Action => Some(t(app, "Needs input", &[])),
-        _ => None,
-    }
 }
 
 /// The agent's own thread, when this app can show it.
@@ -70,7 +67,7 @@ pub(crate) struct About<'a> {
     pub driver: Option<&'a str>,
     pub model: Option<&'a str>,
     pub selection: Option<&'a ModelSelection>,
-    pub status: Status,
+    pub status: AgentStatus,
     pub elapsed: Option<String>,
     pub report: Option<&'a str>,
     pub parent: Option<&'a Thread>,
@@ -94,17 +91,12 @@ pub(crate) fn about(app: &App, about: About) -> El {
     let effort =
         selection.and_then(|selection| names::picked_effort(app, about.environment, selection));
     let model = [Some(model), effort].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
-    let ink = match about.status {
-        Status::Completed => c.success,
-        Status::Failed => c.error,
-        status if status.is_active() => c.text,
-        _ => c.text_muted,
-    };
-    let glyph = match about.status {
-        Status::Completed => Icon::Check,
-        Status::Failed => Icon::X,
-        status if status.is_active() => Icon::LoaderCircle,
-        _ => Icon::CircleStop,
+    let (ink, glyph) = match about.status {
+        AgentStatus::NeedsInput | AgentStatus::NeedsApproval => (c.attention, Icon::CircleHelp),
+        AgentStatus::Run(Status::Completed) => (c.success, Icon::Check),
+        AgentStatus::Run(Status::Failed) => (c.error, Icon::X),
+        AgentStatus::Run(run) if run.is_active() => (c.text, Icon::LoaderCircle),
+        _ => (c.text_muted, Icon::CircleStop),
     };
     let state = rune::row()
         .w_full()
@@ -122,7 +114,11 @@ pub(crate) fn about(app: &App, about: About) -> El {
     let report = plain::card_detail(about.report).map(|report| {
         text(plain::cut(&report, 280, "..."))
             .font(font::SMALL)
-            .color(if about.status == Status::Failed { c.error } else { c.text_muted })
+            .color(if about.status == AgentStatus::Run(Status::Failed) {
+                c.error
+            } else {
+                c.text_muted
+            })
             .wrap()
             .max_lines(4)
             .w_full()
@@ -252,7 +248,7 @@ fn draw(app: &App, parent: &ThreadRef, record: &Subagent, shown: Shown) -> El {
     let title = title(app, Some(record), &[shown.title]);
     let status = overview::plain_status(shown.status);
     let is_event = shown.outcome.is_some();
-    let needs = child.as_ref().filter(|_| !is_event).and_then(|child| attention(app, child));
+    let shown_status = AgentStatus::of(child_thread.filter(|_| !is_event).map(Arc::as_ref), status);
     let report = plain::report(status, record.result.as_deref(), record.progress.as_deref());
 
     let mut label = rune::row()
@@ -265,10 +261,10 @@ fn draw(app: &App, parent: &ThreadRef, record: &Subagent, shown: Shown) -> El {
         let place = t(app, "on {environment}", &[("environment", (&remote.label).into())]);
         label = label.child(line::note(app, place));
     }
-    let word = status_label(app, status);
+    let word = status_label(app, shown_status);
     let detail = plain::card_detail(report).filter(|said| *said != title && *said != word);
-    if let Some(needs) = needs {
-        label = label.child(text(needs).font(font::SMALL_MEDIUM).color(c.attention));
+    if shown_status.needs_user() {
+        label = label.child(text(word).font(font::SMALL_MEDIUM).color(c.attention));
     } else if let Some(said) = detail {
         let is_path = said.contains('/') && !said.contains(' ');
         let ink = if status == Status::Failed { c.error } else { c.text_muted };
@@ -279,8 +275,8 @@ fn draw(app: &App, parent: &ThreadRef, record: &Subagent, shown: Shown) -> El {
     }
 
     let active = status.is_active();
-    let spent =
-        |compact| clock::elapsed(app, record.started_at, record.completed_at, active, compact);
+    let ended = record.completed_at.filter(|_| !shown_status.needs_user());
+    let spent = |compact| clock::elapsed(app, record.started_at, ended, active, compact);
     let provider =
         record.model_selection.as_ref().map_or(&record.provider_instance_id, |s| &s.instance_id);
     let mark = names::mark(app, &parent.environment, provider, Some(&record.driver), 16.0);
@@ -295,6 +291,7 @@ fn draw(app: &App, parent: &ThreadRef, record: &Subagent, shown: Shown) -> El {
         None => line = line.end_opt(spent(false).map(|spent| line::note(app, spent))),
     }
     line = line.end(match status {
+        _ if shown_status.needs_user() => icon(Icon::CircleHelp, 14.0).color(c.attention),
         Status::Failed => icon(Icon::X, 14.0).color(c.error),
         Status::Completed => icon(Icon::Check, 14.0).color(c.success),
         status if status.is_active() => busy_mark(app, 14.0),
@@ -318,7 +315,7 @@ fn draw(app: &App, parent: &ThreadRef, record: &Subagent, shown: Shown) -> El {
                     .model_selection
                     .as_ref()
                     .or(child_thread.map(|thread| &thread.model_selection)),
-                status,
+                status: shown_status,
                 elapsed: spent(false),
                 report,
                 parent: store.thread(parent).map(Arc::as_ref),
