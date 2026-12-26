@@ -57,7 +57,7 @@ impl SshError {
 pub type Secret<'a> = Option<&'a str>;
 
 fn base(target: &SshTarget, secret: Secret) -> std::io::Result<Command> {
-    let mut command = Command::new(PROGRAM);
+    let mut command = rune::process::command(PROGRAM);
     crate::paths::clean_env(&mut command);
     let batch = if secret.is_some() { "BatchMode=no" } else { "BatchMode=yes" };
     command.args(["-o", batch, "-o", "ConnectTimeout=10"]);

@@ -1,5 +1,8 @@
 //! T3 Code's native desktop window. Features register here and draw into the layout's slots.
 
+// Without this, Windows opens a console window next to the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use rune::{AppSpec, Cx, El, KeyEvent, Spring, SpringPair, Transition, Tx, col, el, row};
 use t3_core::{App, Route, Slot};
 use t3_prefs::t;

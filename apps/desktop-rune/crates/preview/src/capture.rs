@@ -2,7 +2,7 @@
 
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -220,7 +220,7 @@ fn start(sink: &FrameSink, path: &Path, rate: u32) -> Result<Child> {
          pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
     );
     std::fs::create_dir_all(folder())?;
-    Command::new("ffmpeg")
+    rune::process::command("ffmpeg")
         .args(["-loglevel", "fatal", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate"])
         .arg(rate.to_string())
         .args(["-i", "-", "-vf", &fit, "-c:v", "libx264", "-preset", "veryfast"])

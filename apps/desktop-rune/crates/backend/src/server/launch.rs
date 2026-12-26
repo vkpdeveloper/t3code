@@ -155,7 +155,7 @@ impl Local {
 
         let bootstrap_fd = if cfg!(unix) { BootstrapFd::Three } else { BootstrapFd::Stdin };
         let fd = if bootstrap_fd == BootstrapFd::Three { "3" } else { "0" };
-        let mut command = Command::new(&node);
+        let mut command = rune::process::command(&node);
         command.arg(entry).args(["--bootstrap-fd", fd]);
         command.current_dir(self.bundle.cwd.as_ref().unwrap_or(&home.base));
         clean_env(&mut command);
