@@ -207,8 +207,10 @@ fn editor_box(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let files = format!("composer-files-{}-{}", thread.environment, thread.thread);
     let has_files = t3_attachments::count(app, thread) > 0;
     let field = editor(app, thread, draft.map_or(&composer.blank, |draft| &draft.edit));
+    let pressed = thread.clone();
     col()
         .key(BOX)
+        .on_background_press(move |app: &mut App, tx: &mut Tx| crate::focus(app, tx, &pressed))
         .on_key_up(|app: &mut App, _: &KeyEvent, _: &mut Tx| {
             dictation::released(app);
             false
