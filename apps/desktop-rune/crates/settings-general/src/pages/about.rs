@@ -3,21 +3,19 @@
 use rune::{Cx, El, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route};
-use t3_desktop::{self as desktop, Track, UpdateStatus, Updates};
+use t3_desktop::{self as desktop, UpdateStatus, Updates};
 use t3_prefs::{server, t, t_in};
 use t3_ui::{
-    Button, ButtonKind, ButtonSize, Icon, SettingsRow, Toast, copy_button, font, link, open_link,
-    toast,
+    Button, ButtonKind, ButtonSize, Icon, SettingsRow, Toast, Toggle, copy_button, font, link,
+    open_link, toast,
 };
 
 use super::{page, telemetry_view};
-use crate::rows::{choice, named, section};
+use crate::rows::{named, section};
 
 pub const PRIVACY_POLICY: &str = "https://t3.codes/privacy-policy";
 const IOS: &str = "https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824";
 const ANDROID: &str = "https://play.google.com/store/apps/details?id=com.t3tools.t3code";
-const DOWNLOADS: &str = "https://t3.codes/download";
-const NIGHTLY_DOWNLOADS: &str = "https://t3.codes/download?channel=nightly";
 
 pub fn register(app: &mut App) {
     // A press on the version row's button says when a check fails; background checks stay quiet.
@@ -46,7 +44,7 @@ fn button(key: &str, label: String) -> Button {
 fn this_app(app: &App) -> Vec<El> {
     let mut rows: Vec<El> = organization(app).into_iter().collect();
     if let Some(updates) = app.try_get::<Updates>() {
-        rows.extend([version(app, updates), track(app, updates)]);
+        rows.extend([version(app, updates), automatic(app, updates)]);
     }
     let phones = row()
         .gap(8.0)
@@ -151,34 +149,24 @@ fn version(app: &App, updates: &Updates) -> El {
         .after_title(number)
         .description(description)
         .control(control.build(app));
-    match updates.status {
-        Manual => {
-            let nightly = updates.track == Track::Nightly;
-            let page = if nightly { NIGHTLY_DOWNLOADS } else { DOWNLOADS };
-            row.status(link(app, &say("Open downloads"), page)).build(app)
-        }
+    match (updates.status, updates.page()) {
+        (Manual, Some(page)) => row.status(link(app, &say("Open downloads"), &page)).build(app),
         _ => row.build(app),
     }
 }
 
-fn track(app: &App, updates: &Updates) -> El {
-    let blocked = desktop::track_blocked(app, Track::Nightly);
-    let tracks = [Track::Stable, Track::Nightly]
-        .into_iter()
-        .filter(|track| *track == updates.track || !desktop::track_blocked(app, *track))
-        .map(|track| (track, t(app, track.label(), &[])))
-        .collect();
-    let busy = matches!(updates.status, UpdateStatus::Downloading | UpdateStatus::Installing);
-    let control =
-        choice(app, "update-track", tracks, Some(updates.track), busy, |app, track, tx| {
-            desktop::set_track(app, tx, track);
-        });
-    let row = named(app, "update-track").control(control);
-    if blocked {
-        row.description(t(app, "Nightly builds are not available.", &[])).build(app)
-    } else {
-        row.build(app)
-    }
+fn automatic(app: &App, updates: &Updates) -> El {
+    let label = crate::index::title(app, "automatic-updates");
+    let can = updates.can_install();
+    let control = Toggle::new("automatic-updates-switch", label, can && updates.automatic)
+        .disabled(!can)
+        .hide_label()
+        .on_change(|app, on, tx| desktop::set_automatic_updates(app, tx, on))
+        .switch(app);
+    named(app, "automatic-updates")
+        .description(t(app, "Download new versions in the background.", &[]))
+        .control(control)
+        .build(app)
 }
 
 fn legal(app: &App) -> [El; 2] {

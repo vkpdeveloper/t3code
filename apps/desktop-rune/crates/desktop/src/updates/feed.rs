@@ -16,38 +16,6 @@ use super::install::Kind;
 
 const MAX_TEXT: u64 = 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Track {
-    #[default]
-    Stable,
-    Nightly,
-}
-
-impl Track {
-    pub(super) fn of(version: &str) -> Self {
-        let nightly = version.split_once('-').is_some_and(|(_, rest)| {
-            let mut parts = rest.split('.');
-            let digits = |part: Option<&str>| {
-                part.filter(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-                    .map(str::len)
-            };
-            matches!(parts.next(), Some("nightly" | "preview"))
-                && digits(parts.next()) == Some(8)
-                && digits(parts.next()).is_some()
-                && parts.next().is_none()
-        });
-        if nightly { Self::Nightly } else { Self::Stable }
-    }
-
-    /// The name in the source strings.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Stable => "Stable",
-            Self::Nightly => "Nightly",
-        }
-    }
-}
-
 /// `app-update.yml`, written when the app is packaged.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Source {
@@ -93,13 +61,8 @@ impl Source {
         }
     }
 
-    fn manifest_name(&self, track: Track) -> String {
-        let name = match (&self.manifest, track) {
-            (Some(name), Track::Stable) => name.clone(),
-            (Some(name), Track::Nightly) => format!("{name}-nightly"),
-            (None, Track::Stable) => "latest".into(),
-            (None, Track::Nightly) => "nightly".into(),
-        };
+    fn manifest_name(&self) -> String {
+        let name = self.manifest.as_deref().unwrap_or("latest");
         let system = match (std::env::consts::OS, std::env::consts::ARCH) {
             ("macos", _) => "-mac",
             ("windows", _) => "",
@@ -109,34 +72,18 @@ impl Source {
         format!("{name}{system}.yml")
     }
 
-    /// The newest release on a track, whether or not it is newer than this app.
-    pub fn newest(&self, track: Track) -> Result<Release, String> {
+    /// The newest release, whether or not it is newer than this app.
+    pub fn newest(&self) -> Result<Release, String> {
         let base = match &self.place {
             Place::Url(url) => url.clone(),
-            Place::GitHub { owner, repo } => match track {
-                Track::Stable => {
-                    format!("https://github.com/{owner}/{repo}/releases/latest/download")
-                }
-                Track::Nightly => {
-                    let feed = text(&format!("https://github.com/{owner}/{repo}/releases.atom"))?;
-                    let tag = newest_nightly(&feed).ok_or("No nightly release was found.")?;
-                    format!("https://github.com/{owner}/{repo}/releases/download/{tag}")
-                }
-            },
+            Place::GitHub { owner, repo } => {
+                format!("https://github.com/{owner}/{repo}/releases/latest/download")
+            }
         };
-        let url = format!("{base}/{}", self.manifest_name(track));
+        let url = format!("{base}/{}", self.manifest_name());
         let manifest = parse_electron_yaml(&text(&url)?).map_err(|error| error.to_string())?;
         Ok(Release { url, manifest })
     }
-}
-
-/// The tags in GitHub's release feed are newest first by date, which is not always by version.
-fn newest_nightly(feed: &str) -> Option<&str> {
-    feed.split("/releases/tag/")
-        .skip(1)
-        .filter_map(|rest| rest.split(['"', '<', '&']).next())
-        .filter(|tag| Track::of(tag) == Track::Nightly)
-        .max_by(|a, b| compare(a, b))
 }
 
 fn compare(a: &str, b: &str) -> Ordering {
@@ -167,13 +114,8 @@ pub(super) struct Release {
 }
 
 impl Release {
-    /// Only a newer build of the track this app follows. An install that updates itself also stays
-    /// on the track it was built for.
-    pub fn is_offer(&self, track: Track, current: &str, manual: bool) -> bool {
-        let version = &self.manifest.version;
-        Track::of(version) == track
-            && (manual || Track::of(current) == track)
-            && compare(version, current) == Ordering::Greater
+    pub fn is_newer_than(&self, current: &str) -> bool {
+        compare(&self.manifest.version, current) == Ordering::Greater
     }
 
     /// The file for this kind of install and this processor.
@@ -191,12 +133,12 @@ fn pick(files: &[ElectronFileEntry], kind: Kind, arm: bool) -> Option<&ElectronF
     })
 }
 
-/// What an administrator allows.
+/// What an administrator allows. `From` names another server for the same files.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Policy {
     Open,
     Off(String),
-    Limited { source: Option<String>, nightly: bool, message: String },
+    From(String),
 }
 
 pub(super) fn policy() -> Policy {
@@ -260,12 +202,8 @@ fn read_policy(bytes: &[u8]) -> Option<Policy> {
     match updates.get("mode")?.as_str()? {
         "off" => Some(Policy::Off(message)),
         "auto" => {
-            let source = match updates.get("feedUrl") {
-                None => None,
-                Some(url) => Some(url.as_str()?.trim().to_owned()),
-            };
-            let nightly = updates.get("allowNightly").map_or(Some(true), |on| on.as_bool())?;
-            Some(Policy::Limited { source, nightly, message })
+            let Some(url) = updates.get("feedUrl") else { return Some(Policy::Open) };
+            Some(Policy::From(url.as_str()?.trim().to_owned()))
         }
         _ => None,
     }
@@ -286,23 +224,18 @@ mod tests {
         ElectronFileEntry { url: url.into(), sha512: String::new(), size: Some(1) }
     }
 
-    fn release(version: &str) -> Release {
-        let manifest = ElectronYamlManifest { version: version.into(), ..Default::default() };
-        Release { url: String::new(), manifest }
-    }
-
     #[test]
-    fn an_offer_is_newer_and_on_the_same_track() {
-        let (stable, nightly) = (Track::Stable, Track::Nightly);
-        assert!(release("0.2.0").is_offer(stable, "0.1.9", false));
-        assert!(!release("0.1.9").is_offer(stable, "0.1.9", false));
-        assert!(!release("0.1.8").is_offer(stable, "0.1.9", false));
-        assert!(!release("0.3.0-nightly.20261201.1").is_offer(stable, "0.1.9", false));
-        let newer = release("0.3.0-nightly.20261201.12");
-        assert!(newer.is_offer(nightly, "0.3.0-nightly.20261201.9", false));
-        // Another track is only told about, never installed over this one.
-        assert!(!newer.is_offer(nightly, "0.1.9", false));
-        assert!(newer.is_offer(nightly, "0.1.9", true));
+    fn an_offer_is_newer() {
+        let manifest =
+            |version: &str| ElectronYamlManifest { version: version.into(), ..Default::default() };
+        let newer = |version: &str, current: &str| {
+            Release { url: String::new(), manifest: manifest(version) }.is_newer_than(current)
+        };
+        assert!(newer("0.2.0", "0.1.9"));
+        assert!(newer("0.1.10", "0.1.9"));
+        assert!(!newer("0.1.9", "0.1.9"));
+        assert!(!newer("0.1.8", "0.1.9"));
+        assert!(newer("0.3.0", "0.3.0-nightly.20261201.1"));
     }
 
     #[test]
@@ -317,15 +250,6 @@ mod tests {
         assert_eq!(pick(&files, Kind::Deb, false), Some(&files[2]));
         assert_eq!(pick(&files, Kind::Deb, true), None);
         assert_eq!(pick(&files, Kind::Manual, false), None);
-    }
-
-    #[test]
-    fn the_newest_nightly_is_found_among_other_tags() {
-        let link =
-            |tag: &str| format!(r#"<link href="https://github.com/a/b/releases/tag/{tag}"/>"#);
-        let feed = ["v9.0.0", "v0.3.0-nightly.20261201.9", "v0.3.0-nightly.20261201.12"].map(link);
-        assert_eq!(newest_nightly(&feed.concat()), Some("v0.3.0-nightly.20261201.12"));
-        assert_eq!(newest_nightly(&link("v9.0.0")), None);
     }
 
     #[test]
@@ -344,12 +268,11 @@ mod tests {
     fn a_packaged_source_names_its_own_manifest() {
         let source =
             Source::parse("provider: github\nowner: a\nrepo: 'b'\nchannel: rune\n").unwrap();
-        assert!(source.manifest_name(Track::Stable).starts_with("rune"));
-        assert!(source.manifest_name(Track::Nightly).starts_with("rune-nightly"));
+        assert!(source.manifest_name().starts_with("rune"));
         assert_eq!(source.page(), "https://github.com/a/b/releases");
         let moved = source.at("https://updates.example/");
         assert_eq!(moved.page(), "https://updates.example");
-        assert!(moved.manifest_name(Track::Stable).starts_with("rune"));
+        assert!(moved.manifest_name().starts_with("rune"));
         assert_eq!(Source::parse("provider: s3\nbucket: x"), None);
     }
 }

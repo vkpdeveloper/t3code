@@ -1,5 +1,5 @@
-//! Finds, downloads and installs new versions of this app. It looks on its own, and downloads or
-//! installs only when asked.
+//! Finds, downloads and installs new versions of this app. It looks and, unless that is turned
+//! off, downloads on its own. It installs only when asked.
 
 #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
 mod bundle;
@@ -20,7 +20,6 @@ use t3_prefs::t;
 use t3_sidebar_chrome::{AppUpdate, UpdateStage};
 use t3_store::Timestamp;
 
-pub use feed::Track;
 use feed::{Policy, Release, Source};
 use install::{Download, Kind, Next};
 pub(crate) use prompt::check_from_menu;
@@ -28,6 +27,8 @@ pub(crate) use prompt::check_from_menu;
 const FIRST_CHECK: Duration = Duration::from_secs(15);
 const EVERY: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(2 * 60);
+/// In `desktop-settings.json`.
+const AUTOMATIC: &str = "automaticUpdates";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UpdateStatus {
@@ -48,7 +49,8 @@ pub enum UpdateStatus {
 /// Read it with [`updates`]. [`UpdateChanged`] is emitted after each change.
 pub struct Updates {
     pub status: UpdateStatus,
-    pub track: Track,
+    /// Whether a new version is downloaded without asking.
+    pub automatic: bool,
     pub current: &'static str,
     /// The version on offer or downloaded.
     pub version: Option<String>,
@@ -64,10 +66,9 @@ pub struct Updates {
     is_unknown_to_system: bool,
     kind: Kind,
     source: Option<Source>,
-    nightly_allowed: bool,
     release: Option<Release>,
     download: Option<Download>,
-    /// Checks for another track, or from before the last one, are ignored.
+    /// Checks from before the last one are ignored.
     turn: u64,
 }
 
@@ -86,6 +87,16 @@ impl Updates {
         self.refusal.unwrap_or(HOW_TO_UPDATE)
     }
 
+    /// Whether this copy can put a new version in its own place.
+    pub fn can_install(&self) -> bool {
+        self.status != UpdateStatus::Off && self.kind != Kind::Manual
+    }
+
+    /// Where a person downloads the app by hand.
+    pub fn page(&self) -> Option<String> {
+        self.source.as_ref().map(Source::page)
+    }
+
     /// What to expect after the restart, when that is more than the restart.
     pub fn after_restart(&self) -> Option<&'static str> {
         self.is_unknown_to_system.then_some(
@@ -99,7 +110,6 @@ pub fn updates(app: &App) -> &Updates {
 }
 
 pub(crate) fn register(app: &mut App) {
-    let (track, chosen) = saved_track();
     let current = t3_server_updates::app_version();
     let policy = feed::policy();
     let packaged = feed::resources()
@@ -108,8 +118,7 @@ pub(crate) fn register(app: &mut App) {
         .and_then(Source::parse);
     let mut updates = Updates {
         status: UpdateStatus::Idle,
-        // Without a choice, an install follows the track it was built for.
-        track: if chosen { track } else { Track::of(current) },
+        automatic: read_settings().get(AUTOMATIC).and_then(Value::as_bool).unwrap_or(true),
         current,
         version: None,
         notes: None,
@@ -120,7 +129,6 @@ pub(crate) fn register(app: &mut App) {
         is_unknown_to_system: false,
         kind: Kind::find(),
         source: packaged,
-        nightly_allowed: true,
         release: None,
         download: None,
         turn: 0,
@@ -136,16 +144,8 @@ pub(crate) fn register(app: &mut App) {
     match policy {
         Policy::Open => {}
         Policy::Off(message) => off = Some(message),
-        Policy::Limited { source, nightly, message } => {
-            updates.nightly_allowed = nightly;
-            if let Some(url) = source {
-                updates.source = updates.source.take().map(|packaged| packaged.at(&url));
-            }
-            if !nightly && updates.track == Track::Nightly {
-                off = Some(format!(
-                    "{message} Switch to the stable channel to keep getting updates."
-                ));
-            }
+        Policy::From(url) => {
+            updates.source = updates.source.take().map(|packaged| packaged.at(&url));
         }
     }
     let off = off.or_else(|| own_reason(&updates).map(str::to_owned));
@@ -250,10 +250,10 @@ fn look(app: &mut App, tx: &mut Tx, retry: bool, done: fn(&mut App, &mut Tx)) {
     let Some(source) = updates.source.clone() else { return };
     updates.turn += 1;
     updates.message = None;
-    let (turn, track) = (updates.turn, updates.track);
+    let turn = updates.turn;
     change(app, tx, UpdateStatus::Checking);
     let work = move || {
-        let found = source.newest(track);
+        let found = source.newest();
         handle.update(move |app: &mut App, tx: &mut Tx| {
             if app.get::<Updates>().turn != turn {
                 return;
@@ -297,7 +297,7 @@ fn found_release(app: &mut App, tx: &mut Tx, found: Result<Release, String>) {
             updates.message = Some(error);
             UpdateStatus::Failed
         }
-        Ok(release) if release.is_offer(updates.track, updates.current, manual) => {
+        Ok(release) if release.is_newer_than(updates.current) => {
             let version = release.manifest.version.clone();
             let known = ready.as_ref() == Some(&version);
             updates.version = Some(version);
@@ -313,23 +313,25 @@ fn found_release(app: &mut App, tx: &mut Tx, found: Result<Release, String>) {
             }
         }
         Ok(_) if ready.is_some() => UpdateStatus::Ready,
-        Ok(_) if !manual && Track::of(updates.current) != updates.track => {
-            let (build, saved) = (Track::of(updates.current).label(), updates.track.label());
-            updates.message = Some(format!(
-                "This {build} build can't update from the {saved} track on its own. Switch the update track back to {build}."
-            ));
-            UpdateStatus::Failed
-        }
         Ok(_) => {
             (updates.version, updates.notes, updates.release) = (None, None, None);
             UpdateStatus::UpToDate
         }
     };
+    let automatic = updates.automatic;
     change(app, tx, status);
+    if status == UpdateStatus::Available && automatic {
+        fetch(app, tx, false);
+    }
 }
 
 /// Downloads the version on offer and verifies it. It installs with [`install`].
 pub fn download(app: &mut App, tx: &mut Tx) {
+    fetch(app, tx, true);
+}
+
+/// Only a download the person `asked` for ends in a question. Another waits in the sidebar.
+fn fetch(app: &mut App, tx: &mut Tx, asked: bool) {
     let Some(handle) = app.handle.clone() else { return };
     let updates = app.get_mut::<Updates>();
     if updates.status != UpdateStatus::Available {
@@ -352,14 +354,14 @@ pub fn download(app: &mut App, tx: &mut Tx) {
             }
         };
         let result = install::download(&release, kind, progress);
-        handle.update(move |app: &mut App, tx: &mut Tx| downloaded(app, tx, result));
+        handle.update(move |app: &mut App, tx: &mut Tx| downloaded(app, tx, result, asked));
     };
     if rune::task::spawn("update-download", work).is_err() {
-        downloaded(app, tx, Err("Could not start the download.".into()));
+        downloaded(app, tx, Err("Could not start the download.".into()), asked);
     }
 }
 
-fn downloaded(app: &mut App, tx: &mut Tx, result: Result<Download, String>) {
+fn downloaded(app: &mut App, tx: &mut Tx, result: Result<Download, String>, asked: bool) {
     let updates = app.get_mut::<Updates>();
     let status = match result {
         Ok(download) => {
@@ -372,7 +374,7 @@ fn downloaded(app: &mut App, tx: &mut Tx, result: Result<Download, String>) {
         }
     };
     change(app, tx, status);
-    if status == UpdateStatus::Ready {
+    if status == UpdateStatus::Ready && asked {
         prompt::ask_to_restart(app, tx);
     }
 }
@@ -409,37 +411,17 @@ pub fn install(app: &mut App, tx: &mut Tx) {
     }
 }
 
-/// Why a track cannot be chosen here, or nothing.
-pub fn track_blocked(app: &App, track: Track) -> bool {
-    track == Track::Nightly && !updates(app).nightly_allowed
-}
-
-/// Follows another track and looks there. A download from the old one is dropped.
-pub fn set_track(app: &mut App, tx: &mut Tx, track: Track) {
-    use UpdateStatus::*;
-    let updates = app.get::<Updates>();
-    if updates.track == track
-        || track_blocked(app, track)
-        || matches!(updates.status, Downloading | Installing)
-    {
-        return;
+/// Turning it on also downloads a version already on offer.
+pub fn set_automatic(app: &mut App, tx: &mut Tx, on: bool) {
+    if let Err(error) = save_automatic(on) {
+        let failed = t3_ui::Toast::error(t(app, "Could not save settings", &[]));
+        return t3_ui::toast(app, tx, failed.description(error.to_string()));
     }
-    // This waits for a small file, so the choice is safe before the check starts.
-    if let Err(error) = save_track(track) {
-        app.get_mut::<Updates>().message = Some(error.to_string());
-        return app.emit(tx, UpdateChanged);
+    app.get_mut::<Updates>().automatic = on;
+    app.emit(tx, UpdateChanged);
+    if on {
+        fetch(app, tx, false);
     }
-    let updates = app.get_mut::<Updates>();
-    updates.track = track;
-    (updates.version, updates.notes, updates.release) = (None, None, None);
-    if let Some(old) = updates.download.take() {
-        let _ = std::fs::remove_file(old.path);
-    }
-    let reason = own_reason(updates);
-    if updates.status == Off && (reason.is_some() || !updates.nightly_allowed) {
-        return app.emit(tx, UpdateChanged);
-    }
-    look(app, tx, false, |_, _| {});
 }
 
 fn settings_file() -> PathBuf {
@@ -451,19 +433,9 @@ fn read_settings() -> Map<String, Value> {
     serde_json::from_slice(&bytes).unwrap_or_default()
 }
 
-/// The track, and whether the user picked it. The Electron app keeps it in the same place.
-fn saved_track() -> (Track, bool) {
-    let file = read_settings();
-    let nightly = file.get("updateChannel").and_then(Value::as_str) == Some("nightly");
-    let chosen = file.get("updateChannelConfiguredByUser").and_then(Value::as_bool);
-    (if nightly { Track::Nightly } else { Track::Stable }, chosen == Some(true))
-}
-
-fn save_track(track: Track) -> io::Result<()> {
+fn save_automatic(on: bool) -> io::Result<()> {
     let mut file = read_settings();
-    let name = if track == Track::Nightly { "nightly" } else { "latest" };
-    file.insert("updateChannel".into(), name.into());
-    file.insert("updateChannelConfiguredByUser".into(), true.into());
+    file.insert(AUTOMATIC.into(), on.into());
     let path = settings_file();
     std::fs::create_dir_all(t3_prefs::state_dir())?;
     let next = path.with_extension("json.rune");
