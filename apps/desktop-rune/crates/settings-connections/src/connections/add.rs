@@ -135,8 +135,7 @@ fn choose(app: &mut App, tx: &mut Tx, mode: Mode) {
 fn remote_fields(app: &App, add: &Add) -> El {
     let host = field(
         app,
-        "add-host",
-        "Host",
+        ("add-host", "Host"),
         "backend.example.com".to_owned(),
         &add.host,
         add.busy,
@@ -145,8 +144,7 @@ fn remote_fields(app: &App, add: &Add) -> El {
     );
     let code = field(
         app,
-        "add-code",
-        "Pairing code",
+        ("add-code", "Pairing code"),
         t(app, "PAIRCODE", &[]),
         &add.code,
         add.busy,
@@ -173,8 +171,7 @@ fn pair(left: El, right: El, right_width: f32) -> El {
 fn ssh_fields(app: &App, add: &Add) -> El {
     let host = field(
         app,
-        "add-ssh-host",
-        "SSH host or alias",
+        ("add-ssh-host", "SSH host or alias"),
         t(app, "Search hosts or type devbox", &[]),
         &add.ssh_host,
         add.busy,
@@ -183,8 +180,7 @@ fn ssh_fields(app: &App, add: &Add) -> El {
     );
     let username = field(
         app,
-        "add-ssh-username",
-        "Username",
+        ("add-ssh-username", "Username"),
         "root".to_owned(),
         &add.username,
         add.busy,
@@ -193,8 +189,7 @@ fn ssh_fields(app: &App, add: &Add) -> El {
     );
     let port = field(
         app,
-        "add-ssh-port",
-        "Port",
+        ("add-ssh-port", "Port"),
         "22".to_owned(),
         &add.port,
         add.busy,
@@ -210,7 +205,7 @@ fn ssh_fields(app: &App, add: &Add) -> El {
 }
 
 /// Hosts from the SSH configuration that match what is typed.
-fn matching<'a>(add: &'a Add) -> Vec<&'a SshHost> {
+fn matching(add: &Add) -> Vec<&SshHost> {
     let typed = add.ssh_host.text.trim().to_lowercase();
     let fits = |host: &&SshHost| {
         let target = &host.target;

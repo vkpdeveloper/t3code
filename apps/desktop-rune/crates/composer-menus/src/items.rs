@@ -182,21 +182,26 @@ fn thread_items(app: &App, current: &ThreadRef, query: &str) -> Vec<Item> {
             None => t_in(app, kind, "Thread", &[]),
         };
         let title = &thread.title;
-        let mut link = context(
-            "thread",
-            title,
-            &thread.id,
-            json!({
-                "environmentId": id, "threadId": thread.id,
-            }),
-        );
-        if let Pill::Context { record } = &mut link.1 {
-            record["title"] = record["label"].clone();
-        }
+        let link = thread_link(id, thread);
         let mark = Mark::Icon(Icon::MessagesSquare);
         Item::new(format!("thread:{id}:{}", thread.id), mark, &**title, description).links_to(link)
     };
     threads::find(candidates, query, Timestamp::now(), THREADS).into_iter().map(item).collect()
+}
+
+pub fn thread_link(id: &t3_core::EnvironmentId, thread: &Thread) -> (String, Pill) {
+    let mut link = context(
+        "thread",
+        &thread.title,
+        &thread.id,
+        json!({
+            "environmentId": id, "threadId": thread.id,
+        }),
+    );
+    if let Pill::Context { record } = &mut link.1 {
+        record["title"] = record["label"].clone();
+    }
+    link
 }
 
 fn machines(app: &App, thread: &ThreadRef, query: &str) -> Vec<Item> {
@@ -357,7 +362,7 @@ pub fn commands(
     let mut all = Vec::new();
     for (name, description) in &built_in {
         if let Some(description) = description {
-            all.push(Command::BuiltIn { name: *name, description });
+            all.push(Command::BuiltIn { name, description });
         }
     }
     all.extend(agents.iter().map(|(command, description)| Command::Agent { command, description }));

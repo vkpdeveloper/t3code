@@ -174,8 +174,7 @@ fn card(
         &format!("voice-model-{}", model.id),
         &model.name,
         now,
-        model.active,
-        model.linked_from.is_some(),
+        [model.active, model.linked_from.is_some()],
         [catalog.locked(), catalog.can_cancel()],
         move |app, _, act| {
             let body = json!({"modelId": id});
@@ -285,13 +284,15 @@ pub fn rows(app: &App, server: &EnvironmentId, status: &SpeechStatus) -> Vec<El>
     let settings = client::settings(app);
     let streaming = switch_row(
         app,
-        "speech-streaming",
-        "Streaming transcription",
-        if status.supports_streaming {
-            "Transcribe while recording. Either way, the draft updates after you stop. Turn off to transcribe after stopping, which may help when transcription falls behind."
-        } else {
-            "This model doesn’t support native streaming."
-        },
+        [
+            "speech-streaming",
+            "Streaming transcription",
+            if status.supports_streaming {
+                "Transcribe while recording. Either way, the draft updates after you stop. Turn off to transcribe after stopping, which may help when transcription falls behind."
+            } else {
+                "This model doesn’t support native streaming."
+            },
+        ],
         settings.speech_streaming,
         status.supports_streaming,
         |settings, on| settings.speech_streaming = on,

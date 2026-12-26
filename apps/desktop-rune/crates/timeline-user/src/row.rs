@@ -25,12 +25,18 @@ const TEXT: TextStyle = TextStyle::new(14.0, 400.0).lh(22.0);
 const FOLDED: f32 = 176.0;
 
 /// One of the person's messages.
-pub fn row_of(app: &App, thread: &ThreadRef, id: &str) -> El {
+pub fn row_of(app: &App, cx: &mut rune::Cx<App>, thread: &ThreadRef, id: &str) -> El {
     let Some(detail) = app.try_get::<Store>().and_then(|store| store.detail(thread)) else {
         return el();
     };
     let Some(item) = detail.item(id) else { return el() };
     let ItemBody::UserMessage(message) = &item.body else { return el() };
+    if (detail.thread.is_provider_subagent() || message.linked_sender.is_some())
+        && let Some(renderer) = app.try_get::<crate::MessageCard>()
+        && let Some(card) = (renderer.0)(app, cx, thread, item)
+    {
+        return card;
+    }
     let at = detail.index_of(id);
     let near = |index: Option<usize>| -> Option<(&Item, &UserMessage)> {
         let item = detail.item_at(index?)?;

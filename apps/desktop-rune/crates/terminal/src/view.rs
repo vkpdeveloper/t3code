@@ -14,7 +14,10 @@ use crate::state::{self, Place, Surface, Terminals};
 
 const MIN_HEIGHT: f32 = 180.0;
 const BAR: f32 = 36.0;
-const TABS: &str = "terminal-tabs";
+
+fn strip_key(place: &Place) -> String {
+    format!("{}-tabs-{}", place.surface.name(), place.thread.thread)
+}
 
 /// Fills `Slot::Terminal`. The outer box holds the drawer's place below the chat and grows or
 /// shrinks; the drawer inside keeps its full height, so the shell is not resized on the way.
@@ -190,7 +193,7 @@ fn strip(app: &App, place: &Place, layout: &Layout) -> El {
     };
     let groups = layout.groups.iter().map(|group| tab_group(app, place, layout, group));
     let tabs = row()
-        .key(TABS)
+        .key(strip_key(place))
         .shrink()
         .min_w(0.0)
         .h_full()
@@ -276,12 +279,12 @@ fn entry(app: &App, place: &Place, layout: &Layout, id: &str) -> El {
     let tab_key = format!("terminal-entry:{id}");
     let chosen = active.then(|| {
         let tab_key = tab_key.clone();
+        let strip = strip_key(place);
         // Mounts when the tab comes to the front, which may be out of sight in a full strip.
         let front = el().key("front").on_mount(move |_: &mut App, tx: &mut Tx| {
-            tx.scroll_into_view_in(TABS, tab_key.clone());
+            tx.scroll_into_view_in(strip.clone(), tab_key.clone());
         });
-        let strip = format!("terminal-{}-{}", place.surface.name(), place.thread.thread);
-        [t3_ui::motion::selection(app, &strip, 6.0), front]
+        [t3_ui::motion::selection(app, &strip_key(place), 6.0), front]
     });
     let (on, id) = (place.clone(), id.to_owned());
     row()
@@ -296,6 +299,9 @@ fn entry(app: &App, place: &Place, layout: &Layout, id: &str) -> El {
         .hover_group()
         .hover_fill(if active { rune::Color::TRANSPARENT } else { c.hover() })
         .role("tab")
+        .focusable(true)
+        .focus_ring(1.5, -1.5, c.focus)
+        .press_on_return()
         .a11y_selected(active)
         .label(label.clone())
         .on_press(move |app: &mut App, tx: &mut Tx| actions::activate(app, tx, &on, &id))

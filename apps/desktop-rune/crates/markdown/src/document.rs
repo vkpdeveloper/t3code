@@ -394,7 +394,10 @@ impl Doc {
         let in_html = self.html.is_open();
         let indented = line.starts_with("    ") || line.starts_with('\t');
         if self.note && (line.starts_with("  ") || line.starts_with('\t')) {
-            return if partial { () } else { self.note_text(line.trim(), rules) };
+            if !partial {
+                self.note_text(line.trim(), rules);
+            }
+            return;
         }
         if indented && was_blank && !self.list && !in_html {
             return self.emit(line, partial);

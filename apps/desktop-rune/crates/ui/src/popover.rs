@@ -99,10 +99,8 @@ impl Popover {
         if let Some(width) = self.width {
             panel = panel.w(width);
         }
-        let panel = FloatingPlacement::new(self.placement)
-            .gap(self.gap)
-            .apply(panel, anchor)
-            .transition(motion::from_trigger(self.placement));
+        let panel = FloatingPlacement::new(self.placement).gap(self.gap).apply(panel, anchor);
+        let panel = motion::grow_from_anchor(panel);
         show(app, inner, |layer| layer.push(panel));
     }
 }
@@ -125,10 +123,9 @@ pub fn hover_card(
         let (content, inner) = gather(app, content);
         let panel =
             surface(app, col(), 12.0).key(format!("{key}-card")).padding(12.0).child(content);
-        let panel = FloatingPlacement::new(placement)
-            .gap(6.0)
-            .apply(hovers(panel), trigger_key.as_str())
-            .transition(motion::from_trigger(placement));
+        let panel =
+            FloatingPlacement::new(placement).gap(6.0).apply(hovers(panel), trigger_key.as_str());
+        let panel = motion::grow_from_anchor(panel);
         show(app, inner, |layer| layer.push(panel));
     }
     hovers(trigger.key(trigger_key))

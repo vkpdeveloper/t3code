@@ -1,8 +1,4 @@
-//! The commands a shortcut can run, by name and by group.
-
-use t3_core::App;
-
-use crate::common::t;
+//! The commands a shortcut can run, and their groups.
 
 /// `STATIC_KEYBINDING_COMMANDS` from `packages/contracts/src/keybindings.ts`.
 pub const COMMANDS: &[&str] = &[
@@ -109,72 +105,6 @@ pub const COMMANDS: &[&str] = &[
     "thread.jump.9",
 ];
 
-/// Labels the words of the command itself do not give.
-const LABELS: &[(&str, &str)] = &[
-    ("workspace.focusNext", "Focus Next Workspace Area"),
-    ("workspace.focusPrevious", "Focus Previous Workspace Area"),
-    ("composer.sendAlternate", "Composer: Opposite Queue or Steer Action"),
-    ("composer.sendBackground", "Composer: Start in Background"),
-    ("composer.sendAndNewThread", "Composer: Send and Start New Thread"),
-    ("composer.sendAndNextThread", "Composer: Send and Go to Next Thread"),
-    ("composer.dictation", "Composer: Start or Finish Dictation"),
-    ("composer.attach", "Composer: Attach a File"),
-    ("composer.workspace", "Composer: Project"),
-    ("composer.toggleWorktree", "Composer: Toggle New Worktree"),
-    ("thread.steerQueuedMessage", "Queue: Send First Queued Message"),
-    ("thread.editQueuedMessage", "Queue: Edit Last Queued Message"),
-    ("thread.copyReference", "Copy Link: Right Panel or Thread"),
-    ("thread.recent.next", "Recent Threads: Next"),
-    ("thread.recent.previous", "Recent Threads: Previous"),
-    ("thread.toggleRead", "Thread: Toggle Read/Unread"),
-    ("thread.popout", "Thread: Pop Out into Window"),
-    ("usage.open", "Usage: Toggle"),
-    ("usage.period.day", "Usage: Period: Past 24h"),
-    ("usage.period.week", "Usage: Period: 7 days"),
-    ("usage.period.month", "Usage: Period: 30 days"),
-    ("usage.period.quarter", "Usage: Period: 90 days"),
-    ("view.reopenClosed", "Reopen Closed Tab"),
-    ("preview.focusUrl", "Preview: Focus URL"),
-    ("preview.find", "Preview: Find on Page"),
-];
-
-pub fn command_label(app: &App, command: &str) -> String {
-    if let Some((_, label)) = LABELS.iter().find(|(known, _)| *known == command) {
-        return t(app, label, &[]);
-    }
-    if let Some(n) = command.strip_prefix("thread.jump.") {
-        return t(app, "Thread: Jump: {n}", &[("n", n)]);
-    }
-    if let Some(n) = command.strip_prefix("modelPicker.jump.") {
-        return t(app, "Model Picker: Jump: {n}", &[("n", n)]);
-    }
-    let script = command.strip_prefix("script.").and_then(|rest| rest.strip_suffix(".run"));
-    if let Some(script) = script {
-        return t(app, "Run Script: {name}", &[("name", &words(script))]);
-    }
-    t(app, &command.split('.').map(words).collect::<Vec<_>>().join(": "), &[])
-}
-
-/// `toggleMaximized` as "Toggle Maximized", `run-tests` as "Run Tests".
-fn words(segment: &str) -> String {
-    let mut out = String::with_capacity(segment.len() + 4);
-    let mut before = ' ';
-    for letter in segment.chars() {
-        let divides = matches!(letter, '-' | '_') || letter.is_whitespace();
-        let camel =
-            letter.is_ascii_uppercase() && (before.is_ascii_lowercase() || before.is_ascii_digit());
-        if (divides || camel) && !out.is_empty() && !out.ends_with(' ') {
-            out.push(' ');
-        }
-        if !divides {
-            let first = out.is_empty() || out.ends_with(' ');
-            if first { out.extend(letter.to_uppercase()) } else { out.push(letter) }
-        }
-        before = letter;
-    }
-    out.trim_end().to_owned()
-}
-
 pub const GROUPS: [&str; 8] = [
     "Navigation",
     "Threads",
@@ -224,10 +154,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn commands_read_as_words() {
-        assert_eq!(words("toggleMaximized"), "Toggle Maximized");
-        assert_eq!(words("run-unit_tests"), "Run Unit Tests");
-        assert_eq!(words("e2eRun"), "E2e Run");
+    fn every_command_has_plain_words() {
+        for command in COMMANDS {
+            assert!(t3_prefs::keys::plain_command(command).is_some(), "{command}");
+        }
     }
 
     #[test]

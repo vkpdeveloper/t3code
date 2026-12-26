@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use t3_core::App;
-use t3_prefs::{server, t};
+use t3_prefs::{keys, server, t};
 
 use crate::scope::Kind;
 use crate::sections;
@@ -53,6 +53,7 @@ pub mod needs {
     pub const WSL: u32 = 1 << 12;
     pub const MAC: u32 = 1 << 13;
     pub const WINDOWS: u32 = 1 << 14;
+    pub const SEVERAL_MACHINES: u32 = 1 << 15;
 }
 
 pub struct Entry {
@@ -90,7 +91,16 @@ pub fn find(id: &str) -> Option<&'static Entry> {
 
 /// The title search shows for a setting, which is also its row's title.
 pub fn title(app: &App, id: &str) -> String {
-    find(id).map(|entry| t(app, entry.title, &[])).unwrap_or_default()
+    find(id).map(|entry| entry.label(app)).unwrap_or_default()
+}
+
+impl Entry {
+    pub fn label(&self, app: &App) -> String {
+        match self.id.strip_prefix("keybinding-") {
+            Some(command) => keys::command_label(app, command),
+            None => t(app, self.title, &[]),
+        }
+    }
 }
 
 pub fn has_secrets(app: &App) -> bool {
@@ -114,6 +124,9 @@ fn available(app: &App) -> u32 {
     }
     if cfg!(target_os = "windows") {
         have |= needs::WINDOWS;
+    }
+    if app.environments.len() > 1 {
+        have |= needs::SEVERAL_MACHINES;
     }
     if server::primary_environment(app).is_some() {
         have |= needs::PRIMARY;
@@ -144,6 +157,15 @@ fn available(app: &App) -> u32 {
         }
     }
     have
+}
+
+/// The same settings as the settings window, for the command palette's fuzzy search.
+pub fn available_settings(app: &App) -> impl Iterator<Item = (&'static Entry, &'static str)> {
+    let have = available(app);
+    ENTRIES
+        .iter()
+        .filter(move |entry| entry.needs & !have == 0)
+        .filter_map(|entry| Some((entry, sections::find(entry.section)?.label)))
 }
 
 /// Lower case without accents, so "resume" finds "Résumé".
@@ -279,6 +301,20 @@ mod tests {
         assert!(!ids("fast worktree checkout", 0).contains(&"worktree-fast-checkout"));
         let have = needs::FAST_CHECKOUT | needs::ENVIRONMENT;
         assert!(ids("fast worktree checkout", have).contains(&"worktree-fast-checkout"));
+    }
+
+    #[test]
+    fn a_shortcut_is_found_by_its_words_and_by_its_name_in_the_file() {
+        for query in
+            ["open the command palette", "command palette: toggle", "commandPalette.toggle"]
+        {
+            assert_eq!(ids(query, 0)[0], "keybinding-commandPalette.toggle", "{query}");
+        }
+        for entry in ENTRIES {
+            if let Some(command) = entry.id.strip_prefix("keybinding-") {
+                assert_eq!(keys::plain_command(command).as_deref(), Some(entry.title));
+            }
+        }
     }
 
     #[test]

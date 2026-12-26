@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 
-use rune::{AppHandle, El, Pixels, Tx, el};
+use rune::{AppHandle, El, Image, ImageCache, Pixels, Tx, el};
 use serde_json::json;
 use t3_core::intent::Connected;
 use t3_core::{App, EnvironmentId};
@@ -36,7 +36,7 @@ enum Source {
 
 #[derive(Default)]
 struct Entry {
-    picture: Option<Pixels>,
+    picture: Option<Image>,
     /// Which version of the picture this is, for the ones that can change.
     version: u64,
     /// There is an answer: the picture, or that there is none.
@@ -44,6 +44,9 @@ struct Entry {
 }
 
 struct Images {
+    /// Makes the smaller copies of each picture. Drawn straight from the large one, a small icon
+    /// has jagged edges.
+    cache: ImageCache,
     handle: Option<AppHandle<App>>,
     entries: RefCell<HashMap<Source, Entry>>,
     jobs: RefCell<Option<Sender<Job>>>,
@@ -76,7 +79,7 @@ impl Images {
     fn get(&self, source: Source) -> (Option<Pixels>, bool) {
         let mut entries = self.entries.borrow_mut();
         if let Some(entry) = entries.get(&source) {
-            return (entry.picture.clone(), !entry.settled);
+            return (entry.picture.as_ref().map(|it| it.pixels().clone()), !entry.settled);
         }
         if entries.len() >= KEPT {
             entries.retain(|_, entry| !entry.settled);
@@ -92,7 +95,14 @@ pub fn register(app: &mut App) {
     if app.try_get::<Images>().is_some() {
         return;
     }
+    let wake = app.handle.clone();
+    let wake = move || {
+        if let Some(handle) = &wake {
+            handle.update(|_: &mut App, tx: &mut Tx| tx.instant());
+        }
+    };
     app.insert(Images {
+        cache: ImageCache::new(Arc::new(wake)),
         handle: app.handle.clone(),
         entries: RefCell::default(),
         jobs: RefCell::default(),
@@ -234,7 +244,7 @@ fn show(app: &mut App, tx: &mut Tx, source: &Source, loaded: Option<Loaded>) {
     let images = app.get::<Images>();
     let mut entries = images.entries.borrow_mut();
     let entry = entries.entry(source.clone()).or_default();
-    entry.picture = Some(Pixels::from_rgba(width, height, rgba));
+    entry.picture = Some(images.cache.rgba(width, height, rgba));
     entry.version = version;
     images.revision.set(images.revision.get() + 1);
     tx.animated();

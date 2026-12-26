@@ -156,16 +156,19 @@ fn expand(row: &mut Value) {
     }
 }
 
-/// Puts `next` in `rows`, keeping the old row, revision and all, when nothing in it changed.
+/// Puts `next` in `rows`, keeping the old row, revision and all, when nothing in it changed. Tells
+/// whether something did.
 macro_rules! put {
     ($rows:expr, $next:expr) => {{
         let mut next = $next;
         let old = $rows.get(&next.id);
         next.revision = old.map_or(0, |old| old.revision);
-        if old.is_none_or(|old| **old != next) {
+        let changed = old.is_none_or(|old| **old != next);
+        if changed {
             next.revision = next_revision();
             $rows.insert(next.id.clone(), Arc::new(next));
         }
+        changed
     }};
 }
 
@@ -225,7 +228,26 @@ impl Shell {
         Some(self.archived.as_ref()?.values())
     }
 
-    pub(crate) fn apply(&mut self, event: ShellEvent) -> Applied {
+    /// Takes in what arrived together. The server sends word of every event in its log, most of
+    /// which change no row, so [`Shell::revision`] stays the same unless one did.
+    pub(crate) fn apply(&mut self, events: impl IntoIterator<Item = ShellEvent>) -> Applied {
+        let mut changed = false;
+        let mut end = Applied::Yes;
+        for event in events {
+            end = self.take(event, &mut changed);
+            if end == Applied::Resync {
+                break;
+            }
+        }
+        let caught_up =
+            |it: &Overlay| it.sequence.is_some_and(|sequence| sequence <= self.sequence);
+        if changed || self.overlays.iter().any(caught_up) {
+            self.settle_overlays();
+        }
+        end
+    }
+
+    fn take(&mut self, event: ShellEvent, changed: &mut bool) -> Applied {
         let sequence = match &event {
             ShellEvent::Snapshot(_) | ShellEvent::Synchronized => u64::MAX,
             ShellEvent::SnapshotRequired => return Applied::Resync,
@@ -242,25 +264,26 @@ impl Shell {
         match event {
             ShellEvent::Snapshot(snapshot) => {
                 self.apply_snapshot(*snapshot);
+                *changed = true;
                 return Applied::Yes;
             }
             ShellEvent::Synchronized | ShellEvent::SnapshotRequired => return Applied::Yes,
             ShellEvent::Cursor(_) => {}
             ShellEvent::Project(_, mut project) => {
                 self.keep_repository(&mut project);
-                put!(self.projects, *project);
+                *changed |= put!(self.projects, *project);
             }
-            ShellEvent::ProjectRemoved(_, id) => drop(self.projects.remove(&id)),
+            ShellEvent::ProjectRemoved(_, id) => *changed |= self.projects.remove(&id).is_some(),
             ShellEvent::Thread(_, thread, true) => {
                 if let Some(archived) = &mut self.archived {
-                    archived.remove(&thread.id);
+                    *changed |= archived.remove(&thread.id).is_some();
                 }
-                put!(self.threads, *thread);
+                *changed |= put!(self.threads, *thread);
             }
             ShellEvent::Thread(_, thread, false) => {
-                self.threads.remove(&thread.id);
+                *changed |= self.threads.remove(&thread.id).is_some();
                 if let Some(archived) = &mut self.archived {
-                    put!(archived, *thread);
+                    *changed |= put!(archived, *thread);
                 }
             }
             ShellEvent::Patched(_, id, patch) => {
@@ -272,17 +295,16 @@ impl Shell {
                 let Some(next) = record::<Thread>(Value::Object(row)) else {
                     return Applied::Resync;
                 };
-                put!(self.threads, next);
+                *changed |= put!(self.threads, next);
             }
             ShellEvent::ThreadRemoved(_, id) => {
-                self.threads.remove(&id);
+                *changed |= self.threads.remove(&id).is_some();
                 if let Some(archived) = &mut self.archived {
-                    archived.remove(&id);
+                    *changed |= archived.remove(&id).is_some();
                 }
             }
         }
         self.sequence = sequence;
-        self.settle_overlays();
         Applied::Yes
     }
 
@@ -301,7 +323,6 @@ impl Shell {
                     );
                 }
             }
-            self.revision = next_revision();
             return;
         }
         let same_log = self.event_log == snapshot.event_log;
@@ -326,7 +347,6 @@ impl Shell {
             // The database was replaced, so accepted changes are not coming.
             self.overlays.retain(|overlay| overlay.sequence.is_none());
         }
-        self.settle_overlays();
     }
 
     /// The server looks repositories up late; a project keeps its known one until it does.

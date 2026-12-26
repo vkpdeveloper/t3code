@@ -143,7 +143,7 @@ fn context_id(producer: &str) -> String {
     }
     let parts = producer.split(|c| !plain(c)).filter(|part| !part.is_empty());
     let slug = parts.collect::<Vec<_>>().join("-");
-    let slug = &slug.trim_matches('-')[..];
+    let slug = slug.trim_matches('-');
     let slug = &slug[..slug.len().min(48)];
     let slug = if slug.is_empty() { "ctx" } else { slug };
     let units: Vec<u16> = producer.encode_utf16().collect();

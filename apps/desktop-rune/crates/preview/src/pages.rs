@@ -8,7 +8,7 @@ use t3_ui::{Button, ButtonKind, ButtonSize, Empty, Icon, font, icon};
 use crate::sessions::{Download, Nav, Session};
 use crate::state::{self, Listing, browser, browser_mut};
 use crate::stream::{Ended, HostSetup};
-use crate::{address, chrome, history, live, surface};
+use crate::{address, chrome, history, live, surface, web_tabs};
 
 const RECENT: usize = 8;
 
@@ -19,8 +19,14 @@ pub fn body(app: &App, thread: &ThreadRef) -> El {
     if !state::supported(app, &thread.environment) {
         return unsupported(app, thread);
     }
+    let own = web_tabs::usable(app, &thread.environment);
     match &shown.listing {
+        // Its own tabs need nothing from the server.
+        _ if own && shown.tabs.active().is_none_or(Session::is_own) => {}
         Listing::Unasked | Listing::Asked if shown.tabs.active().is_none() => {
+            if !app.environments.contains_key(&thread.environment) {
+                return centred(prose(app, t(app, "This environment is not connected.", &[])));
+            }
             return centred(t3_ui::busy(app, t(app, "Loading…", &[])));
         }
         Listing::NotAllowed => {
@@ -39,6 +45,14 @@ pub fn body(app: &App, thread: &ThreadRef) -> El {
     let Some(tab) = browser(app).tab() else {
         return start(app, thread);
     };
+    if tab.is_own() {
+        return match &tab.nav_status {
+            Nav::LoadFailed { url, code, description, .. } => {
+                unreachable(app, url, *code, description)
+            }
+            _ => web_tabs::view(app, tab),
+        };
+    }
     if !tab.on_server() {
         return centred(prose(app, t(app, "This tab is open in the T3 Code desktop app.", &[])));
     }
@@ -210,7 +224,7 @@ fn unreachable(app: &App, url: &str, code: i64, description: &str) -> El {
         .kind(ButtonKind::Primary)
         .size(ButtonSize::Compact)
         .disabled(browser(app).driven().is_none())
-        .on_press(|app, _| chrome::refresh(app))
+        .on_press(|app, _| chrome::reload(app, false))
         .build(app);
     let details = Button::new(t(app, if open { "Hide details" } else { "Details" }, &[]))
         .key("browser-error-details")
@@ -232,10 +246,13 @@ fn unreachable(app: &App, url: &str, code: i64, description: &str) -> El {
         ];
         let label =
             if description.is_empty() { format!("ERR_{code}") } else { description.to_uppercase() };
+        // The web view says why in a sentence, which is above already.
+        let label = (!description.contains(' '))
+            .then(|| text(label).font(font::MONO).color(c.text_faint).wrap());
         content = content
             .child(line(t(app, "Try:", &[])))
             .children(tips.map(|tip| line(format!("•  {}", t(app, tip, &[])))))
-            .child(text(label).font(font::MONO).color(c.text_faint).wrap());
+            .children(label);
     }
     place(content.child(row().gap(8.0).child(reload).child(details)))
 }

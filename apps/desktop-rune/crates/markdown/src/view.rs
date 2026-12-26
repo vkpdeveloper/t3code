@@ -111,16 +111,25 @@ fn find_thread(
     found.next().is_none().then_some(first)
 }
 
+pub enum Source<'a> {
+    Message,
+    File(&'a str),
+    Preview,
+}
+
 pub fn draw(
     app: &App,
     cx: &mut Cx<App>,
     key: &str,
     source: &str,
     streaming: bool,
-    thread: Option<&ThreadRef>,
-    folder: Option<&str>,
+    (thread, origin): (Option<&ThreadRef>, Source<'_>),
     marks: Option<&Marks>,
 ) -> El {
+    let folder = match origin {
+        Source::File(folder) => Some(folder),
+        _ => None,
+    };
     let state = app.get::<State>();
     let message = state.message(key);
     let prefs = settings(app);
@@ -177,6 +186,7 @@ pub fn draw(
         prose,
         marks,
         streaming,
+        preview: matches!(origin, Source::Preview),
         wrap: prefs.word_wrap,
         around: hash((version, state.formulas, width.map(f32::to_bits))),
         next: Cell::new(0),
@@ -192,6 +202,7 @@ struct Painter<'a> {
     prose: MarkdownStyle,
     marks: Option<&'a Marks>,
     streaming: bool,
+    preview: bool,
     wrap: bool,
     /// Changes with anything but its own text that a run of Markdown shows.
     around: u64,
@@ -231,6 +242,8 @@ impl Painter<'_> {
                     // The run that grows is new every frame, so keeping it would only cost.
                     let shown = if growing {
                         self.piece(piece, number, true, self.found(document::drawable(&piece.text)))
+                    } else if self.preview {
+                        self.piece(piece, number, false, self.found(&piece.text))
                     } else {
                         let found = self.found(&piece.text);
                         let version = (self.around, piece.epoch, piece.text.len(), hash(&found));

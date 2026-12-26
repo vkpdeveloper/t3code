@@ -30,8 +30,13 @@ pub(super) fn button(
     let parent = parent.clone();
     let record = agent.record.map(|record| record.id.clone());
     let child = agent
-        .thread_id
-        .map(|id| ThreadRef { environment: parent.environment.clone(), thread: id.into() });
+        .record
+        .and_then(|record| crate::subagent::thread_of(app, &parent, record))
+        .or_else(|| {
+            agent
+                .thread_id
+                .map(|id| ThreadRef { environment: parent.environment.clone(), thread: id.into() })
+        });
     let square = icon(Icon::Square, 12.0).color(app.colors.error);
     let press = {
         let busy_key = busy_key.clone();
@@ -80,7 +85,8 @@ fn stop_target(agent: &Agent) -> Option<Stop> {
             return None;
         }
     }
-    (agent.active && agent.thread.is_some()).then_some(Stop::Thread)
+    (agent.active && agent.thread.is_some_and(|thread| !thread.is_provider_subagent()))
+        .then_some(Stop::Thread)
 }
 
 fn stop(

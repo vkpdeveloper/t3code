@@ -1,6 +1,8 @@
 //! What every feature crate builds on: the window state, live server access, theme and motion.
 //! Features fill [`Slot`]s in the window and keep their own state in [`App`].
 
+mod chat;
+pub use chat::{ChatPane, Panes, SideThread};
 pub mod demo;
 pub mod intent;
 pub mod motion;
@@ -62,9 +64,11 @@ impl Route {
 pub type View = fn(&App, &mut Cx<App>) -> El;
 pub type Command = fn(&mut App, &mut Tx);
 
+type EventHandler = dyn Fn(&mut App, &mut Tx, &dyn Any);
+
 #[derive(Clone)]
 struct Listener {
-    hear: Rc<dyn Fn(&mut App, &mut Tx, &dyn Any)>,
+    hear: Rc<EventHandler>,
     /// Other windows hear it too, each for itself.
     per_window: bool,
 }
@@ -253,7 +257,7 @@ impl App {
         self.tell_everyone(tx, event);
     }
 
-    /// Calls a server method; `reply` runs on the UI thread. Does nothing for an unknown environment.
+    /// Calls a server method; `reply` runs on the UI thread. An absent environment is a disconnect.
     pub fn call(
         &self,
         environment: &str,
@@ -261,17 +265,17 @@ impl App {
         payload: Value,
         reply: impl FnOnce(&mut App, &mut Tx, Result<Value, RpcError>) + Send + 'static,
     ) {
-        let (Some(environment), Some(handle)) =
-            (self.environments.get(environment), self.handle.clone())
-        else {
-            return;
-        };
+        let Some(handle) = self.handle.clone() else { return };
         let window = self.window.clone();
-        environment.client.call(method, payload, move |result| {
+        let finish = move |result| {
             handle.update(move |app: &mut App, tx: &mut Tx| {
                 app.within(window.as_ref(), |app| reply(app, tx, result));
             });
-        });
+        };
+        match self.environments.get(environment) {
+            Some(environment) => environment.client.call(method, payload, finish),
+            None => finish(Err(RpcError::Disconnected("the connection is closed".into()))),
+        }
     }
 
     /// Follows a server stream on the UI thread until the subscription is dropped.

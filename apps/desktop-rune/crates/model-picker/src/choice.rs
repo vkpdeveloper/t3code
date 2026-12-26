@@ -5,15 +5,15 @@ use std::collections::HashMap;
 
 use rune::Tx;
 use serde_json::{Value, json};
-use t3_core::{App, ThreadRef};
-use t3_prefs::server::{self, ServerProvider};
+use t3_core::{App, EnvironmentId, ThreadRef};
+use t3_prefs::server::{self, AuthStatus, ProviderStatus, ServerProvider};
 use t3_prefs::types::{ModelOption, ModelSelection};
 use t3_prefs::{now_ms, t, ui_state};
 use t3_store::{InteractionMode, RuntimeMode, Store, ThreadDetail, set_model, set_runtime_mode};
 use t3_ui::{Toast, toast};
 
 use crate::catalog::{Catalog, Keep, is_same_model};
-use crate::limits::within_limits;
+use crate::limits::{used_up, within_limits};
 use crate::options::{self, Ultrathink};
 use crate::picker::Picker;
 use crate::rules::{
@@ -319,6 +319,111 @@ pub fn start_draft(app: &mut App, thread: &ThreadRef, project: &str, from: Optio
     save(app);
 }
 
+/// Settings and usage can come after a new thread was begun, or change while it waits. One nobody
+/// picked a model for follows the default.
+pub fn follow_default(app: &mut App, tx: &mut Tx, environment: &EnvironmentId) {
+    let changed: Vec<(ThreadRef, ModelSelection)> = app
+        .get::<State>()
+        .drafts
+        .iter()
+        .filter(|(thread, draft)| thread.environment == *environment && !draft.is_explicit)
+        .filter(|(thread, _)| app.get::<Store>().thread(thread).is_none())
+        .filter_map(|(thread, draft)| {
+            let catalog = Catalog::of(app, environment, Some(draft.project.as_deref()?));
+            let default = configured_default(app, &catalog, environment)?;
+            let fallback = catalog.settings.fallback_model_selection.as_ref();
+            let first = within_limits(&catalog, default, fallback, now_ms());
+            (draft.picked() != Some(&first)).then(|| (thread.clone(), first))
+        })
+        .collect();
+    if changed.is_empty() {
+        return;
+    }
+    let State { drafts, sticky, .. } = app.get_mut::<State>();
+    for (thread, first) in changed {
+        if let Some(draft) = drafts.get_mut(&thread) {
+            draft.seed(sticky, Some(first));
+        }
+    }
+    save(app);
+    tx.animated();
+}
+
+/// Why a new thread starts on another model than the default.
+pub struct Fallback {
+    /// The model it starts on.
+    pub model: String,
+    pub default: ModelSelection,
+    pub default_model: String,
+    /// The provider with nothing left.
+    pub provider: String,
+    pub resets_at: Option<i64>,
+}
+
+/// Set while a new thread sits on the fallback model because the default's allowance is used up.
+pub fn fallback(app: &App, thread: &ThreadRef) -> Option<Fallback> {
+    let now = Situation::of(app, thread);
+    let draft = now.draft.filter(|it| !it.is_explicit && it.several.is_empty())?;
+    if now.thread.is_some() || draft.project.is_none() {
+        return None;
+    }
+    let spare = now.catalog.settings.fallback_model_selection.as_ref()?;
+    let default = configured_default(app, &now.catalog, &thread.environment)?;
+    let same = |one: &ModelSelection, other: &ModelSelection| {
+        one.instance_id == other.instance_id && one.model == other.model
+    };
+    if same(spare, &default) || !same(&now.selection()?, spare) {
+        return None;
+    }
+    let resets_at = used_up(&now.catalog, &default, now_ms())?.resets_at;
+    let name = |it: &ModelSelection| {
+        let model = now.catalog.entry(&it.instance_id);
+        let model = model.and_then(|entry| now.catalog.model(entry, &it.model));
+        model.map_or_else(
+            || t3_prefs::server::readable_slug(&it.model),
+            |model| model.it.name.clone(),
+        )
+    };
+    Some(Fallback {
+        model: name(spare),
+        default_model: name(&default),
+        provider: now.catalog.entry(&default.instance_id)?.name.clone(),
+        resets_at,
+        default,
+    })
+}
+
+/// Takes what was picked for a draft along to another machine. [`start_draft`] keeps it there.
+pub fn copy_draft(app: &mut App, from: &ThreadRef, to: &ThreadRef) {
+    let state = app.get_mut::<State>();
+    if let Some(draft) = state.drafts.get(from).cloned() {
+        state.drafts.insert(to.clone(), draft);
+        save(app);
+    }
+}
+
+/// Whether another machine can run what is picked for a draft: it has the same accounts, turned
+/// on, installed and signed in.
+pub fn runs_on(app: &App, thread: &ThreadRef, environment: &str, project: &str) -> bool {
+    let now = Situation::of(app, thread);
+    let there = Catalog::of(app, environment, Some(project));
+    let works = |instance: &str| {
+        let driver = now.catalog.entry(instance).map(|entry| entry.driver());
+        there.entry(instance).is_some_and(|entry| {
+            entry.is_usable()
+                && driver.is_none_or(|driver| driver == entry.driver())
+                && entry.it.installed
+                && entry.it.status != ProviderStatus::Error
+                && entry.it.auth.status != AuthStatus::Unauthenticated
+        })
+    };
+    let several = now.several();
+    if !several.is_empty() {
+        return several.iter().all(|it| works(&it.instance_id));
+    }
+    now.shown.instance.as_deref().is_none_or(works)
+}
+
 pub fn discard_draft(app: &mut App, thread: &ThreadRef) {
     let state = app.get_mut::<State>();
     state.prompts.remove(thread);
@@ -524,10 +629,10 @@ pub fn status_message(app: &App, it: &ServerProvider, name: &str) -> String {
     use t3_prefs::server::{AuthStatus, ProviderStatus};
     let is_signed_out = it.auth.status == AuthStatus::Unauthenticated;
     let advisory = it.rest.get("compatibilityAdvisory").filter(|it| it["status"] == "broken");
-    if let Some(message) = advisory.and_then(|it| it.get("message")?.as_str()) {
-        if !is_signed_out {
-            return message.to_owned();
-        }
+    if let Some(message) = advisory.and_then(|it| it.get("message")?.as_str())
+        && !is_signed_out
+    {
+        return message.to_owned();
     }
     if let Some(message) = &it.message {
         return message.clone();

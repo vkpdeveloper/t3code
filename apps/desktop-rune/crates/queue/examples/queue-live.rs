@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{AppSpec, Env, Runtime, Tx, el};
+use rune::{AppSpec, Env, Runtime, el};
 use serde_json::{Value, json};
 use t3_core::{App, Environment, EnvironmentId, Route, ThreadRef, intent, session::Session};
 use t3_queue::{Composer, Draft};
@@ -70,9 +70,8 @@ fn main() -> Result<(), Error> {
     };
     state.environments.insert(thread.environment.clone(), environment);
 
-    let run = |then: Box<dyn FnOnce(&mut App, &mut Tx) + Send>| handle.update(then);
     let place = thread.clone();
-    run(Box::new(move |app, _| {
+    handle.update(move |app: &mut App, _| {
         // SVG is not among the image types the server takes, so it goes up as a file.
         let file = json!({ "type": "file", "name": "a.svg", "mimeType": "image/svg+xml", "sizeBytes": picture.len() });
         app.call(&place.environment, "attachments.createUploadUrl", file, move |app, _, reply| {
@@ -87,14 +86,14 @@ fn main() -> Result<(), Error> {
                 context: None,
             };
         });
-    }));
+    });
     wait(&mut rt, "the picture is uploaded", |app| {
         !app.get::<Field>().draft.attachments.is_empty()
     })?;
     let id = rt.state.get::<Field>().draft.attachments[0].id.clone();
     let copy = copies.join(&*id).join("a.svg");
 
-    run(Box::new(|app, tx| _ = app.run_command("composer.stash", tx)));
+    handle.update(|app: &mut App, tx| _ = app.run_command("composer.stash", tx));
     wait(&mut rt, "the composer is empty", |app| app.get::<Field>().draft == Draft::default())?;
     wait(&mut rt, "the picture is kept here", |_| {
         std::fs::read(&copy).is_ok_and(|bytes| bytes == picture)
@@ -106,7 +105,7 @@ fn main() -> Result<(), Error> {
     t3_prefs::ui_state::set(&mut rt.state, "queue.stash", &saved);
     t3_queue::register(&mut rt.state);
     t3_queue::connect_composer(&mut rt.state, composer);
-    run(Box::new(|app, tx| _ = app.run_command("composer.stash", tx)));
+    handle.update(|app: &mut App, tx| _ = app.run_command("composer.stash", tx));
     wait(&mut rt, "the prompt is back", |app| app.get::<Field>().draft.prompt == "Look at this")?;
     wait(&mut rt, "its picture is attached from the copy", |app| {
         app.get::<Field>().attached == std::slice::from_ref(&copy)

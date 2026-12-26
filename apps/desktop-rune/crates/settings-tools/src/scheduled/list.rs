@@ -9,7 +9,7 @@ use t3_prefs::t_in;
 use t3_store::Store;
 use t3_ui::{
     Button, ButtonKind, ButtonSize, Confirm, Empty, Icon, MenuItem, Placement, SettingsSection,
-    Tone, badge, confirm, error_state, font, icon, menu, outline_badge, settings_card, switch,
+    Toggle, Tone, badge, confirm, error_state, font, icon, menu, outline_badge, settings_card,
 };
 
 use super::form::{Form, When};
@@ -77,6 +77,7 @@ fn new_button(app: &App, environment: &EnvironmentId) -> El {
     let environment = environment.clone();
     Button::new(t(app, "New task", &[]))
         .key("new-task")
+        .disabled(!super::can_operate(app, &environment))
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .lead(Icon::Plus)
@@ -102,13 +103,13 @@ fn status(app: &App, tasks: &Tasks, task: &Task) -> String {
 fn run_badge(app: &App, task: &Task) -> Option<El> {
     let (label, tone) = match task.run_status() {
         "never" => return None,
-        "queued" => return Some(outline_badge(app, &t(app, "Queued", &[]))),
+        "queued" => return Some(outline_badge(app, t(app, "Queued", &[]))),
         "running" => ("Running", Tone::Info),
         "succeeded" => ("Succeeded", Tone::Success),
         "failed" => ("Failed", Tone::Error),
         other => return Some(outline_badge(app, other)),
     };
-    Some(badge(app, &t(app, label, &[]), tone))
+    Some(badge(app, t(app, label, &[]), tone))
 }
 
 fn task_row(app: &App, environment: &EnvironmentId, tasks: &Tasks, task: &Arc<Task>) -> El {
@@ -197,7 +198,7 @@ fn change(app: &mut App, tx: &mut Tx, environment: &str, id: &str, method: &str,
 
 fn controls(app: &App, environment: &EnvironmentId, task: &Arc<Task>) -> El {
     let named = [("title", &*task.title)];
-    let busy = is_busy(app, &task.id);
+    let busy = !super::can_operate(app, environment) || is_busy(app, environment, &task.id);
     let toggle = {
         let (environment, id) = (environment.clone(), task.id.clone());
         let label = t(app, "Enable {title}", &named);
@@ -205,7 +206,11 @@ fn controls(app: &App, environment: &EnvironmentId, task: &Arc<Task>) -> El {
             let input = json!({"id": id, "enabled": on});
             change(app, tx, &environment, &id, "scheduledTasks.setEnabled", input);
         };
-        switch(app, &format!("enable-{}", task.id), &label, task.enabled, flip)
+        Toggle::new(format!("enable-{}", task.id), label, task.enabled)
+            .hide_label()
+            .disabled(busy)
+            .on_change(flip)
+            .switch(app)
     };
     let trigger = Button::icon(Icon::Ellipsis, t(app, "Actions for {title}", &named))
         .kind(ButtonKind::GhostMuted)
@@ -308,6 +313,7 @@ fn templates(app: &App, environment: &EnvironmentId) -> El {
             let environment = environment.clone();
             Button::new(t(app, "Use template", &[]))
                 .key(format!("use-{}", template.id))
+                .disabled(!super::can_operate(app, &environment))
                 .kind(ButtonKind::Ghost)
                 .size(ButtonSize::Xs)
                 .trail(Icon::ArrowRight)
@@ -335,7 +341,7 @@ fn templates(app: &App, environment: &EnvironmentId) -> El {
             .items_center()
             .child(icon(template.mark, 16.0).color(c.text_muted))
             .child(el().grow(1.0))
-            .child(badge(app, &t(app, template.when, &[]), Tone::Neutral));
+            .child(badge(app, t(app, template.when, &[]), Tone::Neutral));
         let title = text(t(app, template.title, &[])).font(font::BODY_MEDIUM).color(c.text).wrap();
         settings_card(app)
             .key(template.id)

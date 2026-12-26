@@ -4,7 +4,7 @@ use rune::{El, TextStyle, Tx, row, text};
 use t3_core::intent::Panel;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{server, t};
-use t3_ui::{Icon, agent_icon, agent_mark, font, icon, machine_icon};
+use t3_ui::{Icon, font, icon, machine_icon};
 
 use crate::layout::{Item, Token};
 use crate::pull_requests::{self, has_badge};
@@ -17,7 +17,8 @@ pub struct RowView<'a> {
     pub target: &'a ThreadRef,
     pub facts: Facts<'a>,
     pub look: RowLook,
-    pub providers: Vec<&'a str>,
+    pub driver: &'a str,
+    pub provider_name: &'a str,
     pub machine: Machine<'a>,
 }
 
@@ -37,20 +38,30 @@ pub fn machine<'a>(app: &'a App, environment: &str) -> Machine<'a> {
     Machine { label, kind: own.or_else(reported).unwrap_or("server") }
 }
 
-/// The logos a row shows: up to two agents the thread left, then the one it runs on.
-pub fn providers<'a>(app: &'a App, target: &ThreadRef, facts: &Facts<'a>) -> Vec<&'a str> {
-    let current = &facts.thread.provider_instance_id;
-    let history = &facts.thread.provider_instance_history;
-    let driver = |instance: &'a str| match server::provider(app, &target.environment, instance) {
-        Some(provider) => Some(provider.driver.as_ref()),
-        None => agent_mark(instance).map(|_| instance),
+pub fn provider<'a>(
+    app: &'a App,
+    target: &ThreadRef,
+    thread: &'a t3_store::Thread,
+) -> (&'a str, &'a str) {
+    let id = if thread.provider_instance_id.is_empty() {
+        &thread.model_selection.instance_id
+    } else {
+        &thread.provider_instance_id
     };
-    let mut left: Vec<&str> =
-        history.iter().rev().filter(|it| *it != current).filter_map(|it| driver(it)).collect();
-    left.dedup();
-    left.truncate(2);
-    left.reverse();
-    left.into_iter().chain(driver(current)).collect()
+    let provider = server::provider(app, &target.environment, id);
+    let driver = provider.map_or(id.as_ref(), |it| it.driver.as_ref());
+    let name = provider.and_then(|it| it.display_name.as_deref()).unwrap_or(match driver {
+        "claudeAgent" => "Claude",
+        "codex" => "Codex",
+        "opencode" => "OpenCode",
+        "cursor" | "grok" => "Grok Build",
+        "kiro" => "Kiro",
+        "pi" => "Pi",
+        "muse" => "Muse Code",
+        "antigravity" => "Antigravity",
+        _ => id,
+    });
+    (driver, name)
 }
 
 impl RowView<'_> {
@@ -65,7 +76,7 @@ impl RowView<'_> {
             Item::Terminals => false,
             Item::PullRequest => has_badge(thread),
             Item::Issues => !thread.issues.is_empty(),
-            Item::Agents => !self.providers.is_empty(),
+            Item::Agents => false,
             Item::Subagents => thread.running_subagent_count.is_some_and(|count| count > 0),
         }
     }
@@ -99,7 +110,7 @@ impl RowView<'_> {
             }
             Item::PullRequest => self.pull_request()?,
             Item::Issues => self.issues()?,
-            Item::Agents => self.agents(),
+            Item::Agents => return None,
             Item::Subagents => self.subagents(),
         })
     }
@@ -186,18 +197,6 @@ impl RowView<'_> {
             .role("img")
             .label(label.clone())
             .help(label)
-    }
-
-    fn agents(&self) -> El {
-        let last = self.providers.len().saturating_sub(1);
-        let logos = self.providers.iter().enumerate().map(|(at, driver)| {
-            if at == last {
-                row().child(agent_icon(self.app, driver, 14.0)).group_opacity(0.45, 0.9)
-            } else {
-                row().child(agent_icon(self.app, driver, 12.0)).group_opacity(0.25, 0.5)
-            }
-        });
-        row().gap(2.0).items_center().children(logos)
     }
 
     /// What the row says at its end: what the person should not miss, how long the agent has been

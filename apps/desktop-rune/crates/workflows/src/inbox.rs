@@ -30,7 +30,45 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let list = state(app);
     list.visit.begin(app, page::visit);
     let place = page::place(app);
-    let body = match (&list.definitions, &place) {
+    let body = content(app, cx, &place);
+    col()
+        .key(PAGE)
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .fill(app.colors.canvas)
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| on_key(app, event, tx))
+        .child(header(app, cx, &place))
+        .child(body)
+}
+
+pub fn panel(app: &App, cx: &mut Cx<App>, environment: &str, run: &str) -> El {
+    let list = state(app);
+    let loaded =
+        list.panel_run.as_deref() == Some(run) && list.asked.as_deref() == Some(environment);
+    let body = loaded.then(|| content(app, cx, &page::place(app)));
+    let target = (t3_core::EnvironmentId::from(environment), t3_store::Id::from(run));
+    let (environment, run) = (environment.to_owned(), run.to_owned());
+    col()
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .key(BODY)
+        .on_mount(move |app: &mut App, tx: &mut Tx| {
+            page::mount_panel(app, tx, target.0.clone(), target.1.clone())
+        })
+        .on_unmount(move |app: &mut App, _: &mut Tx| page::unmount_panel(app, &environment, &run))
+        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            if event.key == Key::Escape {
+                return page::back(app, tx);
+            }
+            state(app).queue && on_key(app, event, tx)
+        })
+        .children(body)
+}
+
+fn content(app: &App, cx: &mut Cx<App>, place: &Place) -> El {
+    match (&state(app).definitions, place) {
         (Some(open), _) => definitions_view::view(app, cx, open),
         (None, Place::Runs(_)) => runs(app, cx),
         (None, Place::Starting) => {
@@ -56,16 +94,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let title = t(app, "No environment connected", &[]);
             nothing(Empty::new(title).description(about).build(app))
         }
-    };
-    col()
-        .key(PAGE)
-        .w_full()
-        .h_full()
-        .min_h(0.0)
-        .fill(app.colors.canvas)
-        .on_key(|app: &mut App, event: &KeyEvent, tx: &mut Tx| on_key(app, event, tx))
-        .child(header(app, cx, &place))
-        .child(body)
+    }
 }
 
 fn nothing(content: El) -> El {
@@ -190,6 +219,15 @@ fn runs(app: &App, cx: &mut Cx<App>) -> El {
         let title = t(app, "Could not load workflow runs", &[]);
         return nothing(Empty::new(title).description(error.clone()).build(app));
     }
+    if list.panel_run.is_some() {
+        if list.queue
+            && let Some(row) = list.row()
+            && let Some(ask) = &row.ask
+        {
+            return question::view(app, cx, list, row, ask, true, room);
+        }
+        return feed::layer(app, cx, list, false, room);
+    }
     let empty = server.runs.as_ref().is_some_and(|runs| {
         runs.runs.is_empty() && runs.workflows.is_empty() && list.answered() == 0
     });
@@ -218,7 +256,7 @@ fn runs(app: &App, cx: &mut Cx<App>) -> El {
             },
         );
         let line = "A workflow file has a problem. The last version that did keeps running.";
-        let line = notice(app, Tone::Warning, &t(app, line, &[]), Some(open));
+        let line = notice(app, Tone::Warning, t(app, line, &[]), Some(open));
         col().key("broken").w_full().px(20.0).pb(8.0).child(line)
     });
     let width = if narrow { room } else { (room * 0.42).clamp(340.0, 620.0) };
@@ -519,11 +557,22 @@ fn line(app: &App, list: &Workflows, line: &Row, picked: bool, wide: bool, now: 
         content = content.child(motion::selection(app, "workflow-rows", 8.0));
     }
     let content = content
-        .child(icon(mark, 14.0).color(color))
-        .child(col().grow(1.0).w(0.0).child(name.help_when_truncated(title.to_owned())))
-        .children(node.filter(|_| wide).map(|node| track(app, node)))
-        .child(col().w(112.0).child(text(words).font(font::SMALL).color(color_of).truncate()))
-        .child(col().w(58.0).items_end().child(text(age).font(font::SMALL).color(c.text_faint)));
+        .child(icon(mark, 14.0).key("icon").color(color))
+        .child(col().key("name").grow(1.0).w(0.0).child(name.help_when_truncated(title.to_owned())))
+        .children(node.filter(|_| wide).map(|node| track(app, node).key("track")))
+        .child(
+            col()
+                .key("state")
+                .w(112.0)
+                .child(text(words).font(font::SMALL).color(color_of).truncate()),
+        )
+        .child(
+            col()
+                .key("age")
+                .w(58.0)
+                .items_end()
+                .child(text(age).font(font::SMALL).color(c.text_faint)),
+        );
     row().key(line.key.clone()).w_full().h(32.0).px(8.0).items_center().child(content)
 }
 

@@ -81,7 +81,9 @@ mod tests {
 
     #[test]
     fn plain_patterns_are_marked_whatever_their_case() {
-        assert_eq!(match_ranges("let todo = TODO;", "TODO"), [11..15]);
+        let exact = match_ranges("let todo = TODO;", "TODO");
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0], 11..15);
         assert_eq!(match_ranges("let todo = 1;", "TODO|LET"), [0..3, 4..8]);
         assert!(match_ranges("a.b", "a.+").is_empty());
         assert!(match_ranges("abc", "").is_empty());

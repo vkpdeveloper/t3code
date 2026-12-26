@@ -65,11 +65,16 @@ pub fn view(app: &App, info: &ConnectionInfo) -> El {
     let online = info.environment.as_deref().filter(|id| app.environments.contains_key(*id));
     let label = label(app, info);
     let kind = online.map_or(EnvironmentIcon::Server, |id| machine::kind(app, id));
+    let update = info.environment.as_ref().filter(|_| info.enabled);
+    // A server that restarts to update is expected to be away.
+    let is_updating = update.is_some_and(|id| t3_server_updates::is_running(app, id));
     let (words, wrong) = status(app, info);
+    let wrong = wrong && !is_updating;
     let version = online.and_then(|id| machine::version(app, id));
-    let facts = [Some(transport(app, info)), (!wrong).then(|| words.clone()), version];
+    let is_told = !wrong && !(is_updating && info.status.phase != Phase::Connected);
+    let facts = [Some(transport(app, info)), is_told.then(|| words.clone()), version];
     let facts = facts.into_iter().flatten().collect::<Vec<_>>().join(" · ");
-    let facts = text(facts).font(font::SMALL).color(c.text_muted).truncate().shrink();
+    let facts = text(facts).font(font::SMALL).color(c.text_muted).wrap().shrink().min_w(0.0);
     let unfolded = app.get::<Connections>().unfolded.contains(&*info.id);
     let mut subtitle = row().gap(4.0).items_center().child(facts);
     if online.is_some() {
@@ -100,9 +105,11 @@ pub fn view(app: &App, info: &ConnectionInfo) -> El {
                 .gap(2.0)
                 .child(name)
                 .child(subtitle)
-                .children(problem),
+                .children(problem)
+                .children(update.and_then(|id| t3_server_updates::line(app, id))),
         )
-        .children(retry(app, info))
+        .children(update.and_then(|id| t3_server_updates::action(app, id)))
+        .children((!is_updating).then(|| retry(app, info)).flatten())
         .children(pin(app, info, label))
         .child(power(app, info, label))
         .child(more(app, info, label));
@@ -204,7 +211,7 @@ fn power(app: &App, info: &ConnectionInfo, label: &str) -> El {
     let words = if info.enabled { "Switch off {label}" } else { "Switch on {label}" };
     let words = t(app, words, &[("label", label.into())]);
     let id = info.id.clone();
-    t3_ui::switch(app, &format!("power-{id}"), words, info.enabled, move |app, on, tx| {
+    t3_ui::switch(app, format!("power-{id}"), words, info.enabled, move |app, on, tx| {
         t3_backend::set_enabled(app, tx, &id, on);
         tx.animated();
     })
@@ -268,6 +275,7 @@ fn ask_remove(app: &mut App, tx: &mut Tx, id: String, label: &str) {
         .danger()
         .on_confirm(move |app, tx| {
             t3_backend::remove(app, tx, &id);
+            t3_store::forget_environment(app, tx, &id.as_str().into());
             tx.animated();
         });
     t3_ui::confirm(app, tx, question);

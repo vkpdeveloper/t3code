@@ -193,8 +193,12 @@ fn issue(app: &App, line: &Row, mixed: bool) -> El {
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| select(app, tx, Some(key.clone())))
         .children(selected.then(|| motion::selection(app, "issues", 8.0)))
-        .child(row().h(20.0).items_center().child(state_glyph(app, &issue.state, 14.0)))
-        .child(content.grow(1.0).w(0.0));
+        .child(row().key("state").h(20.0).items_center().child(state_glyph(
+            app,
+            &issue.state,
+            14.0,
+        )))
+        .child(content.key("content").grow(1.0).w(0.0));
     col().w_full().py(1.0).child(if selected { line } else { line.hover_fill(c.hover()) })
 }
 

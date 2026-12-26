@@ -55,10 +55,7 @@ fn live(app: &App, diagnostics: &Diagnostics) -> El {
 }
 
 /// The list without what sits deeper below a folded process.
-fn unfolded<'a>(
-    processes: &'a [LiveProcess],
-    folded: impl Fn(&LiveProcess) -> bool,
-) -> Vec<&'a LiveProcess> {
+fn unfolded(processes: &[LiveProcess], folded: impl Fn(&LiveProcess) -> bool) -> Vec<&LiveProcess> {
     let mut inside = None;
     let mut shown = Vec::new();
     for process in processes {

@@ -39,9 +39,8 @@ pub fn draw(app: &App) {
         });
     let panel = FloatingPlacement::new(Placement::RightStart)
         .gap(6.0)
-        .apply(panel, row_key(target).as_str())
-        .transition(motion::popup(0.0, 0.0));
-    app.popups(|layer| layer.push(panel));
+        .apply(panel, row_key(target).as_str());
+    app.popups(|layer| layer.push(motion::grow_from_anchor(panel)));
 }
 
 fn content(app: &App, target: &ThreadRef) -> Option<El> {
@@ -115,8 +114,8 @@ fn content(app: &App, target: &ThreadRef) -> Option<El> {
 fn model<'a>(app: &'a App, target: &ThreadRef, thread: &Thread) -> Option<(&'a str, String)> {
     let provider = server::provider(app, &target.environment, &thread.provider_instance_id)?;
     let model = &thread.model_selection.model;
-    let known = provider.models.iter().find(|it| *it.slug == **model);
-    let mut label = known.map_or_else(|| model.to_string(), |it| it.name.to_string());
+    let mut label =
+        server::model_name(app, &target.environment, &thread.provider_instance_id, model);
     let same = server::providers(app, &target.environment);
     if same.iter().filter(|it| it.driver == provider.driver).count() > 1 {
         let name = provider.display_name.as_deref().unwrap_or(&provider.instance_id);

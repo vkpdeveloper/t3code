@@ -5,6 +5,7 @@
 mod actions;
 mod drafts;
 mod drag;
+mod drop_files;
 mod frame;
 mod headings;
 mod list;
@@ -28,6 +29,7 @@ use state::Sidebar;
 pub fn register(app: &mut App) {
     let sidebar = Sidebar::load(app);
     app.insert(sidebar);
+    app.insert(t3_sidebar_row::WatchWithBot(t3_bots::watch_item));
     app.fill(Slot::Sidebar, view::sidebar);
     app.on::<Navigate>(|app, tx, Navigate(route)| navigate::on_navigate(app, tx, route));
     app.on::<ShellChanged>(|app, tx, ShellChanged(environment)| {
@@ -44,7 +46,8 @@ pub fn register(app: &mut App) {
             select::toggle(app, tx, &it.thread);
         }
     });
-    app.on::<Leaving>(|app, tx, it| actions::on_leaving(app, tx, &it.threads, it.how));
+    app.on::<Leaving>(|app, tx, it| actions::on_leaving(app, tx, &it.0));
+    app.on::<t3_sidebar_row::ThreadChange>(actions::offer_undo);
     app.on::<SelectionMenu>(|app, tx, it| menus::open_selection(app, tx, it.point));
     t3_sidebar_chrome::provide_results(app, |app| {
         view::found(app).threads.iter().map(|found| found.thread.clone()).collect()

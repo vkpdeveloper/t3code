@@ -6,12 +6,12 @@ use serde_json::Value;
 use t3_core::intent::{Navigate, OpenPanel, Panel};
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::{Arg, t};
-use t3_store::Store;
+use t3_store::{Store, saved_secrets};
 use t3_ui::{Icon, Popover, file_icon, font, icon, open_link, pull_request_mark, toggle};
 
 use crate::note::{Note, kind};
 use crate::preview::open_file;
-use crate::text::{FileKind, Reference, field, replace_references};
+use crate::text::{FileKind, Reference, fenced, field, replace_references};
 use crate::viewer::{Media, open_media, thumbnail};
 
 /// The address a chip has inside the markdown, followed by its number.
@@ -131,10 +131,12 @@ pub(crate) fn prepare(note: &Note, gallery: &[Media]) -> (String, Vec<Chip>, Vec
         records.push(record);
         add(chip(note, reference, record, gallery))
     });
-    let markdown = with_skills(note, markdown, |found| {
+    let mut other = |found| {
         records.push(None);
         add(found)
-    });
+    };
+    let markdown = with_secrets(note.app, markdown, &mut other);
+    let markdown = with_skills(note, markdown, other);
     for (chip, record) in chips.iter().zip(records) {
         if matches!(chip.press, Press::Details) {
             Popover::new(&chip.key).label(&chip.label).width(400.0).build_beside(
@@ -155,6 +157,32 @@ fn escaped(label: &str) -> String {
         }
         out.push(letter);
     }
+    out
+}
+
+/// Turns each key the person had stored into a chip with its name.
+fn with_secrets(app: &App, markdown: String, mut add: impl FnMut(Chip) -> String) -> String {
+    let secrets = saved_secrets(&markdown);
+    if secrets.is_empty() {
+        return markdown;
+    }
+    let fences = fenced(&markdown);
+    let help = "Kept out of chat, in a private file this agent's commands can read for 24 hours";
+    let mut out = String::with_capacity(markdown.len());
+    let mut from = 0;
+    for secret in secrets {
+        if fences.iter().any(|fence| fence.contains(&secret.range.start)) {
+            continue;
+        }
+        let glyph = Glyph::Icon(Icon::Lock, Some(app.colors.success));
+        out.push_str(&markdown[from..secret.range.start]);
+        out.push_str(&add(Chip {
+            help: Some(t(app, help, &[])),
+            ..plain(glyph, &secret.name, Press::Nothing)
+        }));
+        from = secret.range.end;
+    }
+    out.push_str(&markdown[from..]);
     out
 }
 

@@ -5,6 +5,9 @@ use rune::{Spring, SpringPair, Transition, Vec2};
 
 /// Buttons, switches and selection indicators.
 pub const CONTROL: Spring = Spring::new(0.24, 0.12);
+/// The sidebar's rows and the highlight that follows the open one. Quick, because they move while
+/// the person is reading or about to press them.
+pub const ROWS: Spring = Spring::new(0.18, 0.0);
 /// Rows and panes making room for each other.
 pub const LAYOUT: Spring = Spring::new(0.34, 0.06);
 /// Menus, popovers, dialogs and toasts: a little life going in, none going out.

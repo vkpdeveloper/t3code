@@ -241,13 +241,14 @@ impl TextFile {
 /// Signs an address for the file and shows it by its kind.
 fn address(app: &mut App, key: &FileKey, request: u64, kind: Kind) {
     let Some(file) = current(app, key, request) else { return };
-    let (thread, path) = (file.thread.clone(), key.absolute());
+    let thread = file.thread.clone();
     let purpose = match kind {
         Kind::Image | Kind::Audio | Kind::Video => Purpose::Show,
         _ => Purpose::Attachment,
     };
-    let key = key.clone();
-    asset::create(app, &thread, &path, purpose, move |app, _, asset| {
+    let target = key.clone();
+    asset::create(app, &thread, key, purpose, move |app, _, asset| {
+        let key = target;
         let asset = match asset {
             Ok(asset) => asset,
             Err(error) => {

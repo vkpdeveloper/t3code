@@ -82,7 +82,7 @@ mod tests {
     fn every_way_of_recording_an_edit_reads_as_a_diff() {
         let hunk = "@@ -1,2 +1,2 @@\n-old\n+new\n same\n";
         assert_eq!(edit("completed", "update", hunk), (1, 1, None));
-        let whole = format!("--- a/a.ts\n+++ b/a.ts\n{hunk}{}", &CUT[..]);
+        let whole = format!("--- a/a.ts\n+++ b/a.ts\n{hunk}{}", CUT);
         assert_eq!(edit("completed", "", &whole), (1, 1, None));
         assert_eq!(edit("completed", "add", "--- one\ntwo\n"), (2, 0, None));
         assert_eq!(edit("completed", "delete", "one\ntwo\n"), (0, 2, None));

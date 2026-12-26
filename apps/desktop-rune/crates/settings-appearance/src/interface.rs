@@ -165,26 +165,29 @@ pub(crate) fn section(app: &App) -> El {
         now.chat_width,
         |s, value| s.chat_width = value,
     ));
-    let html = setting(
-        app,
-        "html-preview-width",
-        "HTML preview width",
-        "Let HTML previews in a chat grow wider than its messages, which stay centered.",
-        now.html_preview_width != default.html_preview_width,
-        |s, d| s.html_preview_width = d.html_preview_width,
-    )
-    .control(choice(
-        app,
-        "html-preview-width",
-        "HTML preview width",
-        vec![
-            (HtmlPreviewWidth::Chat, t(app, "Match chat (default)", &[])),
-            (HtmlPreviewWidth::Wide, width("Wide")),
-            (HtmlPreviewWidth::Full, width("Full")),
-        ],
-        now.html_preview_width,
-        |s, value| s.html_preview_width = value,
-    ));
+    let html = cfg!(target_os = "macos").then(|| {
+        setting(
+            app,
+            "html-preview-width",
+            "HTML preview width",
+            "Let HTML previews in a chat grow wider than its messages, which stay centered.",
+            now.html_preview_width != default.html_preview_width,
+            |s, d| s.html_preview_width = d.html_preview_width,
+        )
+        .control(choice(
+            app,
+            "html-preview-width",
+            "HTML preview width",
+            vec![
+                (HtmlPreviewWidth::Chat, t(app, "Match chat (default)", &[])),
+                (HtmlPreviewWidth::Wide, width("Wide")),
+                (HtmlPreviewWidth::Full, width("Full")),
+            ],
+            now.html_preview_width,
+            |s, value| s.html_preview_width = value,
+        ))
+        .build(app)
+    });
     let effort = setting(
         app,
         "effort-display",
@@ -220,7 +223,7 @@ pub(crate) fn section(app: &App) -> El {
         .row(contrast.build(app))
         .row(shared.build(app))
         .row(chat.build(app))
-        .row(html.build(app))
+        .rows(html)
         .row(details::row(app))
         .row(row_layout::setting(app))
         .row(effort.build(app))

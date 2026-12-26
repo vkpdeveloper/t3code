@@ -25,17 +25,26 @@ const MOST_THREADS: usize = 4;
 
 pub fn view(app: &App, machine: &Machine) -> El {
     let entry = &machine.entry;
+    let is_server = is_server(machine);
     let card = settings_card(app)
         .gap(16.0)
         .padding(16.0)
         .child(heading(app, machine))
-        .children(notes(app, machine))
-        .children(vitals(entry, &machine.health).map(|vitals| vital_row(app, vitals)));
+        .children(notes(app, machine).map(|notes| notes.key("notes")))
+        .children(is_server.then(|| t3_server_updates::line(app, &entry.environment)).flatten())
+        .children(
+            vitals(entry, &machine.health).map(|vitals| vital_row(app, vitals).key("vitals")),
+        );
     if entry.is_own() && entry.reachable {
-        card.child(running_here(app, &entry.environment))
+        card.child(running_here(app, &entry.environment).key("running"))
     } else {
         card
     }
+}
+
+/// A server this app is connected to, not something another one reaches.
+fn is_server(machine: &Machine) -> bool {
+    machine.entry.kind == EntryKind::Environment && machine.entry.is_own()
 }
 
 fn tile(app: &App, machine: &Machine) -> El {
@@ -91,7 +100,9 @@ fn heading(app: &App, machine: &Machine) -> El {
         .build(app)
         .label(t!(app, "Details for {name}", name = &entry.label));
     // The buttons are taller than the line they sit on.
-    let buttons = row().h(20.0).items_center().child(details);
+    let update =
+        is_server(machine).then(|| t3_server_updates::action(app, &entry.environment)).flatten();
+    let buttons = row().h(20.0).gap(4.0).items_center().children(update).child(details);
     let buttons = buttons.children(options(app, machine));
     let words =
         col()

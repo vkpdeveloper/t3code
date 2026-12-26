@@ -108,7 +108,7 @@ pub fn view(app: &App, _cx: &mut Cx<App>) -> El {
     page(sections)
 }
 
-fn stored(chord: &KeyEvent, tx: &Tx) -> Option<KeyShortcut> {
+pub(super) fn stored(chord: &KeyEvent, tx: &Tx) -> Option<KeyShortcut> {
     let mods = chord.mods;
     if !(mods.cmd || mods.ctrl || mods.alt || mods.shift || mods.logo) {
         // Without a modifier it would take that key from every app.

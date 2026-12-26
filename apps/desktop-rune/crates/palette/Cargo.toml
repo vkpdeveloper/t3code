@@ -12,6 +12,7 @@ serde_json = { workspace = true }
 t3-core = { path = "../core" }
 t3-bots = { path = "../bots" }
 t3-images = { path = "../images" }
+t3-sidebar-row = { path = "../sidebar-row" }
 t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
@@ -23,6 +24,15 @@ t3-model-picker = { path = "../model-picker" }
 t3-desktop = { path = "../desktop" }
 # Reads new thread links. Same revision as the workspace's rune.
 rune-url = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
+t3-sidebar-chrome = { path = "../sidebar-chrome" }
+t3-pets = { path = "../pets" }
+t3-settings-general = { path = "../settings-general" }
+t3-settings-connections = { path = "../settings-connections" }
+t3-settings-appearance = { path = "../settings-appearance" }
 
 [dev-dependencies]
-t3-settings-appearance = { path = "../settings-appearance" }
+t3-queue = { path = "../queue" }
+t3-requests = { path = "../requests" }
+t3-composer-menus = { path = "../composer-menus" }
+t3-machines = { path = "../machines" }
+t3-settings-tools = { path = "../settings-tools" }

@@ -250,7 +250,7 @@ fn recorded(app: &mut App, tx: &mut Tx, id: u64, event: microphone::Event) {
             }
             levels.push_back(level);
         }
-        microphone::Event::Failed(why) => return fail(app, id, &why),
+        microphone::Event::Failed(why) => fail(app, id, &why),
         microphone::Event::Finished(samples) => {
             session.samples = samples;
             if session.samples.is_empty() {
@@ -274,7 +274,7 @@ fn streamed(app: &mut App, tx: &mut Tx, id: u64, event: stream::Event) {
         stream::Event::Text(preview) => session.preview = preview,
         stream::Event::Done(Ok(transcript)) => {
             session.live = None;
-            return finish(app, tx, id, transcript);
+            finish(app, tx, id, transcript)
         }
         stream::Event::Done(Err(_)) => {
             // The whole recording is still here, so it is sent the slower way.
@@ -300,7 +300,7 @@ pub fn stop(app: &mut App) {
             }
         }
         // Released before the microphone opened: there is nothing to transcribe.
-        Phase::Preparing => return end(app),
+        Phase::Preparing => end(app),
         _ => {}
     }
 }

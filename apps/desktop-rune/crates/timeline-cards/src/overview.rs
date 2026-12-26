@@ -5,7 +5,32 @@ use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use t3_store::{Relationship, Run, Status, Subagent, Thread, Timestamp, Workflow, WorkflowAgent};
+use t3_core::ThreadRef;
+use t3_store::{
+    Relationship, Run, Status, Store, Subagent, Thread, Timestamp, Workflow, WorkflowAgent,
+};
+
+/// A request can outlive the run. Stop and timing still use the actual run state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AgentStatus {
+    NeedsApproval,
+    NeedsInput,
+    Run(Status),
+}
+
+impl AgentStatus {
+    pub fn of(thread: Option<&Thread>, status: Status) -> Self {
+        match thread.filter(|thread| !thread.is_provider_subagent()) {
+            Some(thread) if thread.wants_approval() => Self::NeedsApproval,
+            Some(thread) if thread.wants_input() => Self::NeedsInput,
+            _ => Self::Run(status),
+        }
+    }
+
+    pub fn needs_user(self) -> bool {
+        !matches!(self, Self::Run(_))
+    }
+}
 
 /// One agent in the list.
 pub(crate) struct Agent<'a> {
@@ -16,9 +41,10 @@ pub(crate) struct Agent<'a> {
     pub thread_id: Option<&'a str>,
     /// Its thread started again since the record ended, so the record's report is out of date.
     pub restarted: bool,
-    pub status: Status,
+    pub status: AgentStatus,
     pub active: bool,
     pub subtree_active: bool,
+    needs_user: bool,
     pub child_count: usize,
     pub started: Option<Timestamp>,
     pub ended: Option<Timestamp>,
@@ -26,8 +52,8 @@ pub(crate) struct Agent<'a> {
     recent: i64,
 }
 
-impl Agent<'_> {
-    pub fn workflow(&self) -> Option<&Workflow> {
+impl<'a> Agent<'a> {
+    pub fn workflow(&self) -> Option<&'a Workflow> {
         self.record.filter(|record| record.remote_child.is_none())?.workflow.as_ref()
     }
 }
@@ -42,6 +68,7 @@ pub(crate) struct Overview<'a> {
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Counts {
+    pub waiting: usize,
     pub working: usize,
     pub done: usize,
     pub failed: usize,
@@ -50,18 +77,20 @@ pub(crate) struct Counts {
 }
 
 impl Counts {
-    fn add(&mut self, status: Status) {
+    fn add(&mut self, status: AgentStatus) {
+        use AgentStatus::*;
         *match status {
-            Status::Pending | Status::Running | Status::Waiting => &mut self.working,
-            Status::Completed => &mut self.done,
-            Status::Failed => &mut self.failed,
-            Status::Idle => &mut self.idle,
+            NeedsInput | NeedsApproval => &mut self.waiting,
+            Run(Status::Pending | Status::Running | Status::Waiting) => &mut self.working,
+            Run(Status::Completed) => &mut self.done,
+            Run(Status::Failed) => &mut self.failed,
+            Run(Status::Idle) => &mut self.idle,
             _ => &mut self.stopped,
         } += 1;
     }
 
     pub fn total(&self) -> usize {
-        self.working + self.done + self.failed + self.stopped + self.idle
+        self.waiting + self.working + self.done + self.failed + self.stopped + self.idle
     }
 }
 
@@ -110,7 +139,7 @@ pub(crate) fn restart(record: &Subagent, thread: &Thread) -> Option<Restart> {
 }
 
 /// Whether `a` rather than `b` shows the state of the thread both were given to.
-fn is_newer(a: &Subagent, b: &Subagent) -> bool {
+pub(crate) fn is_newer(a: &Subagent, b: &Subagent) -> bool {
     let rank = |record: &Subagent| match plain_status(record.status) {
         Status::Pending => 1,
         status if status.is_active() => 2,
@@ -137,6 +166,7 @@ struct Tree<'a> {
 }
 
 struct Builder<'a> {
+    store: &'a Store,
     threads: HashMap<&'a str, &'a Thread>,
     by_parent: HashMap<&'a str, Vec<&'a Thread>>,
     entries: Vec<Entry<'a>>,
@@ -146,6 +176,7 @@ struct Builder<'a> {
 }
 
 pub(crate) fn overview<'a>(
+    store: &'a Store,
     root: &'a str,
     runs: &[Run],
     records: &'a [Subagent],
@@ -179,6 +210,7 @@ pub(crate) fn overview<'a>(
     }
 
     let mut builder = Builder {
+        store,
         threads: HashMap::new(),
         by_parent: HashMap::new(),
         entries: Vec::new(),
@@ -215,14 +247,16 @@ pub(crate) fn overview<'a>(
     let mut counts = Counts::default();
     for tree in &mut trees {
         let Some(workflow) = tree.agent.workflow() else { continue };
-        let working = member_threads(workflow)
-            .filter_map(|id| builder.threads.get(id))
-            .map(|thread| thread_status(thread))
-            .find(|status| status.is_active());
-        let below = member_threads(workflow)
-            .filter_map(|id| under_members.get(id))
-            .any(|agents: &Vec<Agent>| agents.iter().any(|agent| agent.subtree_active));
-        tree.agent.subtree_active |= working.is_some() || below;
+        for id in member_threads(workflow) {
+            if let Some(thread) = builder.threads.get(id) {
+                tree.agent.subtree_active |= thread_status(thread).is_active();
+                tree.agent.needs_user |= AgentStatus::of(Some(thread), thread.status).needs_user();
+            }
+            for child in under_members.get(id).into_iter().flatten() {
+                tree.agent.subtree_active |= child.subtree_active;
+                tree.agent.needs_user |= child.needs_user;
+            }
+        }
     }
     let agents = flatten(trees);
     agents
@@ -245,9 +279,11 @@ fn member_threads(workflow: &Workflow) -> impl Iterator<Item = &str> {
     workflow.agents.iter().filter_map(|agent| agent.child_thread_id.as_deref())
 }
 
-/// Working agents first, then the latest.
+/// Requests first, then working agents, then the latest.
 fn in_order(a: &Agent, b: &Agent) -> Ordering {
-    (b.subtree_active.cmp(&a.subtree_active))
+    b.needs_user
+        .cmp(&a.needs_user)
+        .then(b.subtree_active.cmp(&a.subtree_active))
         .then(b.recent.cmp(&a.recent))
         .then_with(|| a.key.cmp(&b.key))
 }
@@ -354,29 +390,14 @@ impl<'a> Builder<'a> {
         launcher: Option<&str>,
     ) -> Tree<'a> {
         self.visited.extend(thread_id);
-        let thread = thread_id.and_then(|id| self.threads.get(id).copied());
-        let restart = record.zip(thread).and_then(|(record, thread)| restart(record, thread));
-        let status = match (&restart, record, thread) {
-            (Some(restart), ..) => restart.status,
-            (None, Some(record), _) => plain_status(record.status),
-            (None, None, Some(thread)) => thread_status(thread),
-            (None, None, None) => Status::Idle,
-        };
-        let active = status.is_active();
-        let (started, ended) = match (&restart, record, thread) {
-            (Some(restart), ..) => (restart.started, restart.ended),
-            (None, Some(record), _) => (record.started_at, record.completed_at),
-            (None, None, Some(thread)) if active => (thread.activity_run_started_at, None),
-            (None, None, Some(thread)) => (
-                thread.latest_run_started_at.or(Some(thread.created_at)),
-                thread.latest_run_completed_at,
-            ),
-            (None, None, None) => (None, None),
-        };
-        let ended = ended.filter(|_| !active);
-        let recorded = record.map(|record| record.updated_at);
-        let changed = thread.map(|thread| thread.updated_at);
-
+        let thread = thread_id.and_then(|id| self.threads.get(id).copied()).or_else(|| {
+            let remote = record?.remote_child.as_ref()?;
+            let child = ThreadRef {
+                environment: remote.environment_id.clone(),
+                thread: remote.thread_id.clone(),
+            };
+            self.store.thread(&child).map(|it| &**it)
+        });
         let launched = launcher.and_then(|launcher| self.launched.get(launcher)).cloned();
         let mut children: Vec<Tree> = launched
             .into_iter()
@@ -386,27 +407,64 @@ impl<'a> Builder<'a> {
         if let Some(thread) = thread_id {
             children.extend(self.children_of(thread, depth + 1));
         }
-        let agent = Agent {
-            key,
-            depth,
-            record,
-            thread,
-            thread_id,
-            restarted: restart.is_some(),
-            status,
-            active,
-            subtree_active: active || children.iter().any(|child| child.agent.subtree_active),
-            child_count: children.len(),
-            started,
-            ended,
-            updated: changed.or(ended).or(recorded).or(started),
-            recent: [started, ended, recorded, changed]
-                .into_iter()
-                .flatten()
-                .max()
-                .map_or(0, |at| at.0),
-        };
+        let mut agent = agent(key, depth, thread_id, thread, record);
+        agent.child_count = children.len();
+        agent.subtree_active |= children.iter().any(|child| child.agent.subtree_active);
+        agent.needs_user |= children.iter().any(|child| child.agent.needs_user);
         Tree { agent, children }
+    }
+}
+
+pub(crate) fn agent<'a>(
+    key: String,
+    depth: usize,
+    thread_id: Option<&'a str>,
+    thread: Option<&'a Thread>,
+    record: Option<&'a Subagent>,
+) -> Agent<'a> {
+    let restart = record.zip(thread).and_then(|(record, thread)| restart(record, thread));
+    let status = match (&restart, record, thread) {
+        (Some(restart), ..) => restart.status,
+        (None, Some(record), _) => plain_status(record.status),
+        (None, None, Some(thread)) => thread_status(thread),
+        (None, None, None) => Status::Idle,
+    };
+    let active = status.is_active();
+    let (started, ended) = match (&restart, record, thread) {
+        (Some(restart), ..) => (restart.started, restart.ended),
+        (None, Some(record), _) => (record.started_at, record.completed_at),
+        (None, None, Some(thread)) if active => (thread.working_since(), None),
+        (None, None, Some(thread)) => (
+            thread.latest_run_started_at.or(Some(thread.created_at)),
+            thread.latest_run_completed_at,
+        ),
+        (None, None, None) => (None, None),
+    };
+    let status = AgentStatus::of(thread, status);
+    let ended = ended.filter(|_| !active);
+    let recorded = record.map(|record| record.updated_at);
+    let changed = thread.map(|thread| thread.updated_at);
+
+    Agent {
+        key,
+        depth,
+        record,
+        thread,
+        thread_id,
+        restarted: restart.is_some(),
+        status,
+        active,
+        subtree_active: active,
+        needs_user: status.needs_user(),
+        child_count: 0,
+        started,
+        ended: ended.filter(|_| !status.needs_user()),
+        updated: changed.or(ended).or(recorded).or(started),
+        recent: [started, ended, recorded, changed]
+            .into_iter()
+            .flatten()
+            .max()
+            .map_or(0, |at| at.0),
     }
 }
 
@@ -525,9 +583,10 @@ mod tests {
             record(json!({ "id": "1", "childThreadId": "t", "status": "running" })),
             record(json!({ "id": "2", "childThreadId": "t", "updatedAt": "2026-01-02T00:00:00Z" })),
         ];
-        let found = overview("root", &[], &records, [].iter());
+        let store = Store::default();
+        let found = overview(&store, "root", &[], &records, [].iter());
         assert_eq!(listed(&found), [("thread:t", 0)]);
-        assert_eq!(found.agents[0].status, Status::Running);
+        assert_eq!(found.agents[0].status, AgentStatus::Run(Status::Running));
     }
 
     #[test]
@@ -541,11 +600,52 @@ mod tests {
         ];
         let threads =
             [thread(json!({ "id": "t1" })), thread(json!({ "id": "t2", "parent": "t1" }))];
-        let found = overview("root", &[], &records, threads.iter());
+        let store = Store::default();
+        let found = overview(&store, "root", &[], &records, threads.iter());
         let expected =
             [("subagent:native", 0), ("subagent:helper", 1), ("thread:t1", 0), ("thread:t2", 1)];
         assert_eq!(listed(&found), expected);
         assert_eq!(found.counts, Counts { working: 1, done: 2, idle: 1, ..Counts::default() });
+    }
+
+    #[test]
+    fn an_approval_in_a_nested_agent_moves_its_whole_team_ahead_of_running_agents() {
+        let threads = [
+            thread(json!({"id":"running","status":"running"})),
+            thread(json!({"id":"parent"})),
+            thread(json!({"id":"child","parent":"parent", "pendingRuntimeRequest": {
+                "id":"request", "kind":"command", "createdAt":"2026-01-01T00:00:00Z", "blocking":true
+            }})),
+        ];
+        let store = Store::default();
+        let found = overview(&store, "root", &[], &[], threads.iter());
+        assert_eq!(
+            listed(&found),
+            [("thread:parent", 0), ("thread:child", 1), ("thread:running", 0)]
+        );
+    }
+
+    #[test]
+    fn an_open_request_outlives_a_stopped_run_without_restarting_it() {
+        let store = Store::default();
+        let records = [record(json!({"childThreadId":"t","status":"interrupted"}))];
+        for (kind, expected) in
+            [("user_input", AgentStatus::NeedsInput), ("command", AgentStatus::NeedsApproval)]
+        {
+            let threads = [thread(json!({
+                "status":"interrupted", "pendingRuntimeRequest": {
+                    "id":"request","kind":kind,"createdAt":"2026-01-01T00:00:00Z","userOnly":true
+                }
+            }))];
+            let found = overview(&store, "root", &[], &records, threads.iter());
+            assert_eq!(found.agents[0].status, expected);
+            assert!(!found.agents[0].active);
+            assert_eq!(found.counts, Counts { waiting: 1, ..Counts::default() });
+            assert_eq!(found.counts.total(), 1);
+        }
+        let answered = [thread(json!({"status":"interrupted"}))];
+        let found = overview(&store, "root", &[], &records, answered.iter());
+        assert_eq!(found.counts, Counts { stopped: 1, ..Counts::default() });
     }
 
     #[test]
@@ -554,7 +654,9 @@ mod tests {
             vec![serde_json::from_value(json!({ "id": "r", "status": "rolled_back" })).unwrap()];
         let records = [record(json!({ "runId": "r", "childThreadId": "t" }))];
         let threads = [thread(json!({ "id": "t" }))];
-        assert!(overview("root", &runs, &records, threads.iter()).agents.is_empty());
+        assert!(
+            overview(&Store::default(), "root", &runs, &records, threads.iter()).agents.is_empty()
+        );
     }
 
     #[test]
@@ -564,7 +666,8 @@ mod tests {
             "id": "t", "activityRunStatus": "running",
             "activityRunStartedAt": "2026-01-01T00:01:00Z",
         }))];
-        let found = overview("root", &[], &records, threads.iter());
+        let store = Store::default();
+        let found = overview(&store, "root", &[], &records, threads.iter());
         let agent = &found.agents[0];
         assert!(agent.restarted && agent.active && agent.ended.is_none());
     }
@@ -575,7 +678,7 @@ mod tests {
             record(json!({ "id": id, "origin": "provider_native", "parentNodeId": parent }))
         };
         let records = [native("a", "b"), native("b", "a")];
-        assert_eq!(overview("root", &[], &records, [].iter()).agents.len(), 2);
+        assert_eq!(overview(&Store::default(), "root", &[], &records, [].iter()).agents.len(), 2);
     }
 
     #[test]

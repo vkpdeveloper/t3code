@@ -205,12 +205,27 @@ fn contents(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, shown: &Tabs) -> El
 
 fn body(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, surface: &Surface) -> El {
     match surface {
+        Surface::FromChat { surface: inner, .. } => {
+            let source = surface.source().unwrap();
+            let content = body(app, cx, &source, inner);
+            if !matches!(**inner, Surface::Diff) {
+                return content;
+            }
+            let closed = source.clone();
+            col()
+                .w_full()
+                .h_full()
+                .on_mount(move |app: &mut App, _: &mut Tx| t3_store::open_thread(app, &source))
+                .on_unmount(move |app: &mut App, _: &mut Tx| t3_store::close_thread(app, &closed))
+                .child(content)
+        }
         Surface::Diff => t3_diff::panel(app, cx, thread),
         Surface::Files => t3_files::panel(app, cx, thread),
         Surface::File { path } => t3_file_preview::panel(app, cx, thread, path),
         Surface::Browser => t3_preview::panel(app, cx, thread),
         Surface::Device => t3_device::panel(app, cx, thread),
         Surface::Terminal => t3_terminal::panel(app, cx, thread),
+        Surface::WorkflowRun { environment, run } => t3_workflows::panel(app, cx, environment, run),
         Surface::LinkedItems => linked::panel(app, thread),
         Surface::Subagents => subagents::panel(app, cx, thread),
         Surface::Thread { environment, thread: child } => {

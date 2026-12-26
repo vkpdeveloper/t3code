@@ -171,6 +171,7 @@ records! {
         stack_actions: bool,
         stack_auto_merge: bool,
         labels: bool,
+        artifacts: bool,
     }
     Permissions {
         stack_rebase: bool,
@@ -279,6 +280,16 @@ records! {
         is_applied: bool,
     }
     Candidates { candidates: Vec<Candidate>, truncated: bool, }
+    Artifact {
+        number: u64,
+        name: String,
+        author: Option<String>,
+        commit_sha: Option<String>,
+        markdown: Option<String>,
+        html_updated_at: Option<String>,
+    }
+    /// One page of them. `html` is there when one of them was asked for.
+    Artifacts { items: Vec<Artifact>, has_next_page: bool, html: Option<String>, }
     LinkedThread { id: String, title: String, archived_at: Option<String>, }
     LinkedThreads { threads: Vec<LinkedThread>, }
 }

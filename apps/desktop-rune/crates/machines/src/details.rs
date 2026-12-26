@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use rune::{El, Tx, col, el, row, text};
 use serde_json::{Value, json};
-use t3_core::{App, EnvironmentId};
+use t3_core::{App, EnvironmentId, Route, intent::Navigate};
 use t3_prefs::{now_ms, t, t_in, tr};
 use t3_ui::{Button, ButtonKind, ButtonSize, Dialog, Icon, close, font, is_open, open};
 
@@ -13,7 +13,7 @@ use crate::health::{Level, Severity};
 use crate::live::{Machine, Machines};
 use crate::look::{level_color, level_icon, list_item, severity_color};
 use crate::model::{CacheKind, Card, ProcessGroup, Scope, Slow};
-use crate::state::Entry;
+use crate::state::{Entry, EntryKind};
 use crate::{facts, load, words};
 
 const DIALOG: &str = "machine-details";
@@ -183,6 +183,9 @@ pub fn dialog(app: &App, window_width: f32) {
     Dialog::new(DIALOG, machine.entry.label.clone())
         .width(576.0)
         .build(app, |dialog| dialog.child(View { app, machine, details, window_width }.content()));
+    if is_open(app, DIALOG) {
+        t3_settings_connections::link_dialog(app);
+    }
     let Some(fix) = &details.fix else { return };
     let mut question =
         Dialog::new(CONFIRM, fix.title.clone()).alert().locked(details.running).width(420.0);
@@ -232,6 +235,9 @@ impl View<'_> {
                 .role("alert")
         });
         let mut content = col().w_full().gap(20.0).children(error).child(self.verdict());
+        if entry.kind == EntryKind::Environment {
+            content = content.child(self.links());
+        }
         if let Some(snapshot) = entry.snapshot() {
             let columns = if self.window_width >= 640.0 { 2 } else { 1 };
             let title = t_in(app, "section title, how busy a computer is", "Load", &[]);
@@ -251,6 +257,41 @@ impl View<'_> {
             .children(self.worktrees(slow))
             .children(self.caches(slow))
             .children(facts::list(app, entry))
+    }
+
+    fn links(&self) -> El {
+        let (app, entry) = (self.app, &self.machine.entry);
+        let machines = app.get::<Machines>();
+        let id = &entry.environment;
+        let outgoing = t3_settings_connections::machine_links(app, id);
+        let label =
+            |words| text(words).font(font::ROW).color(app.colors.text_muted).wrap_anywhere();
+        let mut links = col().key("machine-links").w_full().gap(6.0).items_start();
+        if let Some(section) = outgoing {
+            links = links.child(section);
+        } else {
+            for name in machines.linked_to(id) {
+                links = links.child(label(t!(
+                    app,
+                    "Agents here can work on {machine}",
+                    machine = name
+                )));
+            }
+        }
+        for name in machines.linked_from(id) {
+            links =
+                links.child(label(t!(app, "Agents on {machine} can work here", machine = name)));
+        }
+        let manage = Button::new(t!(app, "Manage environments"))
+            .key("machine-manage")
+            .size(ButtonSize::Sm)
+            .ghost()
+            .trail(Icon::ChevronRight)
+            .on_press(|app, tx| {
+                close(app, tx, DIALOG);
+                app.emit(tx, Navigate(Route::Settings("connections")));
+            });
+        links.child(manage.build(app))
     }
 
     /// The button that starts a fix, where this person may and the machine can. `place` tells apart
@@ -296,7 +337,8 @@ impl View<'_> {
                 .children(detail.map(|detail| {
                     text(detail.to_owned()).font(font::SMALL).color(c.text_muted).wrap_anywhere()
                 }));
-            let line = move |fixes: Vec<El>| {
+
+            move |fixes: Vec<El>| {
                 let line = row()
                     .w_full()
                     .gap(10.0)
@@ -309,8 +351,7 @@ impl View<'_> {
                     line.pt(12.0).border_sides([1.0, 0.0, 0.0, 0.0], c.hairline)
                 };
                 list_item(line, index).key(key)
-            };
-            line
+            }
         };
         let list = col().w_full().gap(12.0);
         if health.problems.is_empty() {

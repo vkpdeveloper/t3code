@@ -81,6 +81,11 @@ fn species(pet: &str) -> Option<&'static Species> {
     SPECIES.iter().find(|species| species.id == pet)
 }
 
+/// A built-in pet's sheet, as a PNG.
+pub fn sheet_png(pet: &str) -> Option<&'static [u8]> {
+    species(pet).map(|species| species.sheet)
+}
+
 /// A cell's size and top left in a pet's square, as shares of its side.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Fit {

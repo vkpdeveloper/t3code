@@ -33,7 +33,7 @@ pub fn view(app: &App, at: &BotRef, bot: &Bot) -> El {
     let has_more = !sessions.is_empty() || !helpers.is_empty() || bot.watches_machine();
     let toggle = has_more.then(|| {
         let words = if all { "Show less" } else { "Show all" };
-        text_button(app, "all", &t(app, words, &[]), |app: &mut App, tx: &mut Tx| {
+        text_button(app, "all", t(app, words, &[]), |app: &mut App, tx: &mut Tx| {
             let details = details_mut(app);
             details.all_sessions = !details.all_sessions;
             tx.animated();
@@ -125,8 +125,8 @@ fn watches_machine(app: &App, at: &BotRef) -> El {
 /// A model as its provider names it.
 fn model_label(app: &App, environment: &str, instance: &str, model: &str) -> String {
     let provider = server::provider(app, environment, instance);
-    let listed = provider.and_then(|it| it.models.iter().find(|it| it.slug == model));
-    listed.map_or(model, |it| it.short_name.as_ref().unwrap_or(&it.name)).to_owned()
+    let short = provider.and_then(|it| it.model(model)?.short_name.clone());
+    short.unwrap_or_else(|| server::model_name(app, environment, instance, model))
 }
 
 /// Two lines about a session and what can be done with it.

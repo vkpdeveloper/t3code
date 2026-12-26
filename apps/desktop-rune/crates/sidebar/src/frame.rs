@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use rune::{Cx, El, Tx, col, el};
+use rune::{Anim, Cx, El, Tx, col, el};
 use t3_core::{App, Route};
 use t3_prefs::{t, ui_state};
 use t3_sidebar_chrome::{TOP_BAR_HEIGHT, is_open, toggle};
@@ -61,10 +61,9 @@ pub fn view(app: &App, cx: &Cx<App>, content: El, over: Option<El>) -> El {
         .build(app);
     let mut panel = col()
         .key("sidebar-panel")
-        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .pin(Some(0.0), Some(0.0), None, Some(0.0))
         .w(width)
-        // Pinned to the dock's right side, so opening it for good leaves a peeking panel in place.
-        .offset(if peeking { width } else { 0.0 }, 0.0)
+        .offset(if open || peeking { 0.0 } else { -width }, 0.0)
         .offset_motion(motion::LAYOUT)
         .fill(c.canvas)
         .on_hover_change(hover)
@@ -93,7 +92,9 @@ pub fn view(app: &App, cx: &Cx<App>, content: El, over: Option<El>) -> El {
     });
     el().key("sidebar")
         .h_full()
-        .animated_width(if open { width } else { 0.0 }, motion::LAYOUT)
+        // Move the panel, but give the chat its final width once so text only wraps once.
+        .w(if open { width } else { 0.0 })
+        .frame_motion(Anim::INSTANT)
         .child(panel)
         .children(strip)
         .children(over)

@@ -18,6 +18,8 @@ mod talk;
 mod view;
 mod wire;
 
+pub use sheets::sheet_png;
+
 use rune::Tx;
 use serde_json::Value;
 use t3_core::{App, EnvironmentId};

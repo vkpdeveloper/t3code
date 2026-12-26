@@ -6,7 +6,7 @@ use t3_core::{App, Route};
 use t3_prefs::{server, t, t_in, ui_state};
 use t3_ui::{Button, ButtonSize, Icon, font, icon};
 
-use crate::{history, pressure_view, provider_updates, undo, update};
+use crate::{pressure_view, provider_updates, undo, update};
 
 const HIDDEN: &str = "navigation.hidden";
 
@@ -36,52 +36,25 @@ pub fn set_link_hidden(app: &mut App, tx: &mut Tx, link: &str, hidden: bool) {
 }
 
 pub fn view(app: &App) -> El {
-    let notices: Vec<El> = provider_updates::pill(app).into_iter().chain(warning(app)).collect();
+    let notices = provider_updates::pill(app).into_iter().chain(t3_server_updates::pill(app));
+    let notices: Vec<El> = notices.chain(warning(app)).collect();
     let mut footer = col().w_full().px(10.0).pt(6.0).pb(10.0).gap(6.0);
     if !notices.is_empty() {
         footer = footer.child(col().w_full().gap(8.0).children(notices));
     }
     let account = t3_cloud::sidebar_account(app);
-    // The bots page is a chat, which has the same footer as any other thread.
-    let on_page = matches!(app.route, Route::Page(page) if page != "bots");
-    let links = if on_page { vec![back(app)] } else { links(app) };
     footer.child(
         row()
             .w_full()
             .h(28.0)
             .gap(2.0)
             .center_y()
-            .children(links)
+            .children(links(app))
             .child(undo::view(app).unwrap_or_else(|| el().grow(1.0)))
             .children(pressure_view::button(app))
             .children(update::button(app))
             .children(account),
     )
-}
-
-/// Pages take the place of the thread, so this is the way back to it.
-fn back(app: &App) -> El {
-    let c = &app.colors;
-    let label = t(app, "Back", &[]);
-    row()
-        .key("sidebar-back")
-        .grow(1.0)
-        .w(0.0)
-        .h(28.0)
-        .px(6.0)
-        .gap(8.0)
-        .center_y()
-        .radius(8.0)
-        .hover_group()
-        .hover_fill(c.hover())
-        .role("button")
-        .label(label.clone())
-        .focusable(true)
-        .press_on_return()
-        .focus_ring(1.5, -1.5, c.focus)
-        .on_press(history::leave_page)
-        .child(icon(Icon::ArrowLeft, 16.0).color(c.text_muted).group_color(c.text))
-        .child(text(label).font(font::ROW).color(c.text_muted).group_color(c.text))
 }
 
 fn links(app: &App) -> Vec<El> {

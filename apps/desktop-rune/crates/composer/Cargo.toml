@@ -19,10 +19,12 @@ t3-branch = { path = "../branch" }
 t3-attachments = { path = "../attachments" }
 t3-queue = { path = "../queue" }
 t3-requests = { path = "../requests" }
+t3-server-updates = { path = "../server-updates" }
 t3-machines = { path = "../machines" }
 t3-thread-find = { path = "../thread-find" }
 t3-settings-system = { path = "../settings-system" }
 t3-usage = { path = "../usage" }
+t3-timeline-cards = { path = "../timeline-cards" }
 
 [dev-dependencies]
 t3-rpc = { path = "../rpc" }

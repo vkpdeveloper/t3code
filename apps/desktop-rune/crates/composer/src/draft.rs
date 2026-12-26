@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use crate::markdown::{self, Doc};
 use crate::tokens;
+use t3_requests::pasted::Keys;
 
 pub(crate) struct Draft {
     pub edit: TextEdit,
@@ -19,6 +20,8 @@ pub(crate) struct Draft {
     /// The message shown from the history: its id, and the text as the editor holds it.
     pub recalled: Option<(t3_store::Id, String)>,
     pub unsaved: bool,
+    /// Pasted keys that wait to be stored.
+    pub keys: Keys,
 }
 
 impl Draft {
@@ -30,6 +33,7 @@ impl Draft {
             fresh: false,
             recalled: None,
             unsaved: false,
+            keys: Keys::default(),
         }
     }
 

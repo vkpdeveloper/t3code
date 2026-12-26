@@ -200,7 +200,6 @@ settings! {
         browser_link_target: BrowserLinkTarget = BrowserLinkTarget::System,
         browser_search_engine: BrowserSearchEngine = BrowserSearchEngine::DuckDuckGo,
         browser_custom_search_url: String = String::new(),
-        browser_auto_show_floating_preview: bool = true,
         browser_profiles: Vec<BrowserProfile> = Vec::new(),
         browser_default_profile_id: String = "default".into(),
         #[serde(deserialize_with = "confirm_quit")]
@@ -301,7 +300,6 @@ settings! {
         drift_shortcut: KeyShortcut = KeyShortcut { key: " ".into(), ctrl_key: true, ..KeyShortcut::default() },
         drift_model_selection: Option<ModelSelection> = None,
         word_wrap: bool = true,
-        broadcast_mode: bool = false,
         math_rendering_enabled: bool = false,
         telemetry_tier: TelemetryTier = TelemetryTier::Off,
         #[serde(skip_serializing_if = "Option::is_none")]

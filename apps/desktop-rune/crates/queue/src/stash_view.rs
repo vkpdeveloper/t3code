@@ -19,10 +19,10 @@ pub fn row_key(id: &str) -> String {
 pub fn stash(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let stash = app.get::<Stash>();
     let holder = col().key("stash").w_full();
-    match &stash.open {
+    match stash.open_in(thread) {
         Some(open) => holder.child(panel(app, cx, thread, &stash.entries, open.highlighted)),
         None if stash.entries.is_empty() => holder,
-        None => holder.child(badge(app, stash.entries.len())),
+        None => holder.child(badge(app, thread.clone(), stash.entries.len())),
     }
 }
 
@@ -30,7 +30,7 @@ fn title(app: &App) -> String {
     t_in(app, "noun, saved prompts set aside for later", "Stash", &[])
 }
 
-fn badge(app: &App, count: usize) -> El {
+fn badge(app: &App, thread: ThreadRef, count: usize) -> El {
     let c = &app.colors;
     row()
         .key("stash-badge")
@@ -48,7 +48,7 @@ fn badge(app: &App, count: usize) -> El {
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, 0.0, c.focus)
-        .on_press(|app: &mut App, tx: &mut Tx| stash::toggle_stash(app, tx))
+        .on_press(move |app: &mut App, tx: &mut Tx| stash::toggle_stash(app, tx, &thread))
         .child(icon(Icon::Bookmark, 14.0).color(c.text_faint).group_color(c.text))
         .child(text(title(app)).font(font::SMALL).color(c.text_muted).group_color(c.text))
         .child(t3_ui::motion::number(app, "stash-count", count, font::SMALL, c.text_faint))
@@ -108,6 +108,7 @@ fn panel(
         .children(rows)
         .children(empty);
     let place = thread.clone();
+    let owner = thread.clone();
     col()
         .key(LIST)
         .w_full()
@@ -119,8 +120,8 @@ fn panel(
         .focusable(true)
         .on_key(move |app: &mut App, event: &KeyEvent, tx| key(app, event, tx, &place))
         .on_escape(|app: &mut App, tx| stash::close(app, tx, true))
-        .on_focus_within_change(|app: &mut App, inside, tx| {
-            if !inside {
+        .on_focus_within_change(move |app: &mut App, inside, tx| {
+            if !inside && app.get::<Stash>().open_in(&owner).is_some() {
                 stash::close(app, tx, false);
             }
         })
@@ -131,7 +132,7 @@ fn panel(
 
 fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx, thread: &ThreadRef) -> bool {
     let stash = app.get::<Stash>();
-    let highlighted = stash.open.as_ref().and_then(|open| stash.entries.get(open.highlighted));
+    let highlighted = stash.open_in(thread).and_then(|open| stash.entries.get(open.highlighted));
     let highlighted = highlighted.map(|entry| entry.id.clone());
     let mods = &event.mods;
     let is_plain = !(mods.cmd || mods.ctrl || mods.alt || mods.shift);
@@ -196,9 +197,10 @@ fn line(app: &App, thread: &ThreadRef, entry: &Entry, index: usize, highlighted:
         .on_pointer_move_local(move |app: &mut App, _, tx| stash::highlight(app, tx, index))
         .on_press(move |app: &mut App, tx: &mut Tx| stash::restore(app, tx, &place, &id))
         .children(selection)
-        .child(icon(Icon::FileText, 14.0).color(c.text_faint))
+        .child(icon(Icon::FileText, 14.0).key("icon").color(c.text_faint))
         .child(
             text(snippet)
+                .key("snippet")
                 .font(font::SMALL)
                 .color(c.text_prose)
                 .truncate()
@@ -206,9 +208,9 @@ fn line(app: &App, thread: &ThreadRef, entry: &Entry, index: usize, highlighted:
                 .grow(1.0)
                 .shrink(),
         )
-        .children(pictures)
-        .children(files)
-        .child(text(ago).font(font::SMALL).color(c.text_faint))
+        .children(pictures.map(|it| it.key("pictures")))
+        .children(files.map(|it| it.key("files")))
+        .child(text(ago).key("ago").font(font::SMALL).color(c.text_faint))
         .child(t3_ui::motion::reveal_on_hover(delete, key.clone()))
         .transition(motion::rise())
         .animate_layout()

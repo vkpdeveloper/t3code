@@ -24,9 +24,7 @@ pub fn reveal(app: &mut App, tx: &mut Tx, item: &str) {
     let row = rows.rows.iter().find(|(_, row)| {
         matches!(row, Row::Message(bubble) if &*bubble.item == item || &*bubble.message == item)
     });
-    if let Some((key, _)) = row {
-        tx.scroll_center_in(LIST, key.clone());
-    }
+    scroll_to(app, tx, row.map(|(key, _)| key.clone()));
 }
 
 /// Scrolls to what a run said last, or to why it failed.
@@ -43,8 +41,12 @@ pub fn reveal_run(app: &mut App, tx: &mut Tx, run: &str) {
         Row::Failed(failed) => &*failed.run == run,
         _ => false,
     });
-    match row {
-        Some((key, _)) => tx.scroll_center_in(LIST, key.clone()),
+    scroll_to(app, tx, row.map(|(key, _)| key.clone()));
+}
+
+fn scroll_to(app: &mut App, tx: &mut Tx, key: Option<String>) {
+    match key {
+        Some(key) => tx.scroll_center_in(LIST, key),
         None => {
             let title = t(app, "It is further back in the chat", &[]);
             t3_ui::toast(app, tx, t3_ui::Toast::info(title));

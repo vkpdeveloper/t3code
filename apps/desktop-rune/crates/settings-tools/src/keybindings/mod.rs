@@ -19,7 +19,6 @@ use t3_ui::{Button, ButtonKind, ButtonSize, FieldSize, Icon, SettingsSection, fo
 use crate::common::{failed, muted, page, t};
 use crate::scope;
 use rows::Row;
-use when_editor::Editing;
 
 const PAGE: &str = "keybindings";
 /// Stands in for a row's id while a new shortcut is written.
@@ -41,7 +40,8 @@ struct Keybindings {
     drafts: HashMap<String, Draft>,
     /// The row waiting for a key press.
     recording: Option<String>,
-    editing: Option<Editing>,
+    /// The row whose condition is open for editing.
+    editing: Option<String>,
     /// The new row shows, with the command picked for it so far.
     adding: Option<Option<Arc<str>>>,
     /// The row a save is under way for.
@@ -71,7 +71,12 @@ pub fn register(app: &mut App) {
     app.fill(Slot::Settings(PAGE), view);
     keys::suspend(app, |app, tx| {
         let shown = app.shows(&Route::Settings(PAGE));
-        shown && app.get::<Keybindings>().recording.is_some() && tx.focus_within(row::CAPTURE)
+        shown
+            && app
+                .get::<Keybindings>()
+                .recording
+                .as_deref()
+                .is_some_and(|id| tx.focus_within(&row::field_key(id)))
     });
     app.on::<KeybindingsChanged>(|app, tx, _| {
         let saved = state(app).saving.take();
@@ -123,7 +128,7 @@ fn capture(app: &mut App, id: &str, event: &KeyEvent, tx: &mut Tx) -> bool {
         if let Some(saved) = saved.filter(|saved| saved.unassigned) {
             draft.when = saved.when().cloned();
         }
-        tx.focus_when_shown(row::pill_key(id), true);
+        tx.focus_when_shown(if id == NEW { row::field_key(id) } else { row::pill_key(id) }, true);
         tx.animated();
         return true;
     }
@@ -289,8 +294,9 @@ fn view(app: &App, _: &mut Cx<App>) -> El {
     let mut named = HashSet::new();
     let mut groups: [Vec<El>; labels::GROUPS.len()] = Default::default();
     for row in &*keybindings.rows {
-        let label = labels::command_label(app, &row.command);
-        if rows::matches(row, query, &label, |source| t(app, source, &[])) {
+        let label = keys::command_label(app, &row.command);
+        let web = keys::web_command_label(app, &row.command);
+        if rows::matches(row, query, &[&label, &web], |source| t(app, source, &[])) {
             let line = row::build(app, row, label);
             // Search goes to a command; one with several shortcuts is found at its first.
             let first = named.insert(&row.command);

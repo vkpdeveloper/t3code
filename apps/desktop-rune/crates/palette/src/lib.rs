@@ -18,9 +18,9 @@ mod paths;
 mod rank;
 mod row_view;
 mod search;
-mod settings_table;
 mod snoozes;
 mod state;
+mod themes;
 mod threads;
 mod view;
 
@@ -29,6 +29,7 @@ use t3_core::intent::{Connected, Disconnected, Navigate};
 use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef};
 use t3_store::ShellChanged;
 
+pub use add_project::open_folder;
 pub use link::open_new_thread_link;
 pub use new_thread::{new_thread, new_thread_without_project};
 use state::{Page, Palette, Purpose, open_at, palette, palette_mut, place, refresh};
@@ -49,9 +50,7 @@ pub fn register(app: &mut App) {
         Some(environment) => new_thread_without_project(app, tx, &environment),
         None => open_new_thread_in(app, tx),
     });
-    app.command("theme.select", |app, tx| {
-        app.emit(tx, Navigate(Route::Settings("appearance")));
-    });
+    app.command("theme.select", |app, tx| state::toggle(app, tx, Page::Themes));
     app.command("usage.open", |app, tx| app.emit(tx, Navigate(Route::Page("usage"))));
 
     app.on::<ShellChanged>(|app, _, _| refresh(app, false));

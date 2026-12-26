@@ -43,11 +43,13 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
     let groups = agents::group(agents::allowed(app, environment), settings);
     let projects = welcome::projects_open(app);
     let picks = import::picks(app);
+    let tall = cx.window_height() >= 720.0;
+    let gap = if tall { 24.0 } else { 16.0 };
     let bands =
         col()
             .w_full()
-            .mt(24.0)
-            .gap(24.0)
+            .mt(gap)
+            .gap(gap)
             .child(agents_view::section(app, cx, environment, &groups))
             .children(projects.then(|| import_view::section(app, &picks)).flatten().map(
                 |section| el().key("projects").w_full().transition(motion::rise()).child(section),
@@ -55,17 +57,16 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
             .children(projects.then(|| phone::section(app, environment)).flatten().map(
                 |section| el().key("phone").w_full().transition(motion::rise()).child(section),
             ));
-    let tall = cx.window_height() >= 720.0;
     let column = col()
         .w_full()
         .max_w(COLUMN)
         .min_h(cx.window_height())
         .px(24.0)
-        .pt(if tall { 80.0 } else { 48.0 })
+        .pt(if tall { 80.0 } else { 24.0 })
         .pb(32.0)
         .child(agents_view::headline(app, environment, &groups))
         .child(bands)
-        .child(footer(app, groups.ready > 0, projects, &picks))
+        .child(footer(app, groups.ready > 0, projects, &picks).mt(if tall { 32.0 } else { 20.0 }))
         .child(el().grow(1.0).min_h(48.0))
         .child(telemetry(app, environment));
     let page = el()
@@ -125,7 +126,6 @@ fn footer(app: &App, ready: bool, projects: bool, picks: &Picks) -> El {
         .build(app);
     row()
         .w_full()
-        .mt(32.0)
         .gap(12.0)
         .items_center()
         .flex_wrap()

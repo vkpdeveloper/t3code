@@ -177,7 +177,7 @@ fn facts(app: &App, key: &Key, review: &Review, now: Shape, width: f32) -> El {
     let hidden = review.code.hidden_tests;
     let tests = (hidden > 0 && (loaded || has_next) && width >= WIDE).then(|| {
         let key = key.clone();
-        text_button(app, "pr-code-hidden-tests", &hidden_tests(app, hidden), move |app, _| {
+        text_button(app, "pr-code-hidden-tests", hidden_tests(app, hidden), move |app, _| {
             hide_tests(app, &key, false);
         })
     });
@@ -293,7 +293,9 @@ fn set_split(app: &mut App, tx: &mut Tx, key: &Key, split: bool) {
 }
 
 fn controls(app: &App, key: &Key, review: &Review, now: Shape, width: f32) -> El {
-    let on = |run: Box<dyn Fn(&mut App, &mut Tx, &Key)>| {
+    type Run = Box<dyn Fn(&mut App, &mut Tx, &Key)>;
+
+    let on = |run: Run| {
         let key = key.clone();
         move |app: &mut App, tx: &mut Tx| run(app, tx, &key)
     };

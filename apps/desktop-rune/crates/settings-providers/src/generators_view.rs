@@ -130,7 +130,7 @@ fn back(app: &mut App, tx: &mut Tx) {
 }
 
 /// Edits a field of the open dialog; one that has just closed takes the edit nowhere.
-fn field<'a>(app: &'a mut App, pick: fn(&mut Wizard) -> &mut TextEdit) -> &'a mut TextEdit {
+fn field(app: &mut App, pick: fn(&mut Wizard) -> &mut TextEdit) -> &mut TextEdit {
     let state = app.get_mut::<Generators>();
     let wizard = state.wizard.as_mut().expect("the dialog is never taken away, only replaced");
     wizard.problem = None;
@@ -318,7 +318,9 @@ fn task_row(app: &App, now: &Wizard, task: &'static Task) -> El {
     let note = match tested {
         Some(Some(Err(why))) => Some(error_line(app, why.clone())),
         Some(Some(Ok(()))) => {
-            Some(muted(t!(app, "{model} answered. It works.", model = &selection.model)))
+            let (instance, slug) = (&selection.instance_id, &selection.model);
+            let model = server::model_name(app, &now.env, instance, slug);
+            Some(muted(t!(app, "{model} answered. It works.", model = model)))
         }
         _ => own.is_none().then(|| muted(t!(app, "Follows the text generation model"))),
     };

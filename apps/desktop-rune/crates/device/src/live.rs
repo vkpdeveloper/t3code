@@ -481,7 +481,9 @@ pub fn screenshot(app: &mut App, thread: &ThreadRef) {
         let live = live_mut(app, &of);
         match result {
             Ok(image) => {
-                live.map(|live| live.capturing = false);
+                if let Some(live) = live {
+                    live.capturing = false;
+                }
                 let title = t(app, "Save screenshot", &[]);
                 t3_ui::choose_save_path(tx, &title, &name, move |app, path, tx| {
                     if let Err(error) = std::fs::write(path, image) {

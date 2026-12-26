@@ -1,9 +1,7 @@
 //! Which rows each page has, and what its field says.
 
-use t3_core::Route;
-use t3_core::{App, ThreadRef, intent::Navigate};
+use t3_core::{App, ThreadRef};
 use t3_prefs::t;
-use t3_store::{quiet, snooze};
 use t3_ui::Icon;
 
 use crate::add_project::{self as add, Source};
@@ -27,7 +25,11 @@ pub fn rows(app: &App) -> Vec<Row> {
     match state.page() {
         Page::Root => search::page(app, typed),
         Page::NewThreadIn => list(app, typed, new_thread_in(app)),
-        Page::Bots => list(app, typed, bot_rows(app)),
+        Page::Bots | Page::DesktopBots => {
+            list(app, typed, bot_rows(app, *state.page() == Page::DesktopBots))
+        }
+        Page::Themes => list(app, typed, crate::themes::themes(app)),
+        Page::Appearance => list(app, typed, crate::themes::appearance(app)),
         Page::Snooze(thread) => list(app, typed, snooze_rows(app, thread)),
         Page::Environments => list(app, typed, add::environments(app)),
         Page::Sources(environment) => list(app, typed, add::sources(app, environment)),
@@ -91,14 +93,18 @@ fn new_thread_in(app: &App) -> Group {
     Group::new("in", t(app, "Projects", &[]), items)
 }
 
-fn bot_rows(app: &App) -> Group {
+fn bot_rows(app: &App, desktop: bool) -> Group {
     let mut items = Vec::new();
     for (environment, bots) in &palette(app).bots {
         for bot in &bots.list {
-            let to = ThreadRef { environment: environment.clone(), thread: bot.thread_id.clone() };
-            let key = format!("bot:{environment}:{}", bot.id);
+            let (home, id) = (environment.clone(), bot.id.clone());
+            let key = format!("bot:{environment}:{id}");
             items.push(Item::new(key, &bot.name, Lead::Icon(Icon::Bot), move |app, tx| {
-                app.emit(tx, Navigate(Route::Thread(to.clone())));
+                if desktop {
+                    t3_pets::put_bot_on_desktop(app, tx, &home, &id);
+                } else {
+                    t3_bots::open(app, tx, &home, &id);
+                }
             }));
         }
     }
@@ -112,7 +118,7 @@ fn snooze_rows(app: &App, thread: &ThreadRef) -> Group {
         let (thread, until) = (thread.clone(), choice.until);
         let icon = Lead::Icon(Icon::Clock);
         let mut item = Item::new(format!("snooze:{i}"), choice.label, icon, move |app, tx| {
-            snooze(app, tx, &thread, until, quiet);
+            t3_sidebar_row::snooze(app, tx, std::slice::from_ref(&thread), Some(until));
         });
         item.trail = Some(choice.when);
         item
@@ -151,7 +157,9 @@ pub fn icon(page: &Page) -> Icon {
     match page {
         Page::Root => Icon::Search,
         Page::NewThreadIn => Icon::SquarePen,
-        Page::Bots => Icon::Bot,
+        Page::Bots | Page::DesktopBots => Icon::Bot,
+        Page::Themes => Icon::Palette,
+        Page::Appearance => Icon::Monitor,
         Page::Snooze(_) => Icon::Clock,
         Page::Environments | Page::Sources(_) => Icon::FolderPlus,
         Page::Folder(_, Purpose::AddProject) => Icon::FolderPlus,
@@ -168,7 +176,8 @@ pub fn empty(app: &App) -> String {
     let state = palette(app);
     let text = match state.page() {
         Page::Root if state.typed().starts_with('>') => "No matching actions.",
-        Page::Root if state.searching > 0 => "Searching messages…",
+        Page::Root if state.searching > 0 => "Searching thread messages…",
+        Page::Root if state.search_failed => "Couldn't search thread messages.",
         Page::Folder(environment, purpose) => return browse::empty(app, environment, purpose),
         Page::Repository(_, Source::Url) => "Enter a Git clone URL and press Enter to continue.",
         Page::Repository(..) => "Enter a repository path and press Enter to look it up.",

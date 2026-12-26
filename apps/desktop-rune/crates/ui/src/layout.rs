@@ -73,6 +73,8 @@ pub enum SplitAxis {
     Vertical,
 }
 
+type Resize = Box<dyn Fn(&mut App, f32, bool, &mut Tx)>;
+
 /// The line between two panes that resizes one of them. Place it as a sibling between them.
 ///
 /// ```ignore
@@ -89,7 +91,7 @@ pub struct SplitHandle {
     range: RangeInclusive<f32>,
     after: bool,
     reset: Option<f32>,
-    resize: Option<Box<dyn Fn(&mut App, f32, bool, &mut Tx)>>,
+    resize: Option<Resize>,
 }
 
 impl SplitHandle {

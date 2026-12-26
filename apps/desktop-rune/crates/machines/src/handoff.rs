@@ -14,7 +14,7 @@ use t3_ui::{
     icon, machine_icon, motion, open, toast,
 };
 
-use crate::clone;
+use crate::{clone, workspace};
 
 const DIALOG: &str = "thread-handoff";
 
@@ -78,6 +78,7 @@ fn chosen<'a>(targets: &'a [Target], picked: Option<&Id>) -> Option<&'a Target> 
 pub fn register(app: &mut App) {
     app.insert(Moves::default());
     app.insert(clone::Clones::default());
+    app.insert(workspace::Moving::default());
 }
 
 fn moves_mut(app: &mut App) -> &mut Moves {
@@ -252,16 +253,6 @@ fn machines(app: &App, asking: &Asking, targets: &[Target]) -> El {
         let on = chosen == Some(&target.environment_id);
         let able = target.can_take();
         let pick = target.environment_id.clone();
-        let ring =
-            row()
-                .size(16.0, 16.0)
-                .center()
-                .items_center()
-                .radius(8.0)
-                .border(1.0, if on { c.accent } else { c.border })
-                .children(on.then(|| {
-                    el().size(8.0, 8.0).radius(4.0).fill(c.accent).transition(motion::pop())
-                }));
         let name = row()
             .gap(6.0)
             .items_center()
@@ -270,35 +261,57 @@ fn machines(app: &App, asking: &Asking, targets: &[Target]) -> El {
         let reason = target.reason.clone();
         let reason =
             reason.map(|why| text(why).font(font::SMALL).color(c.text_muted).wrap().w_full());
-        let line = row()
-            .key(format!("handoff-{}", target.environment_id))
-            .w_full()
-            .px(10.0)
-            .py(8.0)
-            .gap(10.0)
-            .items_start()
-            .radius(8.0)
-            .role("radio")
-            .label(target.label.clone())
-            .a11y_selected(on)
-            .child(el().py(2.0).child(ring))
-            .child(col().grow(1.0).w(0.0).gap(2.0).child(name).children(reason));
+        let content = col().w_full().gap(2.0).child(name).children(reason);
+        let key = format!("handoff-{}", target.environment_id);
+        let line = radio_row(app, key, target.label.clone(), (on, able), content);
         if !able {
-            return line.opacity(0.6);
+            return line;
         }
-        line.hover_fill(c.hover())
-            .focusable(true)
-            .press_on_return()
-            .focus_ring(1.5, -1.5, c.focus)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                if let Some(asking) = &mut moves_mut(app).asking {
-                    asking.machine = Some(pick.clone());
-                }
-                tx.animated();
-            })
+        line.on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Some(asking) = &mut moves_mut(app).asking {
+                asking.machine = Some(pick.clone());
+            }
+            tx.animated();
+        })
     });
     let label = t!(app, "Machine to continue on");
     col().w_full().gap(2.0).role("radiogroup").label(label).children(rows)
+}
+
+/// One choice in a dialog's list. The caller adds what a press does.
+pub fn radio_row(
+    app: &App,
+    key: String,
+    label: String,
+    (on, able): (bool, bool),
+    content: El,
+) -> El {
+    let c = &app.colors;
+    let dot = || el().size(8.0, 8.0).radius(4.0).fill(c.accent).transition(motion::pop());
+    let ring = row()
+        .size(16.0, 16.0)
+        .center()
+        .items_center()
+        .radius(8.0)
+        .border(1.0, if on { c.accent } else { c.border })
+        .children(on.then(dot));
+    let line = row()
+        .key(key)
+        .w_full()
+        .px(10.0)
+        .py(8.0)
+        .gap(10.0)
+        .items_start()
+        .radius(8.0)
+        .role("radio")
+        .label(label)
+        .a11y_selected(on)
+        .child(el().py(2.0).child(ring))
+        .child(col().grow(1.0).w(0.0).child(content));
+    if !able {
+        return line.opacity(0.6);
+    }
+    line.hover_fill(c.hover()).focusable(true).press_on_return().focus_ring(1.5, -1.5, c.focus)
 }
 
 pub fn kind<'a>(app: &'a App, environment: &str) -> &'a str {
@@ -479,6 +492,7 @@ fn line(
 pub fn overlay(app: &App, _: &mut Cx<App>) -> El {
     dialog(app);
     clone::dialog(app);
+    workspace::dialog(app);
     el()
 }
 

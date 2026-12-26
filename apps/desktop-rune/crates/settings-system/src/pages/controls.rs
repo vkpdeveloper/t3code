@@ -75,7 +75,7 @@ pub struct Number {
     pub step: f64,
     pub unit: Option<String>,
     /// Asks for a first value: whoever opens it focuses it, steps wait for Return, and Escape runs this.
-    pub cancel: Option<Rc<dyn Fn(&mut App, &mut Tx)>>,
+    pub cancel: Option<t3_ui::Handler>,
     /// The caller saves what was typed when focus leaves.
     pub owned: bool,
     pub change: Change,

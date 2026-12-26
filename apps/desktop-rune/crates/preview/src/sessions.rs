@@ -10,7 +10,10 @@ use t3_prefs::client::BrowserViewport;
 
 pub type TabId = Arc<str>;
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+/// What `runtime` says for a tab this app opened by itself. The server never sends it.
+const WEB_VIEW: &str = "web-view";
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Session {
     pub tab_id: TabId,
@@ -39,9 +42,10 @@ pub struct Reveal {
     pub force: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(tag = "_tag")]
 pub enum Nav {
+    #[default]
     Idle,
     Loading {
         url: String,
@@ -96,6 +100,11 @@ impl Session {
     /// Runs in the server's own browser, which can be shown here. Others live in the Electron app.
     pub fn on_server(&self) -> bool {
         self.runtime.as_deref() == Some("server")
+    }
+
+    /// A tab of this app alone, with the page itself in a web view.
+    pub fn is_own(&self) -> bool {
+        self.runtime.as_deref() == Some(WEB_VIEW)
     }
 
     /// An agent works in this tab without asking for it to be shown.
@@ -158,7 +167,7 @@ impl Tabs {
         let epoch = reply["serverEpoch"].as_str().map(str::to_owned);
         let revision = reply["revision"].as_u64().unwrap_or_default();
         if self.epoch != epoch {
-            self.sessions.clear();
+            self.sessions.retain(Session::is_own);
             self.closing.clear();
         } else if revision < self.revision {
             return;
@@ -171,8 +180,19 @@ impl Tabs {
                 Some(known) if known.updated_at > session.updated_at => known.clone(),
                 _ => session,
             })
+            .chain(self.sessions.iter().filter(|session| session.is_own()).cloned())
             .collect();
         self.settle_active();
+    }
+
+    /// Adds a tab of this app's own and shows it.
+    pub fn open_own(&mut self, session: Session) {
+        self.active = Some(session.tab_id.clone());
+        self.sessions.push(Session { runtime: Some(WEB_VIEW.into()), ..session });
+    }
+
+    pub fn own_mut(&mut self, tab: &str) -> Option<&mut Session> {
+        self.sessions.iter_mut().find(|session| session.is_own() && &*session.tab_id == tab)
     }
 
     /// The answer to a call that opened or changed a tab, which can beat its event here.
@@ -285,7 +305,7 @@ impl Tabs {
         self.settle_active();
     }
 
-    fn remove(&mut self, tab: &TabId) {
+    pub fn remove(&mut self, tab: &TabId) {
         let next = self.after(tab);
         self.sessions.retain(|session| session.tab_id != *tab);
         if self.active.as_ref() == Some(tab) {
@@ -394,6 +414,22 @@ mod tests {
         }));
         tabs.answered(&snapshot("one", 2, json!({})), false);
         assert!(matches!(tabs.active().unwrap().nav_status, Nav::LoadFailed { code: -102, .. }));
+    }
+
+    #[test]
+    fn a_tab_of_the_apps_own_outlives_the_servers_list() {
+        let mut tabs = listed(&[snapshot("one", 1, json!({}))]);
+        let mine = Session { tab_id: "mine".into(), ..Session::default() };
+        tabs.open_own(Session { updated_at: "2026-01-01T00:00:02Z".into(), ..mine });
+        tabs.list(&json!({ "sessions": [], "serverEpoch": "a", "revision": 6 }));
+        assert_eq!((active(&tabs), tabs.visible().count()), (Some("mine"), 1));
+        tabs.list(&json!({
+            "sessions": [snapshot("two", 9, json!({}))], "serverEpoch": "b", "revision": 1,
+        }));
+        assert_eq!((active(&tabs), tabs.visible().count()), (Some("mine"), 2));
+        assert!(tabs.own_mut("two").is_none());
+        tabs.remove(&"mine".into());
+        assert_eq!(active(&tabs), Some("two"));
     }
 
     #[test]

@@ -9,19 +9,14 @@ const LIMIT: usize = 100;
 pub struct History {
     visited: Vec<Route>,
     at: usize,
-    /// The last home or thread, for leaving settings and pages however deep one went.
-    main: Route,
 }
 
 impl History {
     fn new(start: Route) -> Self {
-        Self { visited: vec![start], at: 0, main: Route::Home }
+        Self { visited: vec![start], at: 0 }
     }
 
     fn visit(&mut self, route: &Route) {
-        if matches!(route, Route::Home | Route::Thread(_)) {
-            self.main = route.clone();
-        }
         // Setup screens are not places to come back to.
         if matches!(route, Route::Page("welcome" | "pair")) || self.visited[self.at] == *route {
             return;
@@ -80,12 +75,6 @@ fn step(app: &mut App, tx: &mut Tx, forward: bool) {
     }
 }
 
-/// From settings or a page to the thread or home it was opened from.
-pub fn leave_page(app: &mut App, tx: &mut Tx) {
-    let main = app.get::<History>().main.clone();
-    app.emit(tx, Navigate(main));
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +97,5 @@ mod tests {
         history.visit(&Route::Settings("general"));
         assert_eq!(history.step(true), None);
         assert_eq!(history.step(false), Some(Route::Page("tasks")));
-        assert_eq!(history.main, Route::Home);
     }
 }

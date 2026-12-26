@@ -6,6 +6,7 @@
 mod actions;
 mod forge;
 mod handoff;
+mod link;
 mod logic;
 mod picks;
 mod prompt;
@@ -19,6 +20,7 @@ use t3_core::{App, EnvironmentId};
 use t3_pr_code::{ShowCode, ShowGuide};
 
 use crate::state::{Key, Tab};
+pub use link::{dialog as link_dialog, open as open_link_dialog};
 
 /// Emitted on the pull requests page when another part of a stack is chosen there. Beside a
 /// thread the right panel opens it instead.
@@ -30,6 +32,7 @@ pub struct ShowPullRequest {
 /// Call it after `t3_pr_code::register`, which learns here how to start a thread.
 pub fn register(app: &mut App) {
     state::register(app);
+    app.insert_per_window::<link::Linking>();
     app.on::<ShowCode>(|app, tx, ShowCode { environment, url }| {
         state::show_tab(app, tx, &Key::new(environment, url), Tab::Code);
     });
@@ -63,9 +66,21 @@ pub fn seed(
     state::seed(app, &Key::new(environment, url), detail, activity, stack, threads);
 }
 
-/// What pressing the tab at `index` of Summary, Guide, Timeline and Code does.
+/// The first page of artifacts, with one of them open. Its HTML is what `list` says it is.
+#[doc(hidden)]
+pub fn seed_artifacts(
+    app: &mut App,
+    environment: &EnvironmentId,
+    url: &str,
+    list: serde_json::Value,
+    open: Option<u64>,
+) {
+    state::seed_artifacts(app, &Key::new(environment, url), list, open);
+}
+
+/// What pressing the tab at `index` of Summary, Guide, Timeline, Code and Artifacts does.
 #[doc(hidden)]
 pub fn show(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, url: &str, index: usize) {
-    let tab = [Tab::Summary, Tab::Guide, Tab::Timeline, Tab::Code][index];
+    let tab = [Tab::Summary, Tab::Guide, Tab::Timeline, Tab::Code, Tab::Artifacts][index];
     state::show_tab(app, tx, &Key::new(environment, url), tab);
 }

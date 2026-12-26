@@ -295,7 +295,12 @@ fn clerk_environment() -> Value {
     let social = |name: &str| json!({ "enabled": true, "authenticatable": true, "name": name });
     json!({
         "user_settings": {
-            "social": { "oauth_github": social("GitHub"), "oauth_google": social("Google") },
+            "social": {
+                "oauth_apple": social("Apple"),
+                "oauth_github": social("GitHub"),
+                "oauth_google": social("Google"),
+                "oauth_microsoft": social("Microsoft"),
+            },
             "attributes": { "email_address": { "enabled": true, "used_for_first_factor": true } },
             "sign_up": { "mode": "waitlist" },
         },

@@ -143,38 +143,34 @@ pub fn refresh(app: &mut App, host: &EnvironmentId) {
     });
 }
 
-/// A link as a map shows it.
-pub struct LinkedMachine {
-    pub environment: String,
-    pub label: String,
-    /// How it stands, in words and as a colour.
-    pub words: String,
-    pub color: Color,
+pub fn machine_links(app: &App, environment: &str) -> Option<El> {
+    let host = hosts(app).into_iter().find(|host| &*host.id == environment)?;
+    let id = host.id.clone();
+    let reload = Button::icon(Icon::RefreshCw, t(app, "Reload", &[]))
+        .key(format!("reload-links-{id}"))
+        .size(ButtonSize::Sm)
+        .ghost()
+        .on_press(move |app, _| refresh(app, &id));
+    let buttons =
+        row().items_center().gap(4.0).child(reload.build(app)).children(link_button(app, &host));
+    let section = SettingsSection::new(t(app, "Linked environments", &[])).action(buttons);
+    Some(rows(app, &host, section))
 }
 
-/// What `environment` is linked with, as far as this app may see and has asked.
-pub fn linked_machines(app: &App, environment: &str) -> Vec<LinkedMachine> {
-    let links = app.get::<Connections>().links.by_id.get(environment);
-    let links = links.and_then(|links| links.as_ref().ok()).into_iter().flatten();
-    let now = now_ms();
-    links
-        .map(|link| {
-            let health = link.health(now);
-            let access = link_dialog::access_label(app, &link.access);
-            LinkedMachine {
-                environment: link.environment.clone(),
-                label: link.label.clone(),
-                words: format!("{access} · {}", health.words(app)),
-                color: health.color(app),
-            }
-        })
-        .collect()
-}
-
-pub fn refresh_links(app: &mut App) {
-    for host in hosts(app) {
-        refresh(app, &host.id);
+fn link_button(app: &App, host: &Host) -> Option<El> {
+    if !host.may_link {
+        return None;
     }
+    let id = host.id.clone();
+    Some(
+        Button::new(t_in(app, "verb, links an environment", "Link", &[]))
+            .key(format!("link-{id}"))
+            .kind(ButtonKind::GhostMuted)
+            .size(ButtonSize::Sm)
+            .lead(Icon::Plus)
+            .on_press(move |app, tx| link_dialog::open(app, tx, &id))
+            .build(app),
+    )
 }
 
 pub fn section(app: &App, host: &Host, several: bool) -> El {
@@ -182,16 +178,13 @@ pub fn section(app: &App, host: &Host, several: bool) -> El {
     let title =
         if several { format!("{title} · {}", machine::label(app, &host.id)) } else { title };
     let mut section = SettingsSection::new(title);
-    if host.may_link {
-        let id = host.id.clone();
-        let link = Button::new(t_in(app, "verb, links an environment", "Link", &[]))
-            .key(format!("link-{id}"))
-            .kind(ButtonKind::GhostMuted)
-            .size(ButtonSize::Sm)
-            .lead(Icon::Plus)
-            .on_press(move |app, tx| link_dialog::open(app, tx, &id));
-        section = section.action(link.build(app));
+    if let Some(link) = link_button(app, host) {
+        section = section.action(link);
     }
+    rows(app, host, section)
+}
+
+fn rows(app: &App, host: &Host, mut section: SettingsSection) -> El {
     let said = |title: &str, words: Option<String>| {
         let row = SettingsRow::new(format!("links-state-{}", host.id), t(app, title, &[]));
         match words {
@@ -236,19 +229,23 @@ fn entry(app: &App, host: &Host, link: &Link) -> El {
         .child(name)
         .child(crate::note(app, format!("{access} · {}", health.words(app))))
         .child(urls);
-    let forget = host.may_link.then(|| {
-        let ends = (host.id.clone(), link.environment.clone());
+    let forget = forget_button(app, host, &link.environment, &link.label);
+    row().w_full().px(16.0).py(12.0).gap(16.0).items_center().child(words).children(forget)
+}
+
+fn forget_button(app: &App, host: &Host, target: &str, label: &str) -> Option<El> {
+    host.may_link.then(|| {
+        let ends = (host.id.clone(), target.to_owned());
         let busy = app.get::<Connections>().links.forgetting.contains(&ends);
-        let label = link.label.clone();
+        let label = label.to_owned();
         Button::new(t(app, if busy { "Forgetting…" } else { "Forget" }, &[]))
-            .key(format!("forget-{}", link.environment))
+            .key(format!("forget-{target}"))
             .kind(ButtonKind::DangerOutline)
             .size(ButtonSize::Xs)
             .disabled(busy)
             .on_press(move |app, tx| ask_forget(app, tx, ends.clone(), label.clone()))
             .build(app)
-    });
-    row().w_full().px(16.0).py(12.0).gap(16.0).items_center().child(words).children(forget)
+    })
 }
 
 fn ask_forget(app: &mut App, tx: &mut Tx, ends: (EnvironmentId, String), label: String) {

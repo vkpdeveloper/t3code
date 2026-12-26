@@ -71,12 +71,6 @@ fn beta(app: &App) -> Vec<El> {
             .build(app),
         device_switch(
             app,
-            "broadcast-mode",
-            "Hide detected emails, IP addresses and API keys on screen. Some details may still be visible. Sent and copied text stays unchanged.",
-            field!(broadcast_mode),
-        ),
-        device_switch(
-            app,
             "thread-popout-windows",
             "Open a thread in its own window, from its title or right-click menu.",
             field!(thread_popout_windows_enabled),

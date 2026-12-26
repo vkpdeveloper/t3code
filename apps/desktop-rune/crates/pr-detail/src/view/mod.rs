@@ -1,6 +1,7 @@
 //! The panel: a header that shrinks as you read, tabs, and the tab's content.
 
 mod activity;
+mod artifacts;
 mod checks;
 mod comments;
 mod header;
@@ -12,7 +13,7 @@ mod summary;
 
 pub use menu::copy_number;
 
-use rune::{Color, Cx, El, ScrollPos, ScrollSpec, Tx, col, el, row, text};
+use rune::{Color, Cx, El, ScrollPos, ScrollSpec, Spring, SpringPair, Tx, col, el, row, text};
 use t3_core::{App, EnvironmentId, motion};
 use t3_prefs::{now_ms, parse_time, t, tr};
 use t3_ui::{
@@ -169,12 +170,14 @@ fn content(app: &App, cx: &mut Cx<App>, key: &Key, width: f32) -> El {
         Tab::Timeline => scroller(&scene, "timeline", activity::tab(&scene, cx)),
         Tab::Code => t3_pr_code::tab(app, cx, &key.environment, &key.url),
         Tab::Guide => t3_pr_code::guide_tab(app, cx, &key.environment, &key.url),
+        Tab::Artifacts => scroller(&scene, "artifacts", artifacts::tab(&scene, cx)),
     };
     let body = el()
         .key(format!("pr-tab-{tab:?}"))
         .w_full()
         .h_full()
-        .transition(motion::swap())
+        // Keeping the outgoing tab alive can break layout rollback when the dock becomes a sheet.
+        .transition(motion::swap().springs(SpringPair::new(motion::CONTROL, Spring::NONE)))
         .child(body);
     let review = t3_pr_code::review_button(app, cx, &key.environment, &key.url);
     col()
@@ -301,6 +304,10 @@ fn tabs_of(scene: &Scene) -> Vec<Tab> {
     if code {
         tabs.push(Tab::Code);
     }
+    let artifacts = scene.detail.capabilities.artifacts;
+    if artifacts && scene.forge.artifacts_url(&scene.detail.url).is_some() {
+        tabs.push(Tab::Artifacts);
+    }
     tabs
 }
 
@@ -320,22 +327,26 @@ fn tab_bar(scene: &Scene, shown: Tab) -> El {
                 Tab::Guide => "Guide",
                 Tab::Timeline => "Timeline",
                 Tab::Code => "Code",
+                Tab::Artifacts => "Artifacts",
             })
         })
         .collect();
     let selected = tabs.iter().position(|tab| *tab == shown).unwrap_or(0);
     let key = scene.key.clone();
-    let strip = Segmented::new("pr-tabs", &labels, selected)
-        .on_change(move |app: &mut App, index, tx: &mut Tx| {
-            if let Some(tab) = tabs.get(index) {
-                state::show_tab(app, tx, &key, *tab);
-            }
-        })
-        .build(app);
+    let pick = move |app: &mut App, index, tx: &mut Tx| {
+        if let Some(tab) = tabs.get(index) {
+            state::show_tab(app, tx, &key, *tab);
+        }
+    };
+    let strip = if scene.narrow {
+        t3_ui::tabs(app, "pr-tabs", &labels, selected, pick).w_full().flex_wrap().gaps(0.0, 12.0)
+    } else {
+        Segmented::new("pr-tabs", &labels, selected).on_change(pick).build(app)
+    };
     let side = match shown {
         Tab::Summary => checks::status(scene),
         Tab::Timeline => Some(activity::controls(scene)),
-        Tab::Code | Tab::Guide => None,
+        Tab::Code | Tab::Guide | Tab::Artifacts => None,
     };
     row()
         .w_full()
@@ -353,7 +364,9 @@ fn tab_bar(scene: &Scene, shown: Tab) -> El {
 /// Markdown someone wrote, no wider than is comfortable to read.
 pub fn prose(scene: &Scene, cx: &mut Cx<App>, key: &str, body: &str) -> El {
     let thread = crate::handoff::beside(scene.app, scene.key);
-    let words = t3_markdown::markdown(scene.app, cx, key, body, false, thread.as_ref());
+    // The panel moves between the dock and a sheet. Retaining its old Markdown subtrees
+    // across those moves can break Rune's layout rollback when a dialog opens.
+    let words = t3_markdown::preview(scene.app, cx, key, body, thread.as_ref());
     el().w_full().max_w(680.0).child(words)
 }
 

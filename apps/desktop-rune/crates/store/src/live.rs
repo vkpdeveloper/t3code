@@ -129,13 +129,18 @@ pub(crate) fn disconnected(app: &mut App, environment: &EnvironmentId) {
     }
 }
 
-/// Drops everything known about an environment the user removed.
-pub fn forget_environment(app: &mut App, environment: &EnvironmentId) {
+/// Drops everything known about an environment the user removed, unless another connection to it
+/// is still open.
+pub fn forget_environment(app: &mut App, tx: &mut Tx, environment: &EnvironmentId) {
+    if app.environments.contains_key(environment) {
+        return;
+    }
     let store = app.get_mut::<Store>();
     store.streams.remove(environment);
     store.environments.remove(environment);
     store.details.retain(|thread, _| thread.environment != *environment);
     store.sending.retain(|thread, _| thread.environment != *environment);
+    app.emit(tx, ShellChanged(environment.clone()));
 }
 
 fn follow_shell(app: &mut App, environment: &EnvironmentId) {
@@ -176,13 +181,18 @@ fn on_shell(
                     && shell.thread(&thread.thread).is_none()
             });
             let mut awaited: Vec<_> = awaited.map(|(thread, _)| thread.clone()).collect();
-            let resync = events.into_iter().any(|event| shell.apply(event) == Applied::Resync);
+            let before = shell.revision();
+            let resync = shell.apply(events) == Applied::Resync;
+            let changed = shell.revision() != before;
             awaited.retain(|thread| shell.thread(&thread.thread).is_some());
             if resync {
                 follow_shell(app, environment);
             }
             for thread in awaited {
                 follow_detail(app, &thread);
+            }
+            if !changed {
+                return;
             }
         }
         // `Disconnected` follows and says so itself.

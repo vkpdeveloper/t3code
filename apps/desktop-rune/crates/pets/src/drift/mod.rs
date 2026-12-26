@@ -194,7 +194,7 @@ fn hold(app: &mut App, shortcut: Option<Shortcut>) {
                 Ok(id) if drift.wanted.as_ref() == Some(&shortcut) => drift.held = Some(id),
                 // Changed again while the system was deciding.
                 Ok(id) => _ = handle.unregister_shortcut(id),
-                Err(why) => drift.taken = matches!(why, ShortcutError::Conflict { .. }),
+                Err(why) => drift.taken = matches!(why, ShortcutError::Conflict),
             }
         });
     });

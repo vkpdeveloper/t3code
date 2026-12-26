@@ -12,8 +12,9 @@ use t3_core::App;
 
 use crate::{Source, find_icon, settle, show};
 
-/// Sharp at the largest size a picture is drawn at, on a dense display.
-const SIDE: u32 = 96;
+/// Covers the largest size a picture is drawn at, on a dense display. A power of two, so halving it
+/// lands exactly on 32 and 16, the sizes most of them are drawn at.
+const SIDE: u32 = 128;
 const LIMIT: u64 = 4 * 1024 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(20);
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -88,7 +89,7 @@ fn folder() -> PathBuf {
 }
 
 fn file(source: &Source) -> PathBuf {
-    folder().join(format!("{:016x}", hash(source)))
+    folder().join(format!("{:016x}", hash((SIDE, source))))
 }
 
 fn is_older(file: &Path, age: Duration) -> bool {

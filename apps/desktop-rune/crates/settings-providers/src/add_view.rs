@@ -114,7 +114,7 @@ fn tile(app: &App, draft: &Draft, driver: &'static Driver) -> El {
         .child(agent_icon(app, driver.id, 16.0))
         .child(text(driver.label).font(font::ROW_MEDIUM).color(c.text).truncate().grow(1.0).w(0.0))
         .children(selected.then(|| icon(Icon::Check, 14.0).color(c.text_strong)))
-        .children(driver.badge.map(|label| badge(app, &t!(app, label), Tone::Warning)))
+        .children(driver.badge.map(|label| badge(app, t!(app, label), Tone::Warning)))
 }
 
 /// Shown when the environment already has an account of a provider that expects one per person.

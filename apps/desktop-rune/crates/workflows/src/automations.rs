@@ -14,8 +14,8 @@ use t3_ui::{
 };
 
 use crate::automation::{
-    Automation, AutomationList, Automations, LastRun, ThreadMode, delete, follow, run_now,
-    set_enabled,
+    Automation, AutomationList, Automations, LastRun, ThreadMode, can_operate, delete, follow,
+    run_now, set_enabled,
 };
 use crate::common::{environments, is_connected, machine_kind, page_header, scroller};
 use crate::deliveries::open_deliveries;
@@ -56,12 +56,13 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
         text(label).font(font::SMALL).color(app.colors.text_muted)
     });
     let title = t_in(app, "page title, list of scheduled and webhook tasks", "Automations", &[]);
+    let can_create = machines.iter().any(|(id, _)| can_operate(app, id));
     let add = Button::new(t(app, "New automation", &[]))
         .key("new")
         .lead(Icon::Plus)
         .primary()
         .size(ButtonSize::Sm)
-        .disabled(!machines.iter().any(|(id, _)| is_connected(app, id)))
+        .disabled(!can_create)
         .on_press(|app, tx| editor::create(app, tx, None))
         .build(app);
     let header = page_header(app, cx, &title).children(count).child(row().grow(1.0)).child(add);
@@ -88,6 +89,7 @@ pub fn page(app: &App, cx: &mut Cx<App>) -> El {
                 .action(
                     Button::new(t(app, "New automation", &[]))
                         .key("first")
+                        .disabled(!can_create)
                         .on_press(|app, tx| editor::create(app, tx, None)),
                 )
                 .build(app),
@@ -281,6 +283,11 @@ fn line(
     now: i64,
 ) -> El {
     let c = &app.colors;
+    let blocked = !can_operate(app, environment)
+        || app
+            .get::<Automations>()
+            .list(environment)
+            .is_some_and(|list| list.busy.contains(&task.id));
     let title = &task.title;
     let small = |line: String, color| text(line).font(font::SMALL).color(color);
     let (at, id) = (environment.clone(), task.id.clone());
@@ -290,6 +297,7 @@ fn line(
         task.enabled,
     )
     .hide_label()
+    .disabled(blocked)
     .on_change(move |app, on, tx| set_enabled(app, tx, &at, &id, on))
     .switch(app);
 
@@ -330,7 +338,11 @@ fn line(
         None
     };
     let name = text(title).font(font::ROW_MEDIUM).color(if live { c.text } else { c.text_muted });
-    let prompt = text(first_line(&task.prompt)).font(font::SMALL).color(c.text_faint).truncate();
+    let prompt = text(first_line(&task.prompt))
+        .font(font::SMALL)
+        .color(c.text_faint)
+        .truncate()
+        .help_when_truncated(task.prompt.clone());
     let about = col()
         .grow(1.0)
         .w(0.0)
@@ -346,7 +358,6 @@ fn line(
         .child(facts);
     let key = format!("automation-{environment}-{}", task.id);
     let mark = if webhook { Icon::Webhook } else { Icon::Repeat };
-    let (at, id) = (environment.clone(), task.id.clone());
     let line = row()
         .key(key.clone())
         .w_full()
@@ -355,20 +366,24 @@ fn line(
         .gap(12.0)
         .items_center()
         .radius(8.0)
-        .hover_group()
+        .child(icon(mark, 16.0).color(if live { c.text_muted } else { c.text_faint }))
+        .child(about)
+        .children(status)
+        .child(last_run(app, task))
+        .child(actions(app, environment, task, blocked))
+        .child(toggle);
+    if blocked {
+        return line;
+    }
+    let (at, id) = (environment.clone(), task.id.clone());
+    let line = line
         .hover_fill(c.hover())
         .role("button")
         .label(title.clone())
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
-        .on_press(move |app: &mut App, tx: &mut Tx| editor::edit(app, tx, &at, &id))
-        .child(icon(mark, 16.0).color(if live { c.text_muted } else { c.text_faint }))
-        .child(about)
-        .children(status)
-        .child(last_run(app, task))
-        .child(motion::reveal_on_hover(actions(app, environment, task), key.clone()))
-        .child(toggle);
+        .on_press(move |app: &mut App, tx: &mut Tx| editor::edit(app, tx, &at, &id));
     context_menu(app, &format!("{key}-at"), line, |menu| choices(app, environment, task, menu))
 }
 
@@ -424,14 +439,18 @@ pub fn last_run(app: &App, task: &Automation) -> El {
     row().w(96.0).child(shown.transition(motion::pop()))
 }
 
-fn actions(app: &App, environment: &EnvironmentId, task: &Automation) -> El {
+fn actions(app: &App, environment: &EnvironmentId, task: &Automation, blocked: bool) -> El {
     let label = t(app, "Actions for {title}", &[("title", (&task.title).into())]);
     let key = format!("automation-menu-{environment}-{}", task.id);
     let trigger = Button::icon(Icon::Ellipsis, label)
         .key(format!("{key}-trigger"))
+        .disabled(blocked)
         .kind(ButtonKind::GhostMuted)
         .size(ButtonSize::Sm)
         .build(app);
+    if blocked {
+        return trigger;
+    }
     menu(app, &key, trigger, |menu| choices(app, environment, task, menu))
 }
 

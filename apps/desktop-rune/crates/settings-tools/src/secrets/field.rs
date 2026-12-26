@@ -102,8 +102,7 @@ const TYPED: &str = "";
 pub fn secret_field(
     app: &App,
     environment: &str,
-    key: &str,
-    label: &str,
+    (key, label): (&str, &str),
     field: &SecretField,
     disabled: bool,
     access: impl Access,
@@ -163,7 +162,7 @@ pub fn secret_field(
             .on_edit_opt(move |app: &mut App| edit(app).map(|field| &mut field.value))
     };
     let text = text.disabled(disabled).on_submit(submit).build(&app.kit).key(key.to_owned());
-    let check = check_button(app, environment, key, label, field, access);
+    let check = check_button(app, environment, (key, label), field, access);
     let wrong = field.is_wrong().then(|| {
         problem(app, t(app, "Use a 1Password reference like op://vault/item/field.", &[]))
     });
@@ -182,8 +181,7 @@ pub fn secret_field(
 fn check_button(
     app: &App,
     environment: &str,
-    key: &str,
-    label: &str,
+    (key, label): (&str, &str),
     field: &SecretField,
     access: impl Access,
 ) -> Option<El> {

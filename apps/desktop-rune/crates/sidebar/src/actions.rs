@@ -5,7 +5,8 @@ use t3_core::intent::Navigate;
 use t3_core::{App, Route, RpcError, ThreadRef};
 use t3_prefs::{client, t};
 use t3_sidebar_chrome::{UndoAction, show_undo};
-use t3_sidebar_row::Leave;
+use t3_sidebar_row::ThreadChange;
+pub use t3_sidebar_row::settle;
 use t3_store::{self as store, Store, Timestamp};
 use t3_ui::{Confirm, Toast, confirm, toast};
 
@@ -46,53 +47,34 @@ fn move_on(app: &mut App, tx: &mut Tx, leaving: &[ThreadRef]) {
     app.emit(tx, Navigate(next.map_or(Route::Home, Route::Thread)));
 }
 
-pub fn settle(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
-    on_leaving(app, tx, threads, Leave::Settle);
-    for thread in threads {
-        store::settle(app, tx, thread, or_toast("Failed to settle thread"));
-    }
+pub fn on_leaving(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
+    move_on(app, tx, threads);
     done(app, tx);
 }
 
-/// Follows threads out of the list: the next one opens, and all but a deletion can be undone.
-pub fn on_leaving(app: &mut App, tx: &mut Tx, threads: &[ThreadRef], how: Leave) {
-    move_on(app, tx, threads);
-    select::clear(app);
-    for thread in threads.iter().cloned() {
-        match how {
-            Leave::Settle => show_undo(app, tx, UndoAction::Settled, move |app, tx| {
-                store::unsettle(app, tx, &thread, or_toast("Failed to un-settle thread"));
-            }),
-            Leave::Snooze => show_undo(app, tx, UndoAction::Snoozed, move |app, tx| {
-                store::unsnooze(app, tx, &thread, or_toast("Failed to wake thread"));
-            }),
-            Leave::Archive => show_undo(app, tx, UndoAction::Archived, move |app, tx| {
-                store::unarchive(app, tx, &thread, or_toast("Failed to unarchive thread"));
-            }),
-            Leave::Delete => {}
-        }
-    }
-}
-
-pub fn unpin(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
-    let pinned: Vec<ThreadRef> = threads.iter().filter(|it| is_pinned(app, it)).cloned().collect();
-    let run = move |app: &mut App, tx: &mut Tx| {
-        for thread in &pinned {
-            let key = app.get::<Store>().thread(thread).and_then(|it| it.pin_order_key.clone());
-            store::unpin(app, tx, thread, or_toast("Failed to unpin thread"));
-            let thread = thread.clone();
+pub fn offer_undo(app: &mut App, tx: &mut Tx, change: &ThreadChange) {
+    match change.clone() {
+        ThreadChange::Unpinned(thread, key) => {
             show_undo(app, tx, UndoAction::Unpinned, move |app, tx| {
                 store::pin(app, tx, &thread, key.as_deref(), or_toast("Failed to pin thread"));
             });
         }
-        done(app, tx);
-    };
-    if threads.len() < 2 || !client::settings(app).confirm_thread_unpin {
-        return run(app, tx);
+        ThreadChange::Settled(thread) => {
+            show_undo(app, tx, UndoAction::Settled, move |app, tx| {
+                store::unsettle(app, tx, &thread, or_toast("Failed to un-settle thread"));
+            });
+        }
+        ThreadChange::Snoozed(thread) => {
+            show_undo(app, tx, UndoAction::Snoozed, move |app, tx| {
+                store::unsnooze(app, tx, &thread, or_toast("Failed to wake thread"));
+            });
+        }
+        ThreadChange::Archived(thread) => {
+            show_undo(app, tx, UndoAction::Archived, move |app, tx| {
+                store::unarchive(app, tx, &thread, or_toast("Failed to unarchive thread"));
+            });
+        }
     }
-    let title = t3_prefs::t!(app, "Unpin {count} threads?", count = threads.len());
-    let action = t(app, "Unpin", &[]);
-    confirm(app, tx, Confirm::new(title).action(action).on_confirm(run));
 }
 
 pub fn is_pinned(app: &App, thread: &ThreadRef) -> bool {
@@ -145,5 +127,5 @@ pub fn delete(app: &mut App, tx: &mut Tx, threads: &[ThreadRef]) {
 
 fn done(app: &mut App, tx: &mut Tx) {
     select::clear(app);
-    tx.animated();
+    crate::state::glide(tx);
 }

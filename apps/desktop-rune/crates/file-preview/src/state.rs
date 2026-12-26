@@ -52,13 +52,7 @@ impl FileKey {
 
 /// Names a file the way the project knows it. None until the thread's project has loaded.
 pub fn locate(app: &App, thread: &ThreadRef, path: &str) -> Option<FileKey> {
-    let store = app.try_get::<Store>()?;
-    let found = store.thread(thread).map(|thread| &**thread);
-    let found = found.or_else(|| store.detail(thread).map(|detail| &detail.thread))?;
-    let cwd = match &found.worktree_path {
-        Some(path) => path.as_str(),
-        None => &store.project(&thread.environment, &found.project_id)?.workspace_root,
-    };
+    let (_, cwd) = t3_branch::project_folder(app, thread)?;
     Some(FileKey {
         environment: thread.environment.clone(),
         cwd: cwd.into(),
@@ -161,12 +155,12 @@ pub enum MemberContent {
     Password(bool),
     Failed(String),
     Text {
-        edit: TextEdit,
+        edit: Box<TextEdit>,
         truncated: bool,
     },
     Image {
         image: Image,
-        zoom: ImageZoom,
+        zoom: Box<ImageZoom>,
     },
 }
 

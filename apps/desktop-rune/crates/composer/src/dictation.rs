@@ -32,7 +32,7 @@ pub(crate) fn register(app: &mut App) {
         if tx.key_repeat() {
             return;
         }
-        let Some(thread) = current(app) else { return };
+        let Some(thread) = crate::focused(app, tx) else { return };
         let of = owner(&thread);
         if voice::busy(app, &of) {
             return voice::stop(app);
@@ -116,9 +116,6 @@ fn target(app: &App, thread: &ThreadRef) -> Target {
     };
     let name = project.as_ref().and_then(|id| store.project(&thread.environment, id));
     let [read, write, attach] = std::array::from_fn(|_| thread.clone());
-    let attach: Rc<dyn Fn(&mut App, &mut Tx, Vec<u8>)> = Rc::new(move |app, tx, wav| {
-        t3_attachments::attach_recording(app, tx, &attach, wav);
-    });
     Target {
         owner: owner(thread),
         environment: thread.environment.clone(),
@@ -139,7 +136,9 @@ fn target(app: &App, thread: &ThreadRef) -> Target {
                 edit.set_selection(selection.start, selection.end);
             }
         }),
-        attach: takes_audio(app, thread).then_some(attach),
+        attach: takes_audio(app, thread).then_some(Rc::new(move |app, tx, wav| {
+            t3_attachments::attach_recording(app, tx, &attach, wav);
+        })),
         cleanup: true,
     }
 }
@@ -318,7 +317,10 @@ fn elsewhere(app: &App, _: &mut Cx<App>) -> El {
     let Some(thread) = &app.get::<Composer>().dictation.thread else { return place };
     let of = owner(thread);
     let phase = voice::phase(app, &of);
-    if phase == Phase::Idle || current(app).as_ref() == Some(thread) {
+    if phase == Phase::Idle
+        || current(app).as_ref() == Some(thread)
+        || t3_core::ChatPane::Side.thread(app) == Some(thread)
+    {
         return place;
     }
     let title = app.get::<Store>().thread(thread).map(|it| it.title.clone());

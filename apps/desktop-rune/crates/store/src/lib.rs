@@ -24,6 +24,7 @@ pub mod fixtures;
 mod lanes;
 mod live;
 mod model;
+mod saved_secret;
 mod shell;
 mod status;
 mod wire;
@@ -45,6 +46,7 @@ pub use live::{
     close_thread, forget_environment, load_archived, load_item, load_older, open_thread,
 };
 pub use model::*;
+pub use saved_secret::{SavedSecret, is_secret_name, saved_secret_text, saved_secrets};
 pub use shell::Shell;
 pub use status::{ChildRequest, ThreadStatus};
 pub use wire::{Id, Timestamp, new_id};

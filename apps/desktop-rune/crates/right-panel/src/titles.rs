@@ -11,12 +11,18 @@ use crate::state::Surface;
 pub fn title(app: &App, owner: &ThreadRef, surface: &Surface) -> String {
     let store = app.get::<Store>();
     match surface {
+        Surface::FromChat { surface, .. } => title(app, owner, surface),
         Surface::Diff => t(app, "Diff", &[]),
         Surface::Files => t(app, "Files", &[]),
         Surface::File { path } => path.rsplit(['/', '\\']).next().unwrap_or(path).to_owned(),
         Surface::Browser => t(app, "Browser", &[]),
-        Surface::Device => t(app, "Device", &[]),
+        Surface::Device => crate::tabs(app, owner)
+            .and_then(|tabs| tabs.device_title.as_deref())
+            .or_else(|| t3_device::active_name(app, owner))
+            .map_or_else(|| t(app, "Device", &[]), str::to_owned),
         Surface::Terminal => t(app, "Terminal", &[]),
+        Surface::WorkflowRun { environment, run } => t3_workflows::run_title(app, environment, run)
+            .unwrap_or_else(|| t(app, "Workflow", &[])),
         Surface::LinkedItems => t(app, "Linked items", &[]),
         Surface::Subagents => t(app, "Subagents", &[]),
         Surface::Thread { .. } => surface
@@ -36,12 +42,14 @@ pub fn title(app: &App, owner: &ThreadRef, surface: &Surface) -> String {
 pub fn mark(app: &App, owner: &ThreadRef, surface: &Surface, size: f32) -> El {
     let plain = |glyph| icon(glyph, size).color(app.colors.text_muted);
     match surface {
+        Surface::FromChat { surface, .. } => mark(app, owner, surface, size),
         Surface::Diff => plain(Icon::FileDiff),
         Surface::Files => plain(Icon::Files),
         Surface::File { path } => file_icon(path, size),
         Surface::Browser => plain(Icon::Globe),
         Surface::Device => plain(Icon::Smartphone),
         Surface::Terminal => plain(Icon::SquareTerminal),
+        Surface::WorkflowRun { .. } => plain(Icon::Workflow),
         Surface::LinkedItems => plain(Icon::Link2),
         Surface::Subagents => plain(Icon::Bot),
         Surface::Issue { .. } => plain(Icon::CircleDot),
@@ -78,6 +86,7 @@ pub fn dot(app: &App, owner: &ThreadRef, surface: &Surface) -> Option<Color> {
         }
     };
     match surface {
+        Surface::FromChat { surface: inner, .. } => dot(app, &surface.source()?, inner),
         Surface::Thread { .. } => color(&surface.child()?),
         Surface::File { path } => {
             t3_file_preview::is_pending(app, owner, path).then_some(app.colors.text_muted)

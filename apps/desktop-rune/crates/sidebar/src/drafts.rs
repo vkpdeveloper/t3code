@@ -71,7 +71,8 @@ fn card(app: &App, draft: &Unsent, open: bool) -> El {
         .on_press(move |app, tx| t3_composer::discard_unsent(app, tx, &gone))
         .build(app);
     let ink = if open { c.text } else { c.text_prose };
-    let title = text(words.clone()).font(font::ROW).color(ink).truncate().grow(1.0).w(0.0);
+    let label = format!("{words}, {}, {name}", t(app, "Unsent draft", &[]));
+    let title = text(words).font(font::ROW).color(ink).truncate().grow(1.0).w(0.0);
     let top = row().w_full().h(20.0).gap(6.0).items_center().child(title);
     let discard = motion::reveal_on_hover(discard, key.clone());
     let mark =
@@ -80,12 +81,12 @@ fn card(app: &App, draft: &Unsent, open: bool) -> El {
     let slim = client::settings(app).boring_sidebar_enabled;
     if slim {
         let top = top.child(discard).children(mark);
-        return shell(app, draft, open, key, words, &name, 4.0, vec![top]);
+        return shell(app, draft, open, key, label, 4.0, vec![top]);
     }
     let top = top.child(discard);
-    let place = text(name.clone()).font(font::SMALL).color(c.text_muted).truncate().shrink();
+    let place = text(name).font(font::SMALL).color(c.text_muted).truncate().shrink();
     let place = row().w_full().h(16.0).gap(6.0).items_center().children(mark).child(place);
-    shell(app, draft, open, key, words, &name, 6.0, vec![top, place])
+    shell(app, draft, open, key, label, 6.0, vec![top, place])
 }
 
 /// The row a person presses, around its lines.
@@ -94,8 +95,7 @@ fn shell(
     draft: &Unsent,
     open: bool,
     key: String,
-    words: String,
-    project: &str,
+    label: String,
     room: f32,
     lines: Vec<El>,
 ) -> El {
@@ -103,7 +103,7 @@ fn shell(
     let pen = row().size(16.0, 20.0).center();
     let pen = pen.child(icon(Icon::SquarePen, 14.0).color(c.text_faint).group_color(c.text));
     let ground = open.then(|| motion::selection(app, "sidebar", 8.0));
-    let (press, menu) = (draft.clone(), draft.thread.clone());
+    let (press, menu) = (draft.thread.clone(), draft.thread.clone());
     let body = row()
         .key(key)
         .w_full()
@@ -115,13 +115,13 @@ fn shell(
         .press_scale(0.985)
         .hover_group()
         .role("button")
-        .label(format!("{words}, {}, {project}", t(app, "Unsent draft", &[])))
+        .label(label)
         .a11y_selected(open)
         .focusable(true)
         .press_on_return()
         .focus_ring(1.5, -1.5, c.focus)
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            t3_composer::new_thread(app, tx, &press.thread.environment, &press.project);
+            t3_composer::resume_draft(app, tx, &press);
         })
         .on_secondary_press(move |app: &mut App, press: PointerPress, tx: &mut Tx| {
             menus::open_draft(app, tx, &menu, [press.x, press.y]);
@@ -130,5 +130,6 @@ fn shell(
         .child(pen.key("pen"))
         .child(col().key("lines").grow(1.0).w(0.0).gap(2.0).children(lines));
     let body = if open { body } else { body.hover_fill(c.hover()) };
+    let body = crate::drop_files::row(app, body, &draft.thread, true);
     el().w_full().py(1.0).child(body)
 }

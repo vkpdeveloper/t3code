@@ -1,7 +1,7 @@
 //! Every card over a made-up server that runs inside this program:
 //! `cargo run -p t3-timeline-cards --example timeline-cards-scene -- --realtime --at 2 --snap out.png`.
 //! `SCENE` picks what is shown: `rows` (the default), `text` (the same
-//! without pictures), `requests`, `limit` or `panel`. `T3_MODE=light` draws it on the light theme.
+//! without pictures), `requests`, `limit`, `workflow`, `moved` or `panel`. `T3_MODE=light` draws it on the light theme.
 
 mod data;
 mod server;
@@ -20,7 +20,12 @@ fn scene() -> String {
 }
 
 fn thread() -> ThreadRef {
-    let thread = if scene() == "limit" { "limit" } else { "crew" };
+    let thread = match scene().as_str() {
+        "limit" => "limit",
+        "workflow" => "review",
+        "moved" => "moved",
+        _ => "crew",
+    };
     ThreadRef { environment: "fixtures".into(), thread: thread.into() }
 }
 
@@ -49,6 +54,7 @@ fn setup(app: &mut App) {
 fn connect(app: &mut App, tx: &mut Tx) {
     t3_prefs::server::set_primary_environment(app, tx, "fixtures".into());
     app.emit(tx, intent::Connected("fixtures".into()));
+    app.route = t3_core::Route::Thread(thread());
     t3_store::open_thread(app, &thread());
 }
 
@@ -56,13 +62,17 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
     let page = el().w_full().h_full().on_mount(connect);
     let thread = thread();
     if scene() == "panel" {
-        let panel = t3_timeline_cards::subagents_panel(app, cx, &thread);
+        let panel = t3_timeline_cards::subagents_panel(app, cx, &thread, &[]);
         let docked = el().w(380.0).h_full().child(panel);
         return page.child(row().w_full().h_full().justify_end().child(docked));
     }
     let Some(detail) = app.get::<Store>().detail(&thread) else { return page };
     let mut rows = Vec::new();
     for item in detail.items() {
+        if matches!(item.body, t3_store::ItemBody::UserMessage(_)) {
+            rows.push(t3_timeline_user::row(app, cx, &thread, &item.id));
+            continue;
+        }
         let is_request = item.id.starts_with("request-");
         let is_picture = item.id.starts_with("viewed") || item.id.starts_with("shots");
         let wanted = is_request == (scene() == "requests") && !(is_picture && scene() == "text");

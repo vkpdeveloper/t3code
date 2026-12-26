@@ -17,6 +17,7 @@ t3-store = { path = "crates/store" }
 t3-prefs = { path = "crates/prefs" }
 t3-ui = { path = "crates/ui" }
 t3-backend = { path = "crates/backend" }
+t3-server-updates = { path = "crates/server-updates" }
 t3-markdown = { path = "crates/markdown" }
 t3-sidebar-row = { path = "crates/sidebar-row" }
 t3-sidebar-chrome = { path = "crates/sidebar-chrome" }
@@ -26,6 +27,7 @@ t3-branch = { path = "crates/branch" }
 t3-header = { path = "crates/header" }
 t3-timeline-work = { path = "crates/timeline-work" }
 t3-timeline-user = { path = "crates/timeline-user" }
+t3-chat-pages = { path = "crates/chat-pages" }
 t3-timeline-cards = { path = "crates/timeline-cards" }
 t3-timeline = { path = "crates/timeline" }
 t3-thread-find = { path = "crates/thread-find" }
@@ -64,6 +66,7 @@ t3-settings-connections = { path = "crates/settings-connections" }
 t3-settings-tools = { path = "crates/settings-tools" }
 t3-settings-system = { path = "crates/settings-system" }
 t3-desktop = { path = "crates/desktop" }
+t3-native = { path = "crates/native" }
 
 [workspace]
 members = ["crates/*"]
@@ -81,6 +84,11 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d6
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
 
 [profile.dev]
 debug = "line-tables-only"

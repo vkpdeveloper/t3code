@@ -49,8 +49,11 @@ pub fn follow(app: &mut App, tx: &mut Tx, key: &str, thread: Option<&ThreadRef>,
     }
 }
 
-fn web(app: &mut App, tx: &mut Tx, thread: Option<&ThreadRef>, url: &str) {
+pub fn web(app: &mut App, tx: &mut Tx, thread: Option<&ThreadRef>, url: &str) {
     let Some(thread) = thread else { return t3_ui::open_link(app, tx, url) };
+    if let Some(panel) = links::workflow_run(url) {
+        return show(app, tx, thread, panel);
+    }
     let environment = thread.environment.clone();
     let change = links::change(url).filter(|_| settings(app).pull_request_links_open_in_app);
     match change {

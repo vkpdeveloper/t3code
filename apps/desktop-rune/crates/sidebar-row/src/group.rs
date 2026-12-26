@@ -1,7 +1,6 @@
 //! The heading over a group's threads, and its menu.
 
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use rune::{Color, El, PointerPress, Tx, el, row, text};
 use t3_core::{App, ThreadRef};
@@ -18,7 +17,7 @@ use crate::state::{self, GROUP_MENU, Rows, rows};
 use crate::status::{Facts, facts, urgency};
 use crate::{actions, group_dialog, snooze};
 
-pub type NewThread = Rc<dyn Fn(&mut App, &mut Tx)>;
+pub type NewThread = fn(&App, &ThreadGroup) -> MenuItem;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Section {
@@ -39,7 +38,7 @@ pub struct GroupHeading {
     pub open: bool,
     /// The group holds the open thread.
     pub active: bool,
-    pub on_toggle: Rc<dyn Fn(&mut App, &mut Tx)>,
+    pub on_toggle: t3_ui::Handler,
     /// Starts a thread in the group. Leave empty where that cannot be done.
     pub new_thread: Option<NewThread>,
 }
@@ -227,9 +226,7 @@ fn fill(app: &App, menu: Menu, heading: &GroupHeading) -> Menu {
         let threads = heading.threads.clone();
         move |app: &mut App, tx: &mut Tx| run(app, tx, &threads)
     };
-    let new = heading.new_thread.clone().map(|start| {
-        item(Icon::SquarePen, "New thread in group").on_select(move |app, tx| start(app, tx))
-    });
+    let new = heading.new_thread.map(|item| item(app, &heading.group));
     let menu = menu.maybe(new).separator();
     let menu = match heading.section {
         Section::Pinned => {

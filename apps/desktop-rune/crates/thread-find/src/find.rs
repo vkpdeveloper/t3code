@@ -8,7 +8,7 @@ use rune::{Chord, ChordKey, ChordMod, Cx, El, Key, KeyEvent, TextEdit, Tx, el};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use t3_core::intent::{Navigate, RevealItem};
-use t3_core::{App, Route, Slot, StreamEvent, Subscription, ThreadRef};
+use t3_core::{App, ChatPane, Panes, Route, Slot, StreamEvent, Subscription, ThreadRef};
 use t3_prefs::{server, t};
 use t3_store::{DetailChanged, Item, ItemBody, Store, ThreadDetail, load_older};
 use t3_ui::after;
@@ -17,7 +17,7 @@ use crate::bar::{Count, MAX_QUERY, find_bar};
 use crate::matcher::ranges;
 
 const KEY: &str = "thread-find";
-const FIELD: &str = "thread-find-field";
+const SIDE: &str = "side-thread-find";
 const TYPING: Duration = Duration::from_millis(100);
 const REFRESH: Duration = Duration::from_millis(300);
 /// How much of the text around a match says which one is meant.
@@ -136,39 +136,42 @@ struct Find {
 }
 
 pub(crate) fn register(app: &mut App) {
-    app.insert_per_window::<Find>();
+    app.insert_per_window::<Panes<Find>>();
     app.fill(Slot::Overlay(KEY), overlay);
     app.command("chat.find", |app, tx| {
-        if let Route::Thread(thread) = app.route.clone() {
+        if let Some(thread) = ChatPane::focused(tx).thread(app).cloned() {
             open(app, tx, &thread);
         }
     });
     app.on_per_window::<Navigate>(|app, _, Navigate(route)| {
+        let pane = ChatPane::Main;
         let stays = |open: &Open| match route {
             Route::Thread(thread) => *thread == open.thread,
             Route::Home => false,
             Route::Page(_) | Route::Settings(_) => true,
         };
-        let find = app.get_mut::<Find>();
+        let find = pane.get_mut::<Find>(app);
         if !find.open.as_ref().is_none_or(stays) {
             find.open = None;
         }
     });
     app.on_per_window::<DetailChanged>(|app, tx, DetailChanged(thread)| {
-        if app.get::<Find>().open.as_ref().is_some_and(|open| open.thread == *thread) {
-            changed(app, tx);
+        let pane = ChatPane::of(app, thread);
+        if pane.get::<Find>(app).open.as_ref().is_some_and(|open| open.thread == *thread) {
+            changed(app, pane, tx);
         }
     });
 }
 
 /// Opens find over a thread, or focuses it and starts again from what is on screen.
 pub fn open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
-    let find = app.get_mut::<Find>();
+    let pane = ChatPane::of(app, thread);
+    let find = pane.get_mut::<Find>(app);
     let viewport = find.viewport.as_ref().filter(|(of, _)| of == thread);
     let entry = viewport.map(|(_, item)| item.clone());
     let start = entry.map(|item| entry_of(app, thread, &item));
     let start = start.map(|entry_id| Start { entry_id, occurrence: 0, near: None });
-    let find = app.get_mut::<Find>();
+    let find = pane.get_mut::<Find>(app);
     let query = find.next_query.take().or_else(|| {
         let open = find.open.as_ref().filter(|open| open.thread == *thread)?;
         Some(open.edit.text.clone())
@@ -182,7 +185,8 @@ pub fn open_on(app: &mut App, tx: &mut Tx, thread: &ThreadRef, query: &str, star
 }
 
 fn show(app: &mut App, tx: &mut Tx, thread: &ThreadRef, query: String, start: Option<Start>) {
-    let find = app.get_mut::<Find>();
+    let pane = ChatPane::of(app, thread);
+    let find = pane.get_mut::<Find>(app);
     let before = find.open.take();
     let came_from = match before {
         Some(before) => before.came_from,
@@ -206,13 +210,13 @@ fn show(app: &mut App, tx: &mut Tx, thread: &ThreadRef, query: String, start: Op
         refreshing: false,
         came_from,
     });
-    tx.focus_when_shown(FIELD, false);
-    ask(app, tx);
+    tx.focus_when_shown(format!("{}-field", key(pane)), false);
+    ask(app, pane, tx);
 }
 
 /// Closes find and gives focus back to where it was.
-pub fn close(app: &mut App, tx: &mut Tx) {
-    if let Some(open) = app.get_mut::<Find>().open.take()
+pub fn close(app: &mut App, pane: ChatPane, tx: &mut Tx) {
+    if let Some(open) = pane.get_mut::<Find>(app).open.take()
         && let Some(path) = open.came_from
     {
         tx.return_focus(path, false);
@@ -221,37 +225,39 @@ pub fn close(app: &mut App, tx: &mut Tx) {
 
 /// Whether the bar is on screen. The composer's `thread.stop` guard should be false while it is,
 /// so Escape closes find before it stops the agent.
-pub fn is_open(app: &App) -> bool {
-    current(app).is_some()
+pub fn is_open(app: &App, thread: &ThreadRef) -> bool {
+    current(app, ChatPane::of(app, thread)).is_some_and(|open| open.thread == *thread)
 }
 
 /// What find looks for in a thread, if it is open there.
 pub fn query<'a>(app: &'a App, thread: &ThreadRef) -> Option<&'a str> {
-    let open = current(app).filter(|open| open.thread == *thread)?;
+    let pane = ChatPane::of(app, thread);
+    let open = current(app, pane).filter(|open| open.thread == *thread)?;
     Some(&*open.query).filter(|query| !query.is_empty())
 }
 
 /// The timeline says which item is first on screen, so find starts from there.
 pub fn set_viewport(app: &mut App, thread: &ThreadRef, item: &str) {
-    let find = app.get_mut::<Find>();
+    let pane = ChatPane::of(app, thread);
+    let find = pane.get_mut::<Find>(app);
     if find.viewport.as_ref().is_none_or(|(of, at)| of != thread || **at != *item) {
         find.viewport = Some((thread.clone(), item.into()));
     }
 }
 
 /// Moves to the match `delta` away, wrapping around at both ends.
-pub fn step(app: &mut App, tx: &mut Tx, delta: isize) {
-    let Some(open) = app.get_mut::<Find>().open.as_mut() else { return };
+pub fn step(app: &mut App, pane: ChatPane, tx: &mut Tx, delta: isize) {
+    let Some(open) = pane.get_mut::<Find>(app).open.as_mut() else { return };
     let Some(found) = open.found.as_mut().filter(|found| found.total_matches > 0) else { return };
     if !open.asking
         && let Some((index, place)) = found.stepped(delta)
     {
         found.active_index = index;
         found.place = Some(place);
-        arrive(app, tx, true);
+        arrive(app, pane, tx, true);
     } else if found.complete {
         open.offset += delta;
-        ask(app, tx);
+        ask(app, pane, tx);
     }
 }
 
@@ -261,7 +267,9 @@ pub(crate) fn shown_in(
     thread: &ThreadRef,
     item: &str,
 ) -> Option<(Arc<str>, Option<usize>)> {
-    let open = current(app).filter(|open| open.thread == *thread && !open.query.is_empty())?;
+    let pane = ChatPane::of(app, thread);
+    let open =
+        current(app, pane).filter(|open| open.thread == *thread && !open.query.is_empty())?;
     let item = app.get::<Store>().detail(thread)?.item(item)?;
     searched(item)?;
     let place = open.found.as_ref().and_then(|found| found.place.as_ref());
@@ -269,9 +277,26 @@ pub(crate) fn shown_in(
     Some((open.query.clone(), active.map(|place| place.occurrence)))
 }
 
-fn current(app: &App) -> Option<&Open> {
-    let open = app.try_get::<Find>()?.open.as_ref()?;
-    matches!(&app.route, Route::Thread(thread) if *thread == open.thread).then_some(open)
+fn current(app: &App, pane: ChatPane) -> Option<&Open> {
+    let panes = app.try_get::<Panes<Find>>()?;
+    let find = match pane {
+        ChatPane::Main => &panes.main,
+        ChatPane::Side => &panes.side,
+    };
+    let open = find.open.as_ref()?;
+    (pane.thread(app) == Some(&open.thread)).then_some(open)
+}
+
+pub fn forget_side(app: &mut App) {
+    let find = ChatPane::Side.get_mut::<Find>(app);
+    *find = Find { turn: find.turn + 1, ..Find::default() };
+}
+
+fn key(pane: ChatPane) -> &'static str {
+    match pane {
+        ChatPane::Main => KEY,
+        ChatPane::Side => SIDE,
+    }
 }
 
 fn entry_id(item: &Item) -> &Arc<str> {
@@ -302,8 +327,8 @@ fn stamp(detail: Option<&ThreadDetail>) -> u64 {
     newest.map(|item| item.revision).max().unwrap_or_default()
 }
 
-fn typed(app: &mut App, tx: &mut Tx) {
-    let find = app.get_mut::<Find>();
+fn typed(app: &mut App, pane: ChatPane, tx: &mut Tx) {
+    let find = pane.get_mut::<Find>(app);
     let Some(open) = find.open.as_mut() else { return };
     if open.edit.text.trim() == &*open.query {
         return;
@@ -316,22 +341,22 @@ fn typed(app: &mut App, tx: &mut Tx) {
     }
     (open.asking, open.failed, open.stream) = (true, false, None);
     if open.edit.text.trim().is_empty() {
-        ask(app, tx);
+        ask(app, pane, tx);
         return;
     }
     after(app, TYPING, move |app, tx| {
-        if app.get::<Find>().turn == turn {
-            ask(app, tx);
+        if pane.get::<Find>(app).turn == turn {
+            ask(app, pane, tx);
         }
     });
 }
 
-fn ask(app: &mut App, tx: &mut Tx) {
+fn ask(app: &mut App, pane: ChatPane, tx: &mut Tx) {
     let store_stamp = {
-        let open = app.get::<Find>().open.as_ref();
+        let open = pane.get::<Find>(app).open.as_ref();
         open.map_or(0, |open| stamp(app.get::<Store>().detail(&open.thread)))
     };
-    let find = app.get_mut::<Find>();
+    let find = pane.get_mut::<Find>(app);
     find.turn += 1;
     let turn = find.turn;
     let Some(open) = find.open.as_mut() else { return };
@@ -354,13 +379,13 @@ fn ask(app: &mut App, tx: &mut Tx) {
     let has =
         |flag: &str| config.is_some_and(|c| c.get(flag).and_then(Value::as_bool) == Some(true));
     if !app.environments.contains_key(&thread.environment) || !has("threadFind") {
-        let found = find_loaded(app, start.as_ref(), offset);
-        answered(app, tx, found);
+        let found = find_loaded(app, pane, start.as_ref(), offset);
+        answered(app, pane, tx, found);
         return;
     }
     let mut input = json!({
         "threadId": thread.thread,
-        "query": app.get::<Find>().open.as_ref().map(|open| open.query.clone()),
+        "query": pane.get::<Find>(app).open.as_ref().map(|open| open.query.clone()),
         "theme": "dark",
         "noneSelectedLabel": t!(app, "None selected"),
     });
@@ -373,70 +398,70 @@ fn ask(app: &mut App, tx: &mut Tx) {
     // The answer that lands is one of the two: a stream that counts as it goes, or one reply.
     if has("threadFindProgressive") {
         let on = move |app: &mut App, tx: &mut Tx, event| {
-            if app.get::<Find>().turn != turn {
+            if pane.get::<Find>(app).turn != turn {
                 return;
             }
             match event {
                 StreamEvent::Values(values) => {
-                    values.into_iter().for_each(|value| received(app, tx, value));
+                    values.into_iter().for_each(|value| received(app, pane, tx, value));
                 }
-                StreamEvent::End(Err(_)) => failed(app),
+                StreamEvent::End(Err(_)) => failed(app, pane),
                 StreamEvent::End(Ok(())) => {}
             }
         };
         let method = "orchestration.searchThreadStream";
         let stream = app.subscribe(&thread.environment, method, input, on);
-        if let Some(open) = app.get_mut::<Find>().open.as_mut() {
+        if let Some(open) = pane.get_mut::<Find>(app).open.as_mut() {
             open.stream = stream;
         }
     } else {
         let method = "orchestration.searchThread";
         app.call(&thread.environment, method, input, move |app, tx, reply| match reply {
-            _ if app.get::<Find>().turn != turn => {}
-            Ok(value) => received(app, tx, value),
-            Err(_) => failed(app),
+            _ if pane.get::<Find>(app).turn != turn => {}
+            Ok(value) => received(app, pane, tx, value),
+            Err(_) => failed(app, pane),
         });
     }
 }
 
-fn received(app: &mut App, tx: &mut Tx, value: Value) {
+fn received(app: &mut App, pane: ChatPane, tx: &mut Tx, value: Value) {
     match Found::deserialize(value) {
-        Ok(found) => answered(app, tx, found),
-        Err(_) => failed(app),
+        Ok(found) => answered(app, pane, tx, found),
+        Err(_) => failed(app, pane),
     }
 }
 
-fn failed(app: &mut App) {
-    if let Some(open) = app.get_mut::<Find>().open.as_mut() {
+fn failed(app: &mut App, pane: ChatPane) {
+    if let Some(open) = pane.get_mut::<Find>(app).open.as_mut() {
         (open.asking, open.failed, open.found) = (false, true, None);
     }
 }
 
-fn answered(app: &mut App, tx: &mut Tx, found: Found) {
-    let Some(open) = app.get_mut::<Find>().open.as_mut() else { return };
+fn answered(app: &mut App, pane: ChatPane, tx: &mut Tx, found: Found) {
+    let Some(open) = pane.get_mut::<Find>(app).open.as_mut() else { return };
     if found.complete {
         (open.offset, open.start) = (0, None);
     }
     open.asking = !found.complete;
     open.found = Some(found);
-    arrive(app, tx, false);
-    refresh(app);
+    arrive(app, pane, tx, false);
+    refresh(app, pane);
 }
 
 /// Brings the active match into view if it is not the one already shown there.
-fn arrive(app: &mut App, tx: &mut Tx, always: bool) {
-    let Some(open) = app.get_mut::<Find>().open.as_mut() else { return };
+fn arrive(app: &mut App, pane: ChatPane, tx: &mut Tx, always: bool) {
+    let Some(open) = pane.get_mut::<Find>(app).open.as_mut() else { return };
     let place = open.found.as_ref().and_then(|found| found.place.clone());
     if place.is_none() || (!always && place == open.shown) {
         return;
     }
     open.reveal = place.as_ref().map(|place| place.entry_id.clone());
     open.shown = place;
-    reveal(app, tx);
+    reveal(app, pane, tx);
 }
 
-fn reveal(app: &mut App, tx: &mut Tx) {
-    let Some(open) = app.get::<Find>().open.as_ref() else { return };
+fn reveal(app: &mut App, pane: ChatPane, tx: &mut Tx) {
+    let Some(open) = pane.get::<Find>(app).open.as_ref() else { return };
     let Some(entry) = open.reveal.clone() else { return };
     let thread = open.thread.clone();
     let Some(detail) = app.get::<Store>().detail(&thread).filter(|detail| detail.is_loaded())
@@ -449,7 +474,7 @@ fn reveal(app: &mut App, tx: &mut Tx) {
         load_older(app, &thread);
         return;
     }
-    if let Some(open) = app.get_mut::<Find>().open.as_mut() {
+    if let Some(open) = pane.get_mut::<Find>(app).open.as_mut() {
         open.reveal = None;
     }
     if let Some(item) = item {
@@ -459,33 +484,33 @@ fn reveal(app: &mut App, tx: &mut Tx) {
 
 /// Follows a thread that is still being written: older pages for a match not loaded yet, and a
 /// fresh count once new text settles.
-fn changed(app: &mut App, tx: &mut Tx) {
-    reveal(app, tx);
-    refresh(app);
+fn changed(app: &mut App, pane: ChatPane, tx: &mut Tx) {
+    reveal(app, pane, tx);
+    refresh(app, pane);
 }
 
-fn refresh(app: &mut App) {
-    let Some(open) = app.get::<Find>().open.as_ref() else { return };
+fn refresh(app: &mut App, pane: ChatPane) {
+    let Some(open) = pane.get::<Find>(app).open.as_ref() else { return };
     let now = stamp(app.get::<Store>().detail(&open.thread));
     let stale = now != open.stamp && !open.refreshing && !open.query.is_empty() && !open.asking;
     if !stale {
         return;
     }
-    if let Some(open) = app.get_mut::<Find>().open.as_mut() {
+    if let Some(open) = pane.get_mut::<Find>(app).open.as_mut() {
         open.refreshing = true;
     }
-    after(app, REFRESH, |app, tx| {
-        let Some(open) = app.get_mut::<Find>().open.as_mut() else { return };
+    after(app, REFRESH, move |app, tx| {
+        let Some(open) = pane.get_mut::<Find>(app).open.as_mut() else { return };
         open.refreshing = false;
         if !open.asking {
-            ask(app, tx);
+            ask(app, pane, tx);
         }
     });
 }
 
 /// Searches only the messages this window has, for when the server cannot be asked.
-fn find_loaded(app: &App, start: Option<&Start>, offset: isize) -> Found {
-    let Some(open) = app.get::<Find>().open.as_ref() else { return Found::default() };
+fn find_loaded(app: &App, pane: ChatPane, start: Option<&Start>, offset: isize) -> Found {
+    let Some(open) = pane.get::<Find>(app).open.as_ref() else { return Found::default() };
     let Some(detail) = app.get::<Store>().detail(&open.thread) else { return Found::default() };
     let mut found = Found { complete: true, ..Found::default() };
     let mut first = None;
@@ -512,18 +537,13 @@ fn find_loaded(app: &App, start: Option<&Start>, offset: isize) -> Found {
     found
 }
 
-fn overlay(app: &App, cx: &mut Cx<App>) -> El {
-    let on_thread = matches!(app.route, Route::Thread(_));
-    let keys = el().key("thread-find-keys").absolute(0.0, 0.0).size(0.0, 0.0);
-    let keys = if on_thread { keys.on_menu_shortcut_fallback(on_key) } else { keys };
-    let Some(open) = current(app) else { return keys };
+fn editor(app: &mut App, pane: ChatPane) -> &mut TextEdit {
+    let Find { open, unused, .. } = pane.get_mut::<Find>(app);
+    open.as_mut().map_or(unused, |open| &mut open.edit)
+}
 
-    let inside = |[x, y, w, _]: [f32; 4]| [x, y, w].map(f32::round);
-    let area = cx
-        .window_layout_with("timeline", inside)
-        .or_else(|| cx.window_layout_with("thread", inside));
-    let [x, y, w] = area.unwrap_or([0.0, 0.0, cx.window_width()]);
-    let width = (w - 24.0).min(352.0);
+pub fn bar(app: &App, pane: ChatPane) -> Option<El> {
+    let open = current(app, pane)?;
     let count = match &open.found {
         _ if open.query.is_empty() && !open.asking => Count::Idle,
         _ if open.failed => Count::Failed,
@@ -532,17 +552,33 @@ fn overlay(app: &App, cx: &mut Cx<App>) -> El {
         Some(found) if !found.complete => Count::Searching,
         Some(found) => Count::Matches { active: found.active_index, total: found.total_matches },
     };
-    let bar = find_bar(KEY, t!(app, "Find in thread"), &open.edit)
-        .on_edit(|app| {
-            let Find { open, unused, .. } = app.get_mut::<Find>();
-            open.as_mut().map_or(unused, |open| &mut open.edit)
-        })
-        .on_change(typed)
-        .on_step(step)
-        .on_close(close)
-        .on_retry(ask)
-        .count(count)
-        .build(app);
+    Some(
+        find_bar(key(pane), t!(app, "Find in thread"), &open.edit)
+            .on_edit(match pane {
+                ChatPane::Main => |app| editor(app, ChatPane::Main),
+                ChatPane::Side => |app| editor(app, ChatPane::Side),
+            })
+            .on_change(move |app, tx| typed(app, pane, tx))
+            .on_step(move |app, tx, delta| step(app, pane, tx, delta))
+            .on_close(move |app, tx| close(app, pane, tx))
+            .on_retry(move |app, tx| ask(app, pane, tx))
+            .count(count)
+            .build(app),
+    )
+}
+
+fn overlay(app: &App, cx: &mut Cx<App>) -> El {
+    let on_thread = matches!(app.route, Route::Thread(_));
+    let keys = el().key("thread-find-keys").absolute(0.0, 0.0).size(0.0, 0.0);
+    let keys = if on_thread { keys.on_menu_shortcut_fallback(on_key) } else { keys };
+    let Some(bar) = bar(app, ChatPane::Main) else { return keys };
+
+    let inside = |[x, y, w, _]: [f32; 4]| [x, y, w].map(f32::round);
+    let area = cx
+        .window_layout_with("timeline", inside)
+        .or_else(|| cx.window_layout_with("thread", inside));
+    let [x, y, w] = area.unwrap_or([0.0, 0.0, cx.window_width()]);
+    let width = (w - 24.0).min(352.0);
     let placed = el().key("thread-find-place").absolute(x + w - width - 12.0, y + 12.0).w(width);
     el().absolute(0.0, 0.0).child(keys).child(placed.child(bar))
 }
@@ -552,23 +588,24 @@ fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if tx.focus_within("terminal") || tx.focus_within("preview") {
         return false;
     }
+    let pane = ChatPane::focused(tx);
     if USE_SELECTION.matches_tx(event, tx) {
         let Some(chosen) = tx.text_selection().map(|selection| selection.text.trim().to_owned())
         else {
             return false;
         };
-        app.get_mut::<Find>().next_query = Some(chosen.chars().take(MAX_QUERY).collect());
+        pane.get_mut::<Find>(app).next_query = Some(chosen.chars().take(MAX_QUERY).collect());
         return true;
     }
-    if !is_open(app) {
+    if current(app, pane).is_none() {
         return false;
     }
     if event.key == Key::Escape {
-        close(app, tx);
+        close(app, pane, tx);
     } else if NEXT.matches_tx(event, tx) {
-        step(app, tx, 1);
+        step(app, pane, tx, 1);
     } else if PREVIOUS.matches_tx(event, tx) {
-        step(app, tx, -1);
+        step(app, pane, tx, -1);
     } else {
         return false;
     }

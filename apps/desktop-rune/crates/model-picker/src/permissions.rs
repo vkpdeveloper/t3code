@@ -35,18 +35,16 @@ pub fn name(app: &App, mode: RuntimeMode) -> String {
 
 /// Why the organization or the agent's own settings rule a mode out.
 fn refused(app: &App, thread: &ThreadRef, now: &Situation, mode: RuntimeMode) -> Option<String> {
-    if let Some((organization, highest)) = ceiling(app, &thread.environment) {
-        if is_above(mode, highest) {
-            let text = match highest {
-                RuntimeMode::ApprovalRequired => "{organization} limits threads to Supervised.",
-                RuntimeMode::AutoAcceptEdits => {
-                    "{organization} limits threads to Auto-accept edits."
-                }
-                RuntimeMode::Auto => "{organization} limits threads to Auto.",
-                _ => "{organization} limits threads to Full access.",
-            };
-            return Some(t(app, text, &[("organization", organization.as_str().into())]));
-        }
+    if let Some((organization, highest)) = ceiling(app, &thread.environment)
+        && is_above(mode, highest)
+    {
+        let text = match highest {
+            RuntimeMode::ApprovalRequired => "{organization} limits threads to Supervised.",
+            RuntimeMode::AutoAcceptEdits => "{organization} limits threads to Auto-accept edits.",
+            RuntimeMode::Auto => "{organization} limits threads to Auto.",
+            _ => "{organization} limits threads to Full access.",
+        };
+        return Some(t(app, text, &[("organization", organization.as_str().into())]));
     }
     let limits = app.get::<State>().mode_limits.get(&limits_key(app, thread, now)?)?;
     let limit = limits.iter().find(|limit| limit.mode == mode)?;
@@ -108,7 +106,7 @@ fn section(app: &App, thread: &ThreadRef, now: &Situation, mode: RuntimeMode) ->
             .focusable(true)
             .press_on_return()
             .children(is_on.then(|| motion::selection(app, "permission", 6.0)))
-            .child(icon(mark, 15.0).color(if is_on { c.text } else { c.text_muted }));
+            .child(icon(mark, 15.0).key("icon").color(if is_on { c.text } else { c.text_muted }));
         if let Some(reason) = refused(app, thread, now, it).filter(|_| !is_on) {
             return segment.help(reason).aria_disabled(true).opacity(0.5);
         }

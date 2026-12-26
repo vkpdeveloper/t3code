@@ -1,15 +1,15 @@
 //! The paste-back sign-in: approve in a browser, then paste the address it lands on, which is
 //! often a localhost page on another machine.
 
-use rune::{El, TextEdit, Tx, col, row};
+use rune::{Cx, El, TextEdit, Tx, col, el, row};
 use serde_json::{Value, json};
-use t3_core::{App, EnvironmentId};
+use t3_core::{App, EnvironmentId, ThreadRef};
 use t3_ui::{
     Button, ButtonSize, Dialog, FieldSize, Icon, Toast, close, copy_marked, input, is_copied,
     is_open, labelled, open, open_link, toast,
 };
 
-use super::state;
+use super::{in_chat, state};
 use crate::common::{muted, problem, t};
 
 const DIALOG: &str = "mcp-sign-in";
@@ -18,7 +18,7 @@ const DIALOG: &str = "mcp-sign-in";
 #[derive(Clone)]
 pub enum Target {
     Gateway { project: Option<String> },
-    Session { thread: String, session: String },
+    Session { thread: ThreadRef, session: String },
 }
 
 pub struct SignIn {
@@ -40,7 +40,7 @@ impl SignIn {
             }
             Target::Gateway { project: None } => json!({"server": self.server}),
             Target::Session { thread, session } => {
-                json!({"server": self.server, "threadId": thread, "providerThreadId": session})
+                json!({"server": self.server, "threadId": thread.thread, "providerThreadId": session})
             }
         }
     }
@@ -108,7 +108,7 @@ fn start(app: &mut App) {
             Err(why) => flow.failure = Some(why.to_string()),
             Ok(answer) => match answer["authorizationUrl"].as_str() {
                 Some(url) => flow.url = Some(url.into()),
-                None => done(app, tx),
+                None => done(app, tx, &answer),
             },
         }
         tx.animated();
@@ -135,7 +135,7 @@ fn finish(app: &mut App, _: &mut Tx) {
         };
         flow.busy = false;
         match answer {
-            Ok(_) => done(app, tx),
+            Ok(answer) => done(app, tx, &answer),
             Err(why) => {
                 flow.failure = Some(crate::common::without(&why.to_string(), &[address]));
                 tx.animated();
@@ -144,9 +144,15 @@ fn finish(app: &mut App, _: &mut Tx) {
     });
 }
 
-fn done(app: &mut App, tx: &mut Tx) {
-    let server = state(app).sign_in.as_ref().map(|flow| flow.server.clone()).unwrap_or_default();
+fn done(app: &mut App, tx: &mut Tx, answer: &Value) {
+    let flow = state(app).sign_in.as_ref();
+    let Some((server, target)) = flow.map(|it| (it.server.clone(), it.target.clone())) else {
+        return;
+    };
     end(app, tx);
+    if let Target::Session { thread, .. } = target {
+        in_chat::signed_in(app, thread, server.clone(), answer["signedInAt"].as_str());
+    }
     let title = t(app, "Signed in to {server}", &[("server", &server)]);
     toast(app, tx, Toast::success(title));
     super::ask_servers(app, tx);
@@ -163,7 +169,12 @@ fn end(app: &mut App, tx: &mut Tx) {
     }
 }
 
-pub fn build(app: &App) {
+pub fn overlay(app: &App, _: &mut Cx<App>) -> El {
+    build(app);
+    el()
+}
+
+fn build(app: &App) {
     let Some(flow) = &app.get::<super::Tools>().sign_in else { return };
     if !is_open(app, DIALOG) {
         return;
@@ -226,4 +237,35 @@ fn form(app: &App, flow: &SignIn, url: &str) -> El {
         .build(&app.kit)
         .key("sign-in-callback");
     col().w_full().gap(16.0).child(buttons).child(labelled(app, label, field, None))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_disconnected_callback_can_be_retried_without_pasting_again() {
+        let size = (320.0, 240.0);
+        let app = rune::App::new(rune::AppSpec::new("test", size, App::default, |_, _| el()));
+        let handle = app.handle();
+        let mut rt = app.headless_runtime(size, rune::Env::default());
+        rt.state.handle = Some(handle);
+        super::super::register(&mut rt.state);
+        let address = "http://localhost/callback?code=example";
+        state(&mut rt.state).sign_in = Some(SignIn {
+            environment: "away".into(),
+            server: "test".into(),
+            target: Target::Gateway { project: None },
+            url: Some("https://example.org".into()),
+            callback: TextEdit::new(address).secure(),
+            busy: false,
+            failure: None,
+        });
+        finish(&mut rt.state, &mut Tx::default());
+        rt.frame(0.0);
+        let flow = state(&mut rt.state).sign_in.as_ref().unwrap();
+        assert!(!flow.busy);
+        assert_eq!(flow.callback.text, address);
+        assert!(!flow.failure.as_ref().unwrap().contains(address));
+    }
 }

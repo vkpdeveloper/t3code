@@ -87,7 +87,14 @@ pub struct Stash {
     composer: Option<Composer>,
 }
 
+impl Stash {
+    pub fn open_in(&self, thread: &ThreadRef) -> Option<&Open> {
+        self.open.as_ref().filter(|open| &open.thread == thread)
+    }
+}
+
 pub struct Open {
+    thread: ThreadRef,
     pub highlighted: usize,
     /// What had the keyboard before.
     focused: Option<String>,
@@ -113,7 +120,7 @@ pub fn stash_or_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
         return;
     }
     let Some(composer) = app.get::<Stash>().composer.filter(|_| !is_asked(app, thread)) else {
-        return toggle_stash(app, tx);
+        return toggle_stash(app, tx, thread);
     };
     if !edit::can_stash(app, thread) {
         return;
@@ -126,7 +133,7 @@ pub fn stash_or_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     if draft.prompt.trim().is_empty() && draft.attachments.is_empty() {
         match &*stash.entries {
             [only] => restore(app, tx, thread, &only.id.clone()),
-            _ => toggle_stash(app, tx),
+            _ => toggle_stash(app, tx, thread),
         }
         return;
     }
@@ -158,12 +165,12 @@ pub fn stash_or_open(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
 }
 
 /// Opens or closes the list of stashed prompts.
-pub fn toggle_stash(app: &mut App, tx: &mut Tx) {
-    if app.get::<Stash>().open.is_some() {
+pub fn toggle_stash(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    if app.get::<Stash>().open_in(thread).is_some() {
         return close(app, tx, true);
     }
     let focused = tx.focused_path().map(str::to_owned);
-    app.get_mut::<Stash>().open = Some(Open { highlighted: 0, focused });
+    app.get_mut::<Stash>().open = Some(Open { thread: thread.clone(), highlighted: 0, focused });
     for entry in app.get::<Stash>().entries.clone() {
         show_images(app, &entry);
     }
@@ -255,7 +262,7 @@ pub fn restore(app: &mut App, tx: &mut Tx, thread: &ThreadRef, id: &Id) {
 fn refusal(entry: &Entry, environment: &EnvironmentId) -> Option<(&'static str, &'static str)> {
     if entry.environment == *environment {
         None
-    } else if !entry.attachments.is_empty() {
+    } else if !entry.attachments.is_empty() || !t3_store::saved_secrets(&entry.prompt).is_empty() {
         Some((
             "Stashed files belong to another environment",
             "Restore this prompt in the environment that received its files.",
@@ -415,6 +422,12 @@ mod tests {
         assert!(refusal(&entry, &"away".into()).unwrap().0.contains("files"));
         entry.attachments.clear();
         assert!(refusal(&entry, &"away".into()).unwrap().0.contains("thread mentions"));
+        entry.prompt = t3_store::saved_secret_text(
+            "API_KEY",
+            "/secrets/files/0123456789abcdef0123456789abcdef",
+        );
+        assert!(refusal(&entry, &"home".into()).is_none());
+        assert!(refusal(&entry, &"away".into()).is_some());
         entry.prompt = "plain".into();
         assert!(refusal(&entry, &"away".into()).is_none());
     }

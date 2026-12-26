@@ -2,9 +2,9 @@
 
 use std::io::{Error, ErrorKind, Read, Result, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
-use std::sync::OnceLock;
+use std::process::{Child, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use rune::Tx;
@@ -14,7 +14,9 @@ use t3_prefs::{client, now_ms, t};
 use t3_ui::{Toast, toast};
 
 use crate::frames::{self, FrameSink};
+use crate::sessions::{Session, TabId};
 use crate::state::{browser, browser_mut, failed};
+use crate::web_tabs::{self, PictureFor};
 
 pub struct Recording {
     /// The recorder stops when this is dropped.
@@ -32,33 +34,61 @@ fn sink(app: &App) -> Option<FrameSink> {
 }
 
 pub fn can_capture(app: &App) -> bool {
-    sink(app).is_some()
+    web_tabs::is_drawn(app) || sink(app).is_some()
 }
 
 pub fn screenshot(app: &mut App, tx: &mut Tx) {
-    let Some(frame) = sink(app).and_then(|sink| sink.latest()) else {
+    if web_tabs::is_drawn(app) {
+        return web_tabs::take_picture(app, PictureFor::Screenshot);
+    }
+    let Some(live) = &browser(app).live else { return };
+    save_screenshot(
+        app,
+        tx,
+        live.thread.clone(),
+        live.tab.clone(),
+        sink(app).and_then(|sink| sink.latest()),
+    );
+}
+
+pub fn save_screenshot(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: ThreadRef,
+    tab: TabId,
+    frame: Option<Arc<[u8]>>,
+) {
+    let Some(frame) = frame else {
         return failed(app, tx, "Unable to capture screenshot", "The page has not been drawn yet.");
     };
-    let Some(thread) = browser(app).shown.clone() else {
-        return;
-    };
-    save_png(app, frame, None, move |app, tx, saved| match saved {
-        Ok(path) => offer(app, tx, thread, "Screenshot saved", path),
-        Err(why) => failed(app, tx, "Unable to capture screenshot", &why.to_string()),
+    save_png(app, frame, None, move |app, tx, saved| {
+        let current = browser(app);
+        if current.shown.as_ref() != Some(&thread)
+            || current.tab().is_none_or(|it| it.tab_id != tab)
+        {
+            return;
+        }
+        match saved {
+            Ok(path) => {
+                let title = t(app, "Screenshot saved", &[]);
+                offer(app, tx, thread, title, path);
+            }
+            Err(why) => failed(app, tx, "Unable to capture screenshot", &why.to_string()),
+        }
     });
 }
 
 /// Writes a frame, or a part of it, to a file on another thread.
 pub fn save_png(
     app: &App,
-    frame: std::sync::Arc<[u8]>,
+    frame: Arc<[u8]>,
     part: Option<CropRect>,
     then: impl FnOnce(&mut App, &mut Tx, Result<PathBuf>) + Send + 'static,
 ) {
     let Some(handle) = app.handle.clone() else {
         return;
     };
-    let path = folder().join(format!("screenshot-{}.png", now_ms()));
+    let path = folder().join(format!("screenshot-{}.png", t3_store::new_id()));
     std::thread::spawn(move || {
         let saved = frames::png(frame, part).map_err(Error::other).and_then(|png| {
             std::fs::create_dir_all(folder())?;
@@ -69,11 +99,17 @@ pub fn save_png(
     });
 }
 
-fn offer(app: &mut App, tx: &mut Tx, thread: ThreadRef, title: &'static str, path: PathBuf) {
+pub fn downloaded(app: &mut App, tx: &mut Tx, thread: ThreadRef, path: PathBuf) {
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let title = t3_prefs::t!(app, "Downloaded {fileName}", fileName = name);
+    offer(app, tx, thread, title, path);
+}
+
+fn offer(app: &mut App, tx: &mut Tx, thread: ThreadRef, title: String, path: PathBuf) {
     let (attach, copy, reveal) =
         (t(app, "Attach to chat", &[]), t(app, "Copy path", &[]), t(app, reveal_label(), &[]));
     let (attached, copied) = (path.clone(), path.display().to_string());
-    let offer = Toast::success(t(app, title, &[]))
+    let offer = Toast::success(title)
         .thread(thread.clone())
         .action(attach, move |app, tx| {
             let paths = vec![attached.clone()];
@@ -97,14 +133,16 @@ fn reveal_label() -> &'static str {
 }
 
 /// Recording needs ffmpeg, which most Linux desktops and developers have. Without it the app does
-/// not offer to record.
-pub fn can_record() -> bool {
+/// not offer to record. It is made from the server's frames, which a page in a web view has none of.
+pub fn can_record(app: &App) -> bool {
     static FOUND: OnceLock<bool> = OnceLock::new();
-    *FOUND.get_or_init(|| {
-        let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        std::env::split_paths(&path).any(|folder| folder.join(&name).is_file())
-    })
+    let from_server = !browser(app).tab().is_some_and(Session::is_own);
+    from_server
+        && *FOUND.get_or_init(|| {
+            let name = format!("ffmpeg{}", std::env::consts::EXE_SUFFIX);
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            std::env::split_paths(&path).any(|folder| folder.join(&name).is_file())
+        })
 }
 
 pub fn toggle_recording(app: &mut App, tx: &mut Tx) {
@@ -123,7 +161,10 @@ pub fn toggle_recording(app: &mut App, tx: &mut Tx) {
     std::thread::spawn(move || {
         let done = record(&sink, &path, rate, &stopped);
         handle.update(move |app: &mut App, tx: &mut Tx| match done {
-            Ok(()) => offer(app, tx, thread, "Recording saved", path),
+            Ok(()) => {
+                let title = t(app, "Recording saved", &[]);
+                offer(app, tx, thread, title, path);
+            }
             Err(Failure::Start(why)) => {
                 browser_mut(app).recording = None;
                 failed(app, tx, "Unable to start recording", &why.to_string());
@@ -179,7 +220,7 @@ fn start(sink: &FrameSink, path: &Path, rate: u32) -> Result<Child> {
          pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
     );
     std::fs::create_dir_all(folder())?;
-    Command::new("ffmpeg")
+    rune::process::command("ffmpeg")
         .args(["-loglevel", "fatal", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate"])
         .arg(rate.to_string())
         .args(["-i", "-", "-vf", &fit, "-c:v", "libx264", "-preset", "veryfast"])

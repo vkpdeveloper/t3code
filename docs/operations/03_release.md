@@ -27,6 +27,15 @@ The desktop updater takes the higher version from GitHub's `releases.atom` and t
 - **Atom warning.** Older installs rely on the first nightly among GitHub's ten most recent tags. GitHub can lag just after publication. If the warning persists, inspect the tags in the job log. Only remove confirmed stray tags. Converting a release to a draft leaves its tag in place.
 - **To pull a bad nightly:** delete its release and tag, run `gh release delete-asset update-feed nightly.json` (so installs fall back until the next tick rewrites it), and move npm's `nightly` dist-tag back with `npm dist-tag add t3@<last-good> nightly`.
 
+## Native desktop app
+
+No workflow builds `apps/desktop-rune` yet. `packaging/{linux,macos,windows}/build.sh` make its packages, and [`packaging/common.sh`](../../apps/desktop-rune/packaging/common.sh) lists their inputs. A release that installed copies can update to needs:
+
+- **Version:** build the program with `T3CODE_VERSION` set to the release's version. Without it the app takes itself for 0.1.0, and it updates connected servers to that number, so the same version of `t3` has to be published first.
+- **Feed:** set `T3CODE_DESKTOP_UPDATE_REPOSITORY`, and upload `rune*.yml` with the files it names to that repository's release. On macOS and Windows the arm64 and x64 builds write a manifest of the same name: join their `files` lists into one.
+- **macOS:** upload the `.zip` as well as the `.dmg`. The app updates itself only from the `.zip`. When notarizing, staple first, then make the `.zip` and the manifest.
+- **macOS signing:** a copy signed with a Developer ID only accepts an update from the same team. An ad-hoc signed copy goes by the checksum in the manifest, and macOS takes each of its versions for a new app: it asks for the Keychain password and for permissions again. Moving from ad-hoc to a Developer ID works, the other way does not.
+
 ## T3 Connect relay deployment
 
 `.github/workflows/deploy-relay.yml` deploys Alchemy stage `prod` on every push to `main`. See [infra/relay/README.md](../../infra/relay/README.md#deployment-ci) for required variables/secrets. Keep `.env.example` in sync with `production` public identifiers so preview builds work off non-`main` branches. After editing a secret/variable, manually run **Deploy T3 Connect relay** (with `force` unchecked).

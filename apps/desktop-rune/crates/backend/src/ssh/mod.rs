@@ -6,7 +6,7 @@ mod command;
 pub mod config;
 
 use std::collections::HashMap;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::process::Child;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -334,7 +334,7 @@ fn open_tunnel(
     let mut tunnel =
         Tunnel { child, http_base: format!("http://127.0.0.1:{}", local.port()), managed };
     let start = Instant::now();
-    let is_open = || TcpStream::connect_timeout(&SocketAddr::from(local), PROBE_LIMIT).is_ok();
+    let is_open = || TcpStream::connect_timeout(&local, PROBE_LIMIT).is_ok();
     while !is_open() {
         if !matches!(tunnel.child.try_wait(), Ok(None)) {
             let stderr = stderr.join().unwrap_or_default();

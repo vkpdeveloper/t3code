@@ -1,7 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use rune::{El, Tx};
+use rune::{El, Live, Tx};
 use rune_kit::{ComboboxState, MenuState, SelectState};
 use t3_core::App;
 
@@ -25,6 +25,8 @@ pub(crate) struct Ui {
     pub confirm: Option<Confirm>,
     pub toasts: Toasts,
     pub window_focused: Cell<bool>,
+    /// How far each [`crate::motion::opening`] is open.
+    pub openings: RefCell<HashMap<String, Live<f32>>>,
     /// Popups built inside the content of another one, while that content is being built.
     inner: RefCell<Option<Vec<El>>>,
 }
@@ -53,6 +55,13 @@ pub(crate) fn show<R>(app: &App, inner: Vec<El>, build: impl FnOnce(&mut Vec<El>
 /// Opens the menu, popover, dialog or sheet drawn under `key`.
 pub fn open(app: &mut App, tx: &mut Tx, key: &str) {
     let ui = app.get_mut::<Ui>();
+    // Pressing a hover card's trigger hands it to the popover, including any pending hover.
+    if ui.hovering.as_deref() == Some(key) {
+        ui.hovering = None;
+    }
+    if ui.hover_card.as_deref() == Some(key) {
+        ui.hover_card = None;
+    }
     ui.popups.retain(|_, popup| popup.is_open());
     ui.popups.entry(key.to_owned()).or_default().open();
     tx.animated();

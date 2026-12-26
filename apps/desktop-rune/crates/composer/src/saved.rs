@@ -57,11 +57,12 @@ pub(crate) fn save(app: &mut App, thread: &ThreadRef) {
     if !std::mem::take(&mut draft.unsaved) || composer.aside.contains_key(thread) {
         return;
     }
-    if draft.is_empty() {
+    let prompt = draft.keys.for_disk(draft.prompt());
+    if prompt.trim().is_empty() {
         ui_state::remove(app, &key(thread));
         return;
     }
-    let saved = Saved { prompt: draft.prompt(), contexts: draft.contexts.clone() };
+    let saved = Saved { prompt, contexts: draft.contexts.clone() };
     ui_state::set(app, &key(thread), &saved);
 }
 

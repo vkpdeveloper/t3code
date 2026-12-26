@@ -32,10 +32,8 @@ fn push_words(out: &mut String, line: &str) {
         {
             out.push_str(&mark[1..close]);
             rest = &mark[close + end + 1..];
-        } else if mark.starts_with("**") {
-            rest = &mark[2..];
-        } else if mark.starts_with('`') {
-            rest = &mark[1..];
+        } else if let Some(after) = mark.strip_prefix("**").or_else(|| mark.strip_prefix('`')) {
+            rest = after;
         } else {
             out.push_str(&mark[..1]);
             rest = &mark[1..];

@@ -288,13 +288,10 @@ fn actions(app: &App, group: &ProjectGroup, at: bool) -> El {
         (Icon::Pin, hint("Pin {project}"))
     };
     let (to_pin, to_open) = (group.clone(), group.clone());
-    let mut pin = Button::icon(if at { pin_icon } else { Icon::Pin }, pin_label)
+    let pin = Button::icon(if at { pin_icon } else { Icon::Pin }, pin_label)
         .key(format!("scope-pin-{}", group.key))
         .size(ButtonSize::Xs)
         .on_press(move |app, tx| toggle_pin(app, tx, &to_pin));
-    if let Some(keys) = crate::keys(app, "thread.pin") {
-        pin = pin.shortcut(keys);
-    }
     let settings = Button::icon(Icon::Settings, hint("Project settings for {project}"))
         .key(format!("scope-settings-{}", group.key))
         .size(ButtonSize::Xs)

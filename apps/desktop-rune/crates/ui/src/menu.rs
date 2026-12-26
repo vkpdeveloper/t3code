@@ -294,7 +294,6 @@ pub fn menu(app: &App, key: &str, trigger: El, fill: impl FnOnce(Menu) -> Menu) 
     let state = app.get::<Ui>().popups.get(key).unwrap_or(&closed);
     let (content, inner) =
         gather(app, || if state.is_open() { fill(Menu::default()) } else { Menu::default() });
-    let placement = content.placement;
     let owned = key.to_owned();
     let kit =
         kit_menu(app, key, content).trigger(trigger).open_state(state, move |app: &mut App| {
@@ -302,7 +301,7 @@ pub fn menu(app: &App, key: &str, trigger: El, fill: impl FnOnce(Menu) -> Menu) 
         });
     show(app, inner, |layer| {
         let trigger = kit.build(&app.kit, layer);
-        grow_from_trigger(layer, placement);
+        grow_from_trigger(layer);
         trigger
     })
 }
@@ -324,7 +323,7 @@ pub fn context_menu(app: &App, key: &str, area: El, fill: impl FnOnce(Menu) -> M
             .on_close_tx(move |app: &mut App, tx: &mut Tx| crate::state::close(app, tx, &closing));
         show(app, inner, |layer| {
             kit.build_overlay(&app.kit, layer);
-            grow_from_trigger(layer, Placement::BottomStart);
+            grow_from_trigger(layer);
         });
     }
     let key = key.to_owned();
@@ -342,13 +341,10 @@ pub fn open_menu_at(app: &mut App, tx: &mut Tx, key: &str, point: [f32; 2]) {
 }
 
 /// The kit shows popups at once; the app's grow out of what opened them.
-pub(crate) fn grow_from_trigger(layer: &mut Vec<El>, placement: Placement) {
+pub(crate) fn grow_from_trigger(layer: &mut Vec<El>) {
     let popups = std::mem::take(layer);
-    layer.extend(
-        popups
-            .into_iter()
-            .map(|popup| popup.transition(motion::from_trigger(placement)).animated_changes()),
-    );
+    layer
+        .extend(popups.into_iter().map(|popup| motion::grow_from_anchor(popup).animated_changes()));
 }
 
 /// The fill, border and shadow shared by everything that floats.

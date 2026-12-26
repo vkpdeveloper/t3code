@@ -121,7 +121,7 @@ impl<'a> ModelSelect<'a> {
             let id = format!("{}\n{}", current.instance_id, current.model);
             // A model the server no longer lists still shows by name.
             if !options.iter().any(|option| option.id == id) {
-                options.push(ComboboxOption::new(&id, &current.model));
+                options.push(ComboboxOption::new(&id, server::readable_slug(&current.model)));
             }
             select = select.current(id);
         }

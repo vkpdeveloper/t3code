@@ -67,6 +67,9 @@ pub struct SendingMessage {
     pub queued: bool,
 }
 
+/// A local send that goes straight into the conversation. Waiting in the queue does not count.
+pub struct MessageSending(pub ThreadRef);
+
 /// Shows a message until the thread has it, and wraps `done` to take it back when it fails.
 pub(super) fn show_sending(
     app: &mut App,
@@ -111,6 +114,9 @@ pub fn send_message(
         sent_at: Timestamp::now(),
         queued: message.mode == SendMode::Queue,
     };
+    if !sending.queued && lanes::is_connected(app, &thread.environment) {
+        app.emit(tx, MessageSending(thread.clone()));
+    }
     let done = show_sending(app, thread, sending, done);
     let payload = command(thread, "message.dispatch", fields);
     let job = Job::new(DISPATCH, payload, finished(done)).lasting();
@@ -238,6 +244,7 @@ pub fn resume_queue(app: &mut App, tx: &mut Tx, thread: &ThreadRef, done: impl D
 
 /// Starts a queued run now.
 pub fn start_queued(app: &mut App, tx: &mut Tx, thread: &ThreadRef, run: &str, done: impl Done) {
+    app.emit(tx, MessageSending(thread.clone()));
     dispatch_lasting(app, tx, thread, "queued-run.start", json!({ "runId": run }), done);
 }
 
@@ -251,6 +258,7 @@ pub fn steer_queued(
     done: impl Done,
 ) {
     let fields = json!({ "queuedRunId": queued_run, "targetRunId": active_run });
+    app.emit(tx, MessageSending(thread.clone()));
     dispatch_lasting(app, tx, thread, "queued-message.promote-to-steer", fields, done);
 }
 

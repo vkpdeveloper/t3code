@@ -167,7 +167,7 @@ pub fn details(app: &App, key: &Key, error: &str, open_in_guide: bool) -> El {
         .w_full()
         .items_center()
         .gap(6.0)
-        .child(text_button(app, "pr-details", &t(app, "Technical details", &[]), move |app, tx| {
+        .child(text_button(app, "pr-details", t(app, "Technical details", &[]), move |app, tx| {
             t3_ui::toggle(app, tx, &toggled);
         }))
         .children(open.then(|| {

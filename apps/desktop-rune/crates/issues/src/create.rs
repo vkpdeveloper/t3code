@@ -355,7 +355,7 @@ fn external(app: &App, draft: &Draft) -> Option<El> {
 fn picks(app: &App, draft: &Draft, kind: PickKind) -> El {
     let labels = kind == PickKind::Labels;
     let picked = if labels { &draft.labels } else { &draft.assignees };
-    let known = offered(app, &[draft.place.clone()], "").known;
+    let known = offered(app, std::slice::from_ref(&draft.place), "").known;
     let people = everyone(app, &draft.place.0, &draft.place.1);
     let chips = picked.iter().map(|name| {
         if labels {

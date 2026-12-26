@@ -27,10 +27,12 @@ t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
 t3-backend = { path = "../backend" }
+t3-server-updates = { path = "../server-updates" }
 # Its footer has the button that shows an update.
 t3-sidebar-chrome = { path = "../sidebar-chrome" }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
 # Asks the desktop portal for a picture of a window.
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "fe9b5cfd5409a32d66958d3ecad4645197ae2c75" }
 

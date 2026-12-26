@@ -180,8 +180,11 @@ impl List {
     }
 }
 
-pub fn thread_key(thread: &ThreadRef) -> String {
-    format!("{}:{}", thread.environment, thread.thread)
+// A thread crossing the Settled heading should leave one list and enter the other,
+// not slide through the titles between them.
+pub fn thread_key(thread: &ThreadRef, settled: bool) -> String {
+    let shelf = if settled { "settled:" } else { "" };
+    format!("{shelf}{}:{}", thread.environment, thread.thread)
 }
 
 /// Snoozed and settled groups fold on their own, so opening one leaves the active one alone.
@@ -274,7 +277,7 @@ fn split(input: &Input, list: &mut List) -> Sections {
     list.active_keys = active_keys(&active, input);
     let mut active: Vec<Entry> = active;
     active.sort_by(|a, b| {
-        let key = |entry: &Entry| list.active_keys.get(&entry.thread).cloned();
+        let key = |entry: &Entry| list.active_keys.get(&entry.thread);
         key(a).cmp(&key(b)).then_with(|| a.thread.cmp(&b.thread))
     });
     let keys = pinned.iter().filter_map(|entry| {
@@ -297,9 +300,9 @@ fn split(input: &Input, list: &mut List) -> Sections {
         (std::cmp::Reverse(at), entry.thread.clone())
     });
     snoozed.sort_by_key(|entry| (entry.shell.snoozed_until, entry.thread.clone()));
-    settled.sort_by_key(|entry| {
-        let at = entry.shell.settled_at.unwrap_or_else(|| entry.shell.active_at());
-        (std::cmp::Reverse(at), entry.thread.clone())
+    settled.sort_by(|a, b| {
+        let at = |entry: &Entry| entry.shell.settled_at.unwrap_or_else(|| entry.shell.active_at());
+        at(b).cmp(&at(a)).then_with(|| a.thread.cmp(&b.thread))
     });
     HashMap::from([
         (Section::Pinned, units(pinned, input, false)),
@@ -455,7 +458,8 @@ impl Writer<'_> {
 
     fn thread(&mut self, entry: &Entry, section: Section, group: Option<Id>) {
         let thread = entry.thread.clone();
-        self.push(thread_key(&thread), Kind::Thread { thread, section, group });
+        let key = thread_key(&thread, entry.shell.is_settled());
+        self.push(key, Kind::Thread { thread, section, group });
     }
 
     fn is_toggled(&self, key: &str) -> bool {

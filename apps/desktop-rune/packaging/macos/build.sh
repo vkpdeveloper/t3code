@@ -3,7 +3,8 @@
 # DATA_HOME is for a Mac that keeps using the Electron app: an absolute folder this app uses instead
 # of ~/.t3, so both can be open. It then leaves t3code:// links to that app.
 # SIGN_IDENTITY names a Developer ID. Without it the app is signed for this Mac only.
-# Notarizing is left to the release job: xcrun notarytool submit, then xcrun stapler staple.
+# Notarizing is left to the release job: xcrun notarytool submit, then xcrun stapler staple. Stapling
+# changes the files, so make the .zip from the stapled app and write the manifest after it.
 source "$(dirname "${BASH_SOURCE[0]}")/../common.sh"
 HERE=$ROOT/apps/desktop-rune/packaging/macos
 
@@ -12,8 +13,9 @@ trap 'rm -rf "$WORK"' EXIT
 APP="$WORK/dmg/T3 Code.app"
 mkdir -p "$APP/Contents/MacOS"
 install -m 755 "$BINARY" "$APP/Contents/MacOS/t3code"
-# No package type: this app does not replace itself on macOS, it links to the download.
-stage_resources "$APP/Contents/Resources"
+# A copy with its own DATA_HOME gets no package type: the published app would drop that setting, so
+# this one never replaces itself with it.
+stage_resources "$APP/Contents/Resources" "$([[ -n ${DATA_HOME:-} ]] || echo mac)"
 sed "s/@VERSION@/$VERSION/" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 if [[ -n ${DATA_HOME:-} ]]; then
   [[ $DATA_HOME == /* ]] || { echo "DATA_HOME must be absolute" >&2; exit 1; }
@@ -48,4 +50,7 @@ ln -s /Applications "$WORK/dmg/Applications"
 DMG=$OUT/T3-Code-$VERSION-$ARCH.dmg
 hdiutil create -volname "T3 Code $VERSION" -srcfolder "$WORK/dmg" -ov -format UDZO "$DMG"
 if [[ $IDENTITY != - ]]; then codesign --sign "$IDENTITY" --timestamp "$DMG"; fi
-write_manifest "-mac" "$DMG"
+# The app updates itself from the .zip. People download the .dmg.
+ZIP=$OUT/T3-Code-$VERSION-$ARCH.zip
+ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+write_manifest "-mac" "$ZIP" "$DMG"

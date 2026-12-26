@@ -61,6 +61,24 @@ pub fn answer(method: &str, payload: &Value) -> Option<Value> {
         }
         "orchestration.subscribeThread" => {
             let projection = match payload["threadId"].as_str()? {
+                "review" => workflow(now),
+                "moved" => projection(
+                    now,
+                    "moved",
+                    vec![item(
+                        now,
+                        "move",
+                        "user_message",
+                        "completed",
+                        json!({
+                            "messageId": "thread:import:abc123:continue", "createdBy": "agent",
+                            "creationSource": "mcp", "inputIntent": "turn_start",
+                            "linkedSender": { "threadId": "crew", "environmentId": "fixtures", "title": "Ship the search index" },
+                            "text": "Continue this conversation where it left off."
+                        }),
+                    )],
+                    vec![],
+                ),
                 "crew" => projection(now, "crew", crew(now), agents(now)),
                 "limit" => projection(
                     now,
@@ -153,6 +171,42 @@ fn item(now: Timestamp, id: &str, kind: &str, status: &str, more: Value) -> Valu
         "startedAt": now.plus(-5 * MINUTE), "completedAt": now.plus(-4 * MINUTE), "updatedAt": now.plus(-4 * MINUTE),
     });
     with(base, more)
+}
+
+fn workflow(now: Timestamp) -> Value {
+    let script = r#"export const meta = {
+  name: "Review the index writer",
+  phases: ["Find", "Check"],
+}
+
+export default async function review({ agent, parallel }) {
+  const findings = await parallel([
+    () => agent("Look for races in the index writer"),
+    () => agent("Check for leaks"),
+  ])
+
+  for (const finding of findings) {
+    await agent(`Verify: ${finding}`)
+  }
+
+  return findings
+}"#;
+    let message = item(
+        now,
+        "script",
+        "user_message",
+        "completed",
+        json!({
+            "messageId": "opening", "createdBy": "agent", "creationSource": "provider",
+            "inputIntent": "turn_start", "text": script, "workflowScript": true,
+        }),
+    );
+    let mut result = projection(now, "review", vec![message], vec![]);
+    result["thread"]["creationSource"] = json!("provider");
+    result["thread"]["lineage"] = json!({
+        "parentThreadId": "crew", "relationshipToParent": "subagent", "rootThreadId": "crew"
+    });
+    result
 }
 
 fn crew(now: Timestamp) -> Vec<Value> {
@@ -408,7 +462,7 @@ fn agents(now: Timestamp) -> Vec<Value> {
     };
     let member = |index: u32, phase: u32, label: &str, state: &str| {
         json!({
-            "index": index, "label": label, "state": state, "phaseIndex": phase, "model": "claude-haiku-4-5",
+            "index": index, "label": label, "state": state, "childThreadId": (index == 0).then_some("bench"), "phaseIndex": phase, "model": "claude-haiku-4-5",
             "totalTokens": 18_200, "toolCalls": 7, "startedAt": now.plus(-2 * MINUTE).0,
             "completedAt": (state != "running").then(|| now.plus(-MINUTE).0), "durationMs": 61_000,
             "prompt": "Look for races in the index writer.", "result": (state == "completed").then_some("No races found."),
@@ -438,7 +492,7 @@ fn agents(now: Timestamp) -> Vec<Value> {
         agent(
             "review",
             "running",
-            json!({ "origin": "provider_native", "title": "Review", "prompt": "Review the change", "workflow": {
+            json!({ "origin": "provider_native", "childThreadId": "review", "title": "Review", "prompt": "Review the change", "workflow": {
                 "name": "Review the index writer", "totalTokens": 91_000, "toolCalls": 31,
                 "phases": [{ "index": 0, "title": "Find" }, { "index": 1, "title": "Check" }],
                 "agents": [member(0, 0, "Races", "completed"), member(1, 0, "Leaks", "failed"), member(2, 1, "Confirm the leak in the writer", "running"), member(3, 1, "Style", "pending")],

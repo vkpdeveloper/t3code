@@ -211,6 +211,13 @@ pub fn use_folder(
     }
 }
 
+/// Opens the project a folder is, which it becomes first if it was none. The folder comes from
+/// outside the palette.
+pub fn open_folder(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) {
+    close(app, tx);
+    add(app, tx, environment, folder);
+}
+
 fn add(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) {
     if let Some((project, archived)) = at_folder(app, environment, &folder) {
         if archived {
@@ -220,7 +227,7 @@ fn add(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) 
         close(app, tx);
         return open_project(app, tx, environment, &project);
     }
-    let visit = begin(app);
+    let visit = palette(app).open.then(|| begin(app));
     let new = NewProject {
         title: paths::name(&folder).to_owned(),
         workspace_root: folder,
@@ -231,7 +238,7 @@ fn add(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, folder: String) 
     let made = Rc::new(OnceCell::<Id>::new());
     let (home, known) = (environment.clone(), made.clone());
     let id = create_project(app, tx, environment, new, move |app, tx, done| {
-        let here = finish(app, visit);
+        let here = visit.is_none_or(|visit| finish(app, visit));
         match (done, known.get()) {
             (Ok(()), Some(project)) if here => {
                 close(app, tx);
@@ -281,7 +288,36 @@ pub fn new_project_rows(app: &App, environment: &EnvironmentId) -> Vec<Row> {
     })
     .more();
     item.under = Under::Note(t(app, "Open a folder or clone a repository", &[]));
-    rows(vec![Group::new("existing", "", vec![item])])
+    let mut groups = vec![Group::new("existing", "", vec![item])];
+    let options: Vec<_> = machines(app)
+        .into_iter()
+        .filter_map(|id| {
+            let root = new_projects_root(app, &id)?;
+            let label = app.environments[&id].label.clone();
+            let selected = &id == environment;
+            let mut item = Item::new(
+                format!("new-on:{id}"),
+                label,
+                Lead::Machine(id.clone()),
+                move |app, tx| {
+                    let state = crate::state::palette_mut(app);
+                    if let Some(level) = state.levels.last_mut() {
+                        level.page = Page::NewProject(id.clone());
+                        crate::state::edited(app, tx);
+                        tx.focus(crate::state::FIELD, false);
+                    }
+                },
+            )
+            .note(root)
+            .stays();
+            item.trail = selected.then(|| t(app, "Current", &[]));
+            Some(item)
+        })
+        .collect();
+    if options.len() > 1 {
+        groups.push(Group::new("machines", t(app, "Environments", &[]), options));
+    }
+    rows(groups)
 }
 
 pub fn submit_new_project(app: &mut App, tx: &mut Tx) {

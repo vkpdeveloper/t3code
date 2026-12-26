@@ -9,6 +9,7 @@
 //! A change shows at once and goes to the server through `server.updateSettings`. If the server
 //! refuses it, the old value comes back and [`SaveFailed`](crate::SaveFailed) is emitted.
 
+mod names;
 mod patch;
 mod provider;
 mod settings;
@@ -20,6 +21,7 @@ use rune::Tx;
 use serde_json::{Map, Value, json};
 use t3_core::{App, EnvironmentId, RpcError, StreamEvent, Subscription, intent};
 
+pub use names::*;
 pub use provider::*;
 pub use settings::*;
 
@@ -152,6 +154,13 @@ pub fn config<'a>(app: &'a App, environment: &str) -> Option<&'a Map<String, Val
     server(app, environment).filter(|server| server.loaded).map(|server| &server.config)
 }
 
+/// Whether a project is the folder for threads without a project.
+pub fn is_scratch(app: &App, environment: &str, workspace_root: &str) -> bool {
+    let plain = |path: &str| path.trim_end_matches(['/', '\\']).to_owned();
+    let root = config(app, environment).and_then(|it| it.get("scratchWorkspaceRoot")?.as_str());
+    root.is_some_and(|root| plain(root) == plain(workspace_root))
+}
+
 /// A flag in the server's `environment.capabilities`, false when it is older than the feature.
 pub fn capability(app: &App, environment: &str, name: &str) -> bool {
     config(app, environment).is_some_and(|config| {
@@ -181,6 +190,12 @@ pub fn primary_environment(app: &App) -> Option<EnvironmentId> {
     };
     let ranked = app.environments.iter().map(|(id, env)| (!local(&env.http_base), id));
     ranked.min().map(|(_, id)| id.clone())
+}
+
+/// Whether a server runs on this computer: then it and the app share a folder with its id in it.
+pub fn is_local(environment: &str) -> bool {
+    std::fs::read_to_string(crate::state_dir().join("environment-id"))
+        .is_ok_and(|id| id.trim() == environment)
 }
 
 pub fn set_primary_environment(app: &mut App, tx: &mut Tx, environment: EnvironmentId) {

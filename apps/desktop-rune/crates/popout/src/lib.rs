@@ -173,6 +173,10 @@ pub fn elsewhere(app: &App) -> Option<El> {
     if !app.is_elsewhere() {
         return None;
     }
+    Some(placeholder(app, thread))
+}
+
+pub fn placeholder(app: &App, thread: &ThreadRef) -> El {
     let (back, show) = (thread.clone(), thread.clone());
     let state = Empty::new(t(app, "This thread is in its own window", &[]))
         .action(
@@ -189,12 +193,10 @@ pub fn elsewhere(app: &App) -> Option<El> {
                 .size(ButtonSize::Sm)
                 .on_press(move |app, tx| open(app, tx, &show)),
         );
-    Some(
-        col()
-            .key("popout-elsewhere")
-            .w_full()
-            .h_full()
-            .child(row().w_full().h(TOP).window_drag())
-            .child(el().w_full().grow(1.0).min_h(0.0).pb(TOP).child(state.build(app))),
-    )
+    col()
+        .key("popout-elsewhere")
+        .w_full()
+        .h_full()
+        .child(row().w_full().h(TOP).window_drag())
+        .child(el().w_full().grow(1.0).min_h(0.0).pb(TOP).child(state.build(app)))
 }

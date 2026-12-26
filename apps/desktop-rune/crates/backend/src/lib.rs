@@ -68,7 +68,7 @@ pub fn register(app: &mut App) {
 
 /// Every environment this app knows, connected or not: the local one first, then as added.
 pub fn connections(app: &App) -> impl Iterator<Item = &ConnectionInfo> {
-    app.get::<Backend>().entries.iter().map(|entry| &entry.info)
+    app.try_get::<Backend>().into_iter().flat_map(|it| &it.entries).map(|entry| &entry.info)
 }
 
 pub fn connection<'a>(app: &'a App, id: &str) -> Option<&'a ConnectionInfo> {
@@ -158,7 +158,7 @@ pub fn pair(
 ) {
     let secrets = app.get::<Backend>().secrets.clone();
     let redeem = move || {
-        let secrets = secrets.as_ref().map_err(state::no_home)?;
+        let secrets = secrets.as_ref().map_err(|error| state::no_home(error))?;
         target.redeem(secrets)
     };
     state::background(app, redeem, |app, tx, saved| {

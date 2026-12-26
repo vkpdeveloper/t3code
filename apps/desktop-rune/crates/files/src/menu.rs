@@ -45,7 +45,15 @@ fn for_rows(app: &App, browser: &Browser, menu: Menu, rows: &[&Row]) -> Menu {
             .icon(Icon::FileText)
             .on_select(move |app, tx| actions::open_file(app, tx, &thread, &path))
     });
-    let mut menu = menu.maybe(open);
+    let look = one.filter(|_| cfg!(target_os = "macos") && browser.local).map(|row| {
+        let (root, path) = (root.clone(), row.path.clone());
+        MenuItem::new(t!(app, "Quick Look")).icon(Icon::Eye).shortcut("space").on_select(
+            move |app, tx| {
+                actions::quick_look(app, tx, &root, &path);
+            },
+        )
+    });
+    let mut menu = menu.maybe(open).maybe(look);
     if let Some(row) = one {
         menu = elsewhere(app, browser, menu, row);
     }

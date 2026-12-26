@@ -38,6 +38,17 @@ fn height(rt: &Runtime<App>, key: &str) -> f32 {
     rt.elements().iter().find(|it| it.key.as_deref() == Some(key)).map_or(-1.0, |it| it.rect[3])
 }
 
+/// Runs some frames, in which the box may only get lower.
+fn settle(rt: &mut Runtime<App>, frames: u32) {
+    let mut before = height(rt, "composer-surface");
+    for _ in 0..frames {
+        rt.frame(1.0 / 60.0);
+        let now = height(rt, "composer-surface");
+        assert!(now <= before + 0.5, "the box grew from {before} to {now}");
+        before = now;
+    }
+}
+
 #[test]
 fn the_box_closes_over_answered_questions() {
     // Both at once, then one after the other.
@@ -50,13 +61,9 @@ fn the_box_closes_over_answered_questions() {
             rt.update(move |app: &mut App, tx: &mut Tx| {
                 fixtures::resolve(app, tx, &thread, request);
             });
-            for _ in 0..apart {
-                rt.frame(1.0 / 60.0);
-            }
+            settle(&mut rt, apart);
         }
-        for _ in 0..60 {
-            rt.frame(1.0 / 60.0);
-        }
+        settle(&mut rt, 60);
         assert_eq!(height(&rt, &card), 0.0);
         assert_eq!(rt.live_only_warnings(), [] as [String; 0]);
     }

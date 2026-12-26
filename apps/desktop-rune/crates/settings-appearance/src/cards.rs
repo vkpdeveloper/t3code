@@ -69,14 +69,6 @@ fn pick(app: &mut App, tx: &mut Tx, theme: &Theme, appearance: Appearance) {
     library::set_half(app, tx, appearance, stored_id(theme));
 }
 
-fn pick_whole(app: &mut App, tx: &mut Tx, theme: &Theme) {
-    if theme.id == theme::STOCK {
-        library::set_theme(app, tx, None);
-    } else {
-        library::use_theme(app, tx, theme);
-    }
-}
-
 fn single(app: &App, theme: &Arc<Theme>, custom: bool) -> El {
     let c = &app.colors;
     let shown = |appearance: &Appearance| theme.colors_for(*appearance).is_some();
@@ -117,7 +109,7 @@ fn single(app: &App, theme: &Arc<Theme>, custom: bool) -> El {
     let says = t(app, "Use {label} theme", &[("label", picked.as_str().into())]);
     let used = is_used(app, theme);
     frame(app, &theme.id, used, circles, &theme.label, says, tip, acts(app, theme, custom, None))
-        .on_press(move |app: &mut App, tx: &mut Tx| pick_whole(app, tx, &own))
+        .on_press(move |app: &mut App, tx: &mut Tx| library::use_theme(app, tx, &own))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -211,12 +203,12 @@ struct Act {
     /// What a screen reader says, which names the theme.
     says: String,
     tip: String,
-    run: Rc<dyn Fn(&mut App, &mut Tx)>,
+    run: t3_ui::Handler,
 }
 
 fn acts(app: &App, theme: &Arc<Theme>, custom: bool, others: Option<&[Arc<Theme>]>) -> Vec<Act> {
     let label = [("label", theme.label.as_str().into())];
-    let act = |name, icon, says: &str, tip: &str, run: Rc<dyn Fn(&mut App, &mut Tx)>| Act {
+    let act = |name, icon, says: &str, tip: &str, run: t3_ui::Handler| Act {
         name,
         icon,
         says: t(app, says, &label),

@@ -92,6 +92,7 @@ fn kind(item: &Item) -> Option<Kind> {
         | ItemBody::RunInterruptRequest(_) => Kind::Event,
         // The app gives these no row of their own.
         ItemBody::Checkpoint(_) => return None,
+        ItemBody::DynamicTool(_) if t3_timeline_cards::is_page(item) => Kind::Resource,
         _ => Kind::Work,
     })
 }

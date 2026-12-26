@@ -107,13 +107,11 @@ fn dialog(app: &App, _: &mut Cx<App>) -> El {
                     "T3 Code will restart to install it. Any running tasks will be interrupted.",
                 ))
             }),
+            state.after_restart().map(said),
         ],
-        Prompt::Manual => vec![
-            Some(said("T3 Code {version} is available.")),
-            Some(said(
-                "This copy can\u{2019}t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
-            )),
-        ],
+        Prompt::Manual => {
+            vec![Some(said("T3 Code {version} is available.")), Some(said(state.how_to_update()))]
+        }
         Prompt::Failed => vec![Some(said("Could not check for updates.")), reason()],
     };
     let text = lines.into_iter().flatten().collect::<Vec<_>>().join(" ");

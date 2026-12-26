@@ -17,7 +17,7 @@ use crate::draft::splice;
 use crate::markdown::Doc;
 use crate::send::{self, How};
 use crate::typing::{self, Return};
-use crate::{dictation, history, limits, saved, tokens, view};
+use crate::{dictation, history, limits, saved, suggestion, tokens, view};
 
 pub(crate) fn register(app: &mut App) {
     app.on::<Accepted>(accepted);
@@ -67,6 +67,7 @@ pub(crate) fn add_context(app: &mut App, tx: &mut Tx, thread: &ThreadRef, label:
 pub(crate) fn changed(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let composer = app.get_mut::<Composer>();
     composer.held.remove(thread);
+    composer.finding.remove(thread);
     let draft = composer.draft_mut(thread);
     draft.error = None;
     let text = draft.edit.text.to_string();
@@ -151,7 +152,7 @@ fn accepted(app: &mut App, tx: &mut Tx, Accepted { thread, edit }: &Accepted) {
     tx.animated();
     match edit.action {
         None => {}
-        Some(Action::Model) => _ = app.run_command("modelPicker.toggle", tx),
+        Some(Action::Model) => t3_model_picker::toggle(app, tx, thread),
         Some(Action::Fork) => send::fork(app, tx, thread),
         Some(Action::Clear) => app.get_mut::<Composer>().draft_mut(thread).fresh = true,
         Some(Action::UsageLimits) => limits::open(app, tx, thread),
@@ -168,11 +169,17 @@ pub(crate) fn key(app: &mut App, tx: &mut Tx, thread: &ThreadRef, event: &KeyEve
     if t3_composer_menus::on_key(app, tx, thread, event) {
         return true;
     }
-    if event.key == Key::Escape && app.get_mut::<Composer>().held.remove(thread).is_some() {
+    let composer = app.get_mut::<Composer>();
+    if event.key == Key::Escape
+        && (composer.held.remove(thread).is_some() || composer.finding.remove(thread).is_some())
+    {
         tx.animated();
         return true;
     }
     if event.key == Key::Escape && dictation::cancel(app, tx, thread) {
+        return true;
+    }
+    if suggestion::key(app, tx, thread, event) {
         return true;
     }
     let mods = event.mods;
@@ -182,7 +189,7 @@ pub(crate) fn key(app: &mut App, tx: &mut Tx, thread: &ThreadRef, event: &KeyEve
     }
     match &event.key {
         Key::Command('v') => {
-            app.get_mut::<Composer>().paste_as_text = mods.shift;
+            app.get_mut::<Composer>().paste_as_text = mods.shift.then(|| thread.clone());
             if mods.shift {
                 tx.request_paste();
             }
@@ -242,12 +249,25 @@ pub(crate) fn paste(
     thread: &ThreadRef,
     content: &ClipboardContent,
 ) -> bool {
+    let holds_keys = t3_requests::pasted::holds_keys(app, thread);
     let composer = app.get_mut::<Composer>();
-    let as_text = std::mem::take(&mut composer.paste_as_text);
+    let as_text = composer.paste_as_text.take().as_ref() == Some(thread);
     let edit = &composer.draft_mut(thread).edit;
     let (start, end) = edit.range();
     let around = [&edit.text[..start], &edit.text[end..]];
     let text_chars = around.iter().map(|text| text.encode_utf16().count()).sum();
+    let keys = &mut composer.draft_mut(thread).keys;
+    if as_text || !holds_keys {
+        keys.let_through(content.text());
+    } else if let Some(rest) = keys.intercept(content.text()) {
+        composer.held.remove(thread);
+        composer.finding.remove(thread);
+        if !rest.is_empty() || start != end {
+            replace(app, tx, thread, start..end, &rest);
+        }
+        tx.animated();
+        return true;
+    }
     let how = t3_attachments::Paste { text_chars, as_text };
     if t3_attachments::paste(app, tx, thread, content, how) {
         return true;
@@ -284,4 +304,29 @@ pub(crate) fn append(
         written => format!("{}\n\n{prompt}", written.trim_end()),
     };
     crate::set_text(app, tx, thread, &whole);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_paste_does_not_bypass_key_detection_in_another_chat() {
+        let mut app = App::default();
+        app.insert(Composer::default());
+        t3_prefs::register_in(&mut app, &std::env::temp_dir().join(new_id().as_ref()));
+        t3_model_picker::register(&mut app);
+        t3_composer_menus::register(&mut app);
+        let mut tx = Tx::default();
+        let main = ThreadRef { environment: "local".into(), thread: "main".into() };
+        let side = ThreadRef { thread: "side".into(), ..main.clone() };
+        let mods = rune::Mods { ctrl: true, shift: true, ..Default::default() };
+        let event = KeyEvent { key: Key::Command('v'), mods };
+        assert!(key(&mut app, &mut tx, &main, &event));
+        let content = ClipboardContent::new(format!("ghp_{}", "aB3dEF".repeat(6)));
+        assert!(paste(&mut app, &mut tx, &side, &content));
+        let draft = &app.get::<Composer>().drafts[&side];
+        assert!(!draft.keys.is_empty());
+        assert!(draft.edit.text.is_empty());
+    }
 }

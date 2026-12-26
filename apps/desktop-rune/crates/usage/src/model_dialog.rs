@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use rune::{Cx, TextStyle, col, row, text};
 use t3_core::App;
+use t3_prefs::server::used_model_name;
 use t3_prefs::{t, tr};
 use t3_ui::{Button, Dialog, close};
 
@@ -46,7 +47,8 @@ pub fn dialog(app: &App, cx: &mut Cx<App>) {
     let width = (cx.window_width() - 48.0).min(768.0);
     let narrow = width < 600.0;
     let cx = RefCell::new(cx);
-    Dialog::new(KEY, name.clone()).description(about).width(768.0).build(app, |dialog| {
+    let called = used_model_name(app, provider.driver(), name);
+    Dialog::new(KEY, called).description(about).width(768.0).build(app, |dialog| {
         let usage = merged(&shown.environments, |of, model| of == *provider && model == name);
         let cost = if unknown { t!(app, "Unpriced") } else { translator.usd(model.amount.cost) };
         let stats = [
@@ -60,7 +62,7 @@ pub fn dialog(app: &App, cx: &mut Cx<App>) {
             let value = text(value).font(style).color(app.colors.text_strong);
             col().min_w(0.0).gap(2.0).child(muted(app, label)).child(value)
         });
-        let chosen = app.get::<Usage>().choices.metric;
+        let chosen = app.get::<Usage>().metric;
         // An unknown cost is not zero, so its trend shows tokens instead.
         let metric = if unknown { Metric::Tokens } else { chosen };
         let periods = Rc::clone(&shown.periods);

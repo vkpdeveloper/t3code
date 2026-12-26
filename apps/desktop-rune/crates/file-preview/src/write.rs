@@ -24,8 +24,13 @@ pub fn edited(app: &mut App, tx: &mut Tx, key: &FileKey) {
         file.marked = None;
     }
     let Some(text) = files.text_mut(key) else { return };
+    let first = !text.saves.is_pending();
     let loaded = &text.loaded;
     text.saves.edited(Instant::now(), || revision(loaded));
+    if first && let Some(file) = files.file(key) {
+        let thread = file.thread.clone();
+        app.emit(tx, crate::Editing(thread));
+    }
     pump(app, key);
     crate::find::refresh(app, tx, key);
 }

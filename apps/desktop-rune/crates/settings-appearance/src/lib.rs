@@ -21,6 +21,7 @@ pub mod vivid;
 pub mod vscode;
 
 pub use import::open_import;
+pub use preview::circle as theme_circle;
 use rune::Tx;
 use t3_core::App;
 

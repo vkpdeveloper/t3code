@@ -9,7 +9,7 @@ use t3_ui::{
     Button, ButtonSize, FieldSize, Icon, context_menu, font, icon, input, is_open, motion,
 };
 
-use crate::items::{RowView, machine, providers};
+use crate::items::{RowView, machine, provider};
 use crate::layout::{Item, Layout, Line, Token};
 use crate::state::{self, Rows, SNOOZE_MENU, THREAD_MENU, rows};
 use crate::status::facts;
@@ -55,8 +55,8 @@ pub fn build(app: &App, target: &ThreadRef, look: RowLook) -> El {
         // Every row would say the same.
         machine.label = "";
     }
-    let view =
-        RowView { app, target, providers: providers(app, target, &facts), machine, facts, look };
+    let (driver, provider_name) = provider(app, target, facts.thread);
+    let view = RowView { app, target, driver, provider_name, machine, facts, look };
     let id = format!("{}-box", row_key(target));
     if state::is_renaming(app, target) {
         return view.draw(shape, &layout, false).key(id);
@@ -67,7 +67,7 @@ pub fn build(app: &App, target: &ThreadRef, look: RowLook) -> El {
         (facts.thread.revision, facts.project.map(|project| project.revision), facts.status),
         (facts.unread, facts.woke, facts.snoozed, facts.can_snooze, tick),
         (shape, look, menu_open, &*layout),
-        (&view.providers, &view.machine, tr(app).code(), t3_images::revision(app)),
+        (driver, provider_name, &view.machine, tr(app).code(), t3_images::revision(app)),
     );
     rune::memo(id, version, || view.draw(shape, &layout, menu_open))
 }
@@ -192,6 +192,9 @@ impl RowView<'_> {
         holds_title: bool,
         mut news: Option<El>,
     ) -> El {
+        if holds_title && let Some(field) = self.rename_field() {
+            return field;
+        }
         let has = |tokens: &[Token], item| tokens.iter().any(|token| token.item == item);
         let time_last = tokens.last().is_some_and(|token| token.item == Item::Time);
         let spaced = has(&tokens, Item::Spacer);
@@ -232,9 +235,6 @@ impl RowView<'_> {
 
     fn title(&self, wrap: bool, fill: bool) -> El {
         let c = &self.app.colors;
-        if let Some(field) = self.rename_field() {
-            return field;
-        }
         let calm = self.facts.is_calm() && !self.look.selected && !self.look.marked;
         let (style, color) = match calm {
             true => (font::ROW, c.text_prose),
@@ -254,6 +254,7 @@ impl RowView<'_> {
             (self.target.clone(), self.target.clone(), self.target.clone());
         let field = input(&renaming.edit, t(self.app, "Thread title", &[]), FieldSize::Compact)
             .height(20.0)
+            .select_all_on_focus(true)
             .text_style(font::ROW_MEDIUM)
             .on_edit_opt(|app: &mut App| {
                 app.get_mut::<Rows>().renaming.as_mut().map(|renaming| &mut renaming.edit)
@@ -272,7 +273,7 @@ impl RowView<'_> {
             .autofocus()
             .build(&self.app.kit)
             .key(actions::rename_key(self.target));
-        Some(row().grow(1.0).min_w(0.0).child(field))
+        Some(row().w_full().h(20.0).child(field))
     }
 
     fn pin(&self) -> Option<El> {
@@ -307,12 +308,6 @@ impl RowView<'_> {
 
     /// The end of a row: a status or a time, and under the pointer the row's buttons.
     fn corner_box(&self, menu_open: bool) -> El {
-        let rest = self.corner();
-        let rest = if menu_open {
-            rest.opacity(0.0)
-        } else {
-            rest.group_opacity(1.0, 0.0).group_focus_within(row_key(self.target))
-        };
         row()
             .key("corner")
             .h(20.0)
@@ -320,7 +315,7 @@ impl RowView<'_> {
             .shrink_by(0.0)
             .items_center()
             .justify_end()
-            .child(rest)
+            .child(self.corner())
             .child(self.controls(menu_open))
     }
 
@@ -354,28 +349,62 @@ impl RowView<'_> {
             }
             buttons.push(button(Icon::Check, "Settle thread").on_press(act(actions::settle)));
         }
-        let buttons = buttons.into_iter().map(|button| button.build(self.app));
-        let over = if self.in_folder() {
-            // They lie over the end of the title, so a title at rest has the whole line. The title
-            // fades out under their left edge.
-            let c = &self.app.colors;
-            let tint = if self.look.selected { c.accent_soft() } else { c.hover() };
-            let fade = |color: Color| {
-                let stops = [(0.0, color.alpha(0.0)), (1.0, color)];
-                el().absolute(0.0, 0.0).w(FADE).h_full().linear_gradient(FRAC_PI_2, stops)
-            };
-            let ground = |color| el().pin(Some(FADE), Some(0.0), Some(0.0), Some(0.0)).fill(color);
-            row().pin(None, Some(0.0), Some(0.0), Some(0.0)).pl(FADE + 2.0).children([
-                fade(c.canvas),
-                ground(c.canvas),
-                fade(tint),
-                ground(tint),
-            ])
-        } else {
-            row().absolute(0.0, 0.0).w_full().h_full()
+        // Keep the time and the title's layout fixed. The fade covers just the title's tail.
+        let width = FADE + 31.0 + 22.0 * buttons.len() as f32;
+        let c = &self.app.colors;
+        let tint = if self.look.selected { c.accent_soft() } else { c.hover() };
+        let fade = |color: Color| {
+            let stops = [(0.0, color.alpha(0.0)), (1.0, color)];
+            el().absolute(0.0, 0.0).w(FADE).h_full().linear_gradient(FRAC_PI_2, stops)
         };
-        let over = over.key("controls").gap(2.0).items_center().justify_end().children(buttons);
-        if menu_open { over } else { motion::reveal_on_hover(over, row_key(self.target)) }
+        let ground = |color| el().pin(Some(FADE), Some(0.0), Some(0.0), Some(0.0)).fill(color);
+        let mark = match self.driver {
+            "grok" | "xai" => t3_ui::brand(self.app, t3_ui::Brand::Xai, 12.0),
+            driver => t3_ui::agent_icon(self.app, driver, 12.0),
+        };
+        let first = rune::Anim::from(motion::OVERLAY.exit);
+        let second = rune::Anim { delay: motion::stagger(4), ..motion::CONTROL.into() };
+        // A pivot just beyond the icon moves it four points left as it grows into place.
+        let mark = row()
+            .size(18.0, 20.0)
+            .center()
+            .child(mark)
+            .role("img")
+            .label(self.provider_name)
+            .help(self.provider_name)
+            .origin(1.75, 0.5)
+            .group_scale(1.18)
+            .group_focus_within(row_key(self.target))
+            .group_motion(second, motion::CONTROL);
+        // Clear the title before the controls arrive, and restore it after they leave.
+        let mask = el().absolute(0.0, 0.0).w_full().h_full().children([
+            fade(c.canvas),
+            ground(c.canvas),
+            fade(tint),
+            ground(tint),
+        ]);
+        let controls = row()
+            .w_full()
+            .h_full()
+            .gap(2.0)
+            .pr(4.0)
+            .items_center()
+            .justify_end()
+            .child(mark)
+            .children(buttons.into_iter().map(|button| button.build(self.app)));
+        let reveal = |part: El, enter, exit| {
+            if menu_open {
+                part
+            } else {
+                motion::reveal_on_hover(part, row_key(self.target)).group_motion(enter, exit)
+            }
+        };
+        row()
+            .key("controls")
+            .absolute(-width, 0.0)
+            .size(width, 20.0)
+            .child(reveal(mask, first, second))
+            .child(reveal(controls, second, first))
     }
 
     /// The items a one-line row keeps, after its title.
@@ -391,11 +420,14 @@ impl RowView<'_> {
             t3_images::project(self.app, &self.target.environment, project, 16.0)
                 .group_opacity(0.5, 1.0)
         });
-        let title = self.rename_field().unwrap_or_else(|| {
+        if let Some(field) = self.rename_field() {
+            return self.body(lead, vec![field]).py(4.0);
+        }
+        let title = {
             let color = if self.look.selected { c.text } else { c.text_muted };
             let words = text(self.facts.thread.title.clone()).font(font::ROW).color(color);
             words.key("title").group_color(c.text).truncate().grow(1.0).shrink().min_w(0.0)
-        });
+        };
         let line = row()
             .w_full()
             .h(20.0)
@@ -420,11 +452,7 @@ impl RowView<'_> {
         let news = (details && layout.standard).then(|| self.news()).flatten();
         let has = |item| self.has(item);
         let below = details.then(|| layout.under_title(has, news.is_some())).flatten();
-        let mut on_title = layout.line(layout.title_line()).to_vec();
-        let agents = Token { item: Item::Agents, second: false };
-        if details && below.is_none() && layout.shows(Item::Agents) && !on_title.contains(&agents) {
-            on_title.push(agents);
-        }
+        let on_title = layout.line(layout.title_line());
         let own = |item| {
             !matches!(
                 item,
@@ -432,21 +460,25 @@ impl RowView<'_> {
             )
         };
         let extras =
-            on_title.into_iter().filter(|token| own(token.item)).filter_map(|it| self.item(it));
+            on_title.iter().filter(|token| own(token.item)).filter_map(|it| self.item(*it));
         let foreign = matches!(self.look.place, Place::Folder { foreign: true });
         let project = foreign.then_some(Token { item: Item::ProjectIcon, second: false });
         let project = project.and_then(|token| self.item(token));
-        let line = row()
-            .key("top")
-            .w_full()
-            .h(20.0)
-            .gap(6.0)
-            .items_center()
-            .child(self.title(false, true))
-            .children(extras)
-            .children(self.pin())
-            .children(project)
-            .child(self.corner_box(menu_open));
+        let line = self
+            .rename_field()
+            .unwrap_or_else(|| {
+                row()
+                    .w_full()
+                    .h(20.0)
+                    .gap(6.0)
+                    .items_center()
+                    .child(self.title(false, true))
+                    .children(extras)
+                    .children(self.pin())
+                    .children(project)
+                    .child(self.corner_box(menu_open))
+            })
+            .key("top");
         let below =
             below.map(|tokens| self.line(tokens, menu_open, false, news).key("details").h(16.0));
         self.body(self.sign(), std::iter::once(line).chain(below).collect()).py(4.0)

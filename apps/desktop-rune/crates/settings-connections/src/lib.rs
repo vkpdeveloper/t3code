@@ -40,12 +40,9 @@ pub fn environment_label<'a>(app: &'a App, environment: &str) -> &'a str {
     machine::label(app, environment)
 }
 
-/// The mark for the kind of machine an environment runs on.
-pub fn environment_icon(app: &App, environment: &str, size: f32) -> El {
-    machine::icon(app, machine::kind(app, environment), size)
-}
-
-pub use connections::linked::{LinkedMachine, linked_machines, refresh_links};
+pub use access::live::{permission, set_demo_permissions};
+pub use connections::link_dialog;
+pub use connections::linked::machine_links;
 
 /// A small, quiet sentence.
 pub(crate) fn note(app: &App, words: impl Into<String>) -> El {

@@ -25,9 +25,14 @@ mod status;
 use rune::{Cx, El, Tx, el};
 use t3_core::{App, Slot, ThreadRef};
 
+pub use actions::{settle, snooze, toggle_pinned, toggle_settled, unpin, unpin_confirmed, wake};
 pub use group::{GroupHeading, NewThread, Section, group_row};
 pub use group_dialog::add as add_to_group;
+pub use menu::can_mark_unread;
 pub use snooze::{ask as custom_snooze, choices as snooze_choices};
+
+/// Supplied by the sidebar, as bots themselves use the row through appearance settings.
+pub struct WatchWithBot(pub fn(&App, &ThreadRef) -> Option<t3_ui::MenuItem>);
 
 /// How a row looks where it stands.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -62,19 +67,16 @@ pub struct SelectionMenu {
     pub point: [f32; 2],
 }
 
-/// These threads are about to leave the list's active part, from a row, its menu or a group's menu.
-/// Sent before anything changes, so the list can move on from the open one and offer undo.
-pub struct Leaving {
-    pub threads: Vec<ThreadRef>,
-    pub how: Leave,
-}
+/// Sent before the rows move, so the list can open the next thread.
+pub struct Leaving(pub Vec<ThreadRef>);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Leave {
-    Settle,
-    Snooze,
-    Archive,
-    Delete,
+/// Only a successful change gets an Undo action.
+#[derive(Clone)]
+pub enum ThreadChange {
+    Unpinned(ThreadRef, Option<t3_store::Id>),
+    Settled(ThreadRef),
+    Snoozed(ThreadRef),
+    Archived(ThreadRef),
 }
 
 pub fn register(app: &mut App) {

@@ -10,7 +10,7 @@ use t3_ui::{
     Toast, close, font, input, labelled, motion, open, switch, text_area, toast,
 };
 
-use crate::automation::{Automation, Automations, SendMode, ThreadMode, save};
+use crate::automation::{Automation, Automations, SendMode, ThreadMode, can_operate, save};
 use crate::common::{environments, failed, is_connected};
 use crate::draft::{
     Draft, Mode, Offers, WorkspaceKind, can_run, default_branch, default_model, default_project,
@@ -40,16 +40,18 @@ fn editor(app: &mut App) -> &mut Editor {
 pub fn create(app: &mut App, tx: &mut Tx, environment: Option<EnvironmentId>) {
     let first = || {
         let all = environments(app);
-        all.into_iter().map(|(id, _)| id).find(|id| is_connected(app, id)).cloned()
+        all.into_iter().map(|(id, _)| id).find(|id| can_operate(app, id)).cloned()
     };
-    if let Some(environment) = environment.or_else(first) {
+    if let Some(environment) = environment.or_else(first).filter(|id| can_operate(app, id)) {
         let project = default_project(app, &environment);
         show(app, tx, Draft::new(environment, project));
     }
 }
 
 pub fn edit(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, id: &Id) {
-    if let Some(task) = app.get::<Automations>().get(environment, id).cloned() {
+    if can_operate(app, environment)
+        && let Some(task) = app.get::<Automations>().get(environment, id).cloned()
+    {
         show(app, tx, Draft::edit(environment.clone(), task));
     }
 }
@@ -93,6 +95,9 @@ fn submit(app: &mut App, tx: &mut Tx) {
     };
     let draft = &editor.draft;
     let environment = draft.environment.clone();
+    if !can_operate(app, &environment) {
+        return;
+    }
     let saved = draft.saved.as_ref();
     let live = saved.and_then(|saved| app.get::<Automations>().get(&environment, &saved.id));
     let model = shown_model(app, draft);
@@ -159,7 +164,7 @@ pub fn dialog(app: &App) {
                         .key("save")
                         .primary()
                         .busy(editor.saving)
-                        .disabled(editor.saving || missing || !connected || waiting)
+                        .disabled(editor.saving || missing || !can_operate(app, &draft.environment) || waiting)
                         .on_press(submit),
                 )
         });
@@ -301,7 +306,7 @@ pub fn half(content: El) -> El {
 fn machine(app: &App, draft: &Draft) -> El {
     let options = environments(app)
         .into_iter()
-        .filter(|(id, _)| is_connected(app, id) || **id == draft.environment)
+        .filter(|(id, _)| can_operate(app, id) || **id == draft.environment)
         .map(|(id, environment)| SelectOption::new(&**id, environment.label.clone()));
     Select::new("automation-machine", t(app, "Runs on", &[]))
         .items(options)

@@ -98,7 +98,7 @@ pub fn check_out(app: &mut App, tx: &mut Tx, key: &Key, mode: Checkout, task: Op
         return say(
             app,
             tx,
-            |title| Toast::error(title),
+            Toast::error,
             "No provider available",
             "Set one up in Settings, Providers.",
         );
@@ -133,7 +133,7 @@ pub fn check_out(app: &mut App, tx: &mut Tx, key: &Key, mode: Checkout, task: Op
                 let hint = "Check that the branch still exists and is not checked out elsewhere, then try again.";
                 let title = "Could not prepare the pull request checkout";
                 let said = if said.is_empty() { hint } else { &said };
-                return say(app, tx, |title| Toast::error(title), title, said);
+                return say(app, tx, Toast::error, title, said);
             }
         };
         let branch = ready["branch"].as_str().map(str::to_owned);
@@ -154,7 +154,7 @@ pub fn check_out(app: &mut App, tx: &mut Tx, key: &Key, mode: Checkout, task: Op
                     let hint = "Try again from the project, or open a thread first.";
                     let title = "Could not open a thread for the checkout";
                     let said = if said.is_empty() { hint } else { &said };
-                    return say(app, tx, |title| Toast::error(title), title, said);
+                    return say(app, tx, Toast::error, title, said);
                 }
                 app.emit(tx, Navigate(Route::Thread(thread.clone())));
                 let has_task = task.is_some();
@@ -173,7 +173,7 @@ fn finished(app: &mut App, tx: &mut Tx, mode: Checkout, has_task: bool, on_head:
         return say(
             app,
             tx,
-            |title| Toast::warning(title),
+            Toast::warning,
             "Checked out, but not confirmed on the latest commit",
             "This checkout could not be confirmed at the pull request's latest commit, so its code may differ. Local commits or uncommitted work keep a checkout where it is.",
         );
@@ -190,5 +190,5 @@ fn finished(app: &mut App, tx: &mut Tx, mode: Checkout, has_task: bool, on_head:
             "This repository is on the pull request's branch, with a thread open on it.",
         ),
     };
-    say(app, tx, |title| Toast::success(title), title, text);
+    say(app, tx, Toast::success, title, text);
 }

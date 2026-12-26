@@ -42,7 +42,7 @@ pub fn fill(app: &mut App) -> Fixtures {
         "snapshot": { "snapshotSequence": 1, "projects": projects(now), "threads": threads(now) },
     });
     if let Some(event) = ShellEvent::read(snapshot) {
-        shell.apply(event);
+        shell.apply([event]);
     }
     let reference =
         |thread: &str| ThreadRef { environment: ENVIRONMENT.into(), thread: thread.into() };

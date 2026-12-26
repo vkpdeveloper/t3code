@@ -110,7 +110,9 @@ pub fn view(pet: &Pet, menu: Menu) -> El {
         let left = if right + WIDTH > area.right { at[0] - WIDTH - 2.0 } else { right };
         let tall = height(&items).min(area.bottom - area.top);
         let top = top.min(area.bottom - tall).max(area.top);
-        list(pet, items, None, [left, top])
+        let row = at[1] + height(&own[..index.unwrap_or(0)]) + ROW / 2.0 - PADDING;
+        let from = [at[0] + WIDTH / 2.0, row];
+        list(pet, items, None, [left, top], from)
             .max_h(tall)
             .scroll(ScrollSpec::default())
             .key(format!("submenu-{}", open as u8))
@@ -120,11 +122,20 @@ pub fn view(pet: &Pet, menu: Menu) -> El {
         .w_full()
         .h_full()
         .child(sheet)
-        .child(list(pet, own, menu.open, at).key("own"))
+        .child(list(pet, own, menu.open, at, menu.at).key("own"))
         .children(second)
 }
 
-fn list(pet: &Pet, items: Vec<Item>, open: Option<Submenu>, [left, top]: [f32; 2]) -> El {
+/// `from` is the point or row that opened it, which it grows out of.
+fn list(
+    pet: &Pet,
+    items: Vec<Item>,
+    open: Option<Submenu>,
+    [left, top]: [f32; 2],
+    from: [f32; 2],
+) -> El {
+    let tall = height(&items);
+    let origin = [(from[0] - left) / WIDTH, (from[1] - top) / tall].map(|at| at.clamp(0.0, 1.0));
     let rows = items.into_iter().enumerate().map(|(index, item)| match item {
         Item::Rule => {
             let line = el().h(1.0).w_full().fill(pet.colors.overlay_border);
@@ -139,7 +150,7 @@ fn list(pet: &Pet, items: Vec<Item>, open: Option<Submenu>, [left, top]: [f32; 2
         .absolute(left, top)
         .w(WIDTH)
         .child(col().w_full().padding(PADDING - 1.0).children(rows))
-        .transition(t3_ui::motion::popup(0.0, 0.0))
+        .transition(t3_ui::motion::popup(origin[0], origin[1]))
 }
 
 fn entry(pet: &Pet, label: String, checked: Option<bool>, does: Does, open: Option<Submenu>) -> El {

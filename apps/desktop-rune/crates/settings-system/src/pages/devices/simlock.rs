@@ -113,7 +113,7 @@ pub fn open(app: &mut App, tx: &mut Tx, saved: Option<Simlock>) {
         edits: 0,
         host,
     };
-    devices_mut(app).editing = Some(Editing::Simlock(draft));
+    devices_mut(app).editing = Some(Editing::Simlock(Box::new(draft)));
     t3_ui::open(app, tx, DIALOG);
     if !new {
         return ask(app, tx);

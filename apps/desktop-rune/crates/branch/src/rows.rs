@@ -5,11 +5,11 @@ use std::sync::Arc;
 
 use rune::Tx;
 use t3_core::{App, EnvironmentId, ThreadRef};
-use t3_prefs::{t, t_in};
+use t3_prefs::{server, t, t_in};
 use t3_store::{Id, Project, Store};
 use t3_ui::Icon;
 
-use crate::draft::{Mode, move_draft};
+use crate::draft::{self, Machine, Mode, move_draft};
 use crate::logic::{self, Ref};
 use crate::picker::{self, Column};
 use crate::place::{self, Place};
@@ -24,6 +24,8 @@ pub(crate) enum Act {
     Ref(Ref),
     LoadMore,
     Move(EnvironmentId, Id),
+    Machine(EnvironmentId, Id),
+    Balance,
 }
 
 pub(crate) enum Lead {
@@ -160,17 +162,26 @@ fn badge(app: &App, place: &Place, item: &Ref) -> Option<String> {
 
 fn machines(app: &App, place: &Place) -> Vec<Row> {
     let all = place::machines(app, place);
+    let kept = place::keeps_machine(app, place.thread);
+    let can_balance = place::can_balance(app, place);
+    let balanced = can_balance && place.draft.is_some_and(|it| it.machine != Machine::Picked);
     let row = |(environment, project): (&EnvironmentId, &std::sync::Arc<Project>)| Row {
-        selected: environment == place.environment(),
-        disabled: place.started || (place.server.is_some() && environment != place.environment()),
+        selected: !balanced && environment == place.environment(),
+        disabled: place.started
+            || ((place.server.is_some() || kept) && environment != place.environment()),
         ..Row::new(
             &**environment,
             place::machine_label(app, environment),
             Lead::Machine(place::machine_kind(app, environment)),
-            Act::Move(environment.clone(), project.id.clone()),
+            Act::Machine(environment.clone(), project.id.clone()),
         )
     };
-    all.into_iter().map(row).collect()
+    let auto = can_balance.then(|| {
+        let label = t(app, "Auto balance", &[]);
+        let row = Row::new("auto-balance", label, Lead::Icon(Icon::Scale), Act::Balance);
+        Row { selected: balanced, ..row }
+    });
+    auto.into_iter().chain(all.into_iter().map(row)).collect()
 }
 
 /// One row for each repository, whatever machines have it, the busiest first. Picking one keeps
@@ -189,7 +200,7 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
     let mut groups: Vec<Group> = Vec::new();
     let mut by_repository: HashMap<String, usize> = HashMap::new();
     for (environment, project) in store.projects() {
-        if place::is_scratch(app, environment, project) {
+        if server::is_scratch(app, environment, &project.workspace_root) {
             continue;
         }
         let known = project.repository_identity.as_ref().map(|it| it.canonical_key.to_string());
@@ -203,6 +214,7 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
         groups[at].members.push((environment, project));
     }
     groups.sort_by_key(|group| std::cmp::Reverse(group.latest));
+    let kept = place::keeps_machine(app, place.thread);
     let row = |group: Group| {
         let here = |(environment, _): &&(&EnvironmentId, _)| *environment == place.environment();
         let is_own = |(environment, project): &&(&EnvironmentId, &std::sync::Arc<Project>)| {
@@ -215,7 +227,11 @@ fn projects(app: &App, place: &Place) -> Vec<Row> {
         let act = Act::Move((*environment).clone(), project.id.clone());
         let key = format!("{environment}/{}", project.id);
         let row = Row::new(key, project.title.to_string(), lead, act);
-        Some(Row { selected: own.is_some(), ..row })
+        Some(Row {
+            selected: own.is_some(),
+            disabled: kept && *environment != place.environment(),
+            ..row
+        })
     };
     groups.into_iter().filter_map(row).collect()
 }
@@ -240,16 +256,37 @@ pub(crate) fn run(app: &mut App, tx: &mut Tx, thread: &ThreadRef, act: Act) {
             checkout::load_more(app, &environment, &cwd, &query);
         }
         Act::Move(environment, project) => {
-            picker::close(app, tx);
-            let here =
-                |place: Place| *place.environment() == environment && place.project.id == project;
-            let moves = !Place::of(app, thread).is_some_and(here);
-            let mut target = thread.clone();
-            if moves {
-                move_draft(app, tx, thread, &environment, &project);
-                target.environment = environment;
-            }
+            let target = go(app, tx, thread, environment, &project);
             actions::focus_composer(app, tx, &target);
         }
+        Act::Machine(environment, project) => {
+            let target = go(app, tx, thread, environment, &project);
+            draft::settle(app, &target, Machine::Picked);
+            actions::focus_composer(app, tx, &target);
+        }
+        Act::Balance => {
+            picker::close(app, tx);
+            draft::unsettle(app, tx, thread);
+            actions::focus_composer(app, tx, thread);
+        }
+    }
+}
+
+fn go(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: &ThreadRef,
+    environment: EnvironmentId,
+    project: &Id,
+) -> ThreadRef {
+    picker::close(app, tx);
+    let here = |place: Place| *place.environment() == environment && place.project.id == *project;
+    if Place::of(app, thread).is_some_and(here) {
+        return thread.clone();
+    }
+    if move_draft(app, tx, thread, &environment, project) {
+        ThreadRef { environment, thread: thread.thread.clone() }
+    } else {
+        thread.clone()
     }
 }

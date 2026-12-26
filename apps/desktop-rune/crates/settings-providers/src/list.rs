@@ -88,8 +88,8 @@ fn item(app: &App, target: &Target, row_now: &Row, selected: bool) -> El {
         .a11y_selected(selected)
         .on_press(move |app: &mut App, tx: &mut Tx| page::select(app, tx, &to))
         .children(selected.then(|| motion::selection(app, "providers", 8.0)))
-        .child(words)
-        .child(switches(app, target, row_now, &name, &on))
+        .child(words.key("words"))
+        .child(switches(app, target, row_now, &name, &on).key("switches"))
 }
 
 fn heading(

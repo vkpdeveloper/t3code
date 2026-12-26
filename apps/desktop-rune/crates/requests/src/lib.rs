@@ -5,6 +5,7 @@ mod approval;
 mod approval_text;
 mod link;
 mod machines;
+pub mod pasted;
 mod question;
 mod secret;
 mod send;
@@ -62,8 +63,8 @@ pub fn card(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
 }
 
 /// [`card`] as the top of the composer's box, which it opens by its own height. A line parts it
-/// from the editor while there is one.
-pub fn docked(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+/// from the editor while there is one. Where it replaces something, it starts `least` tall.
+pub fn docked(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, least: f32) -> El {
     let content = content(app, thread, room(cx));
     let open = content.is_some();
     let content = content.map(|content| {
@@ -75,7 +76,12 @@ pub fn docked(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
             .children(line)
             .transition(Transition::opacity())
     });
-    holder(cx, thread).animated_height_auto(open, motion::LAYOUT).children(content)
+    let holder = holder(cx, thread);
+    let key = format!("requests-room-{}-{}", thread.environment, thread.thread);
+    let own = cx.layout_size(&format!("{key}-content")).map_or(0.0, |[_, height]| height);
+    let least = if own > 0.0 { least.min(own) } else { least };
+    let room = motion::opening(app, cx, key, open, content);
+    holder.child(if open { room.min_h(least) } else { room })
 }
 
 /// How tall the list gets before it scrolls. In a low window the buttons under a question matter

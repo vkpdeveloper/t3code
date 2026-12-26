@@ -417,8 +417,7 @@ pub fn controls(
     key: &str,
     name: &str,
     state: &str,
-    selected: bool,
-    linked: bool,
+    [selected, linked]: [bool; 2],
     [locked, cancels]: [bool; 2],
     act: impl Fn(&mut App, &mut Tx, Act) + Clone + 'static,
 ) -> Vec<El> {

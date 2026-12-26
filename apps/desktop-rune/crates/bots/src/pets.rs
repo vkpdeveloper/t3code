@@ -52,26 +52,6 @@ pub const MOST_LEARNED: usize = 6;
 const PLAY: [u8; 7] = [0, 1, 2, 3, 2, 1, 0];
 const FRAME: Duration = Duration::from_millis(140);
 
-/// A built-in pet's sheet, as a PNG.
-pub fn sheet(pet: &str) -> Option<&'static [u8]> {
-    macro_rules! png {
-        ($name:literal) => {
-            include_bytes!(concat!("../../../../web/public/bots/pets/", $name, ".png"))
-        };
-    }
-    Some(match pet {
-        "cat" => png!("cat"),
-        "dog" => png!("dog"),
-        "guinea-pig" => png!("guinea-pig"),
-        "rabbit" => png!("rabbit"),
-        "hamster" => png!("hamster"),
-        "mouse" => png!("mouse"),
-        "parrot" => png!("parrot"),
-        "goldfish" => png!("goldfish"),
-        _ => return None,
-    })
-}
-
 /// Decoded sheets, by pet and whether it is the small one.
 #[derive(Default)]
 pub struct Sheets {
@@ -180,7 +160,7 @@ fn find<'a>(library: Option<&'a PetLibrary>, pet: &str, motion: &str) -> Option<
         let index = place(&own.states, motion).or_else(|| place(&own.states, near)).unwrap_or(0);
         return Some(Drawn { own: Some(&own.sheet), index, count: own.states.len().max(1) });
     }
-    sheet(pet)?;
+    t3_pets::sheet_png(pet)?;
     if let Some(index) = STATES.iter().position(|it| *it == motion) {
         return Some(Drawn { own: None, index, count: STATES.len() });
     }
@@ -210,7 +190,7 @@ fn built_in(app: &App, pet: &str, size: f32) -> Option<Image> {
     let cache = cache.get_or_insert_with(|| {
         ImageCache::new(Arc::new(move || handle.update(|_: &mut App, tx: &mut Tx| tx.instant())))
     });
-    let image = cache.load_scaled(sheet(name)?, sheet_side(size), 2.0);
+    let image = cache.load_scaled(t3_pets::sheet_png(name)?, sheet_side(size), 2.0);
     sheets.images.borrow_mut().insert(slot, image.clone());
     image.is_ready().then_some(image)
 }

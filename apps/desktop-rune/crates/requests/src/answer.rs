@@ -14,12 +14,13 @@ pub struct Draft {
     /// Option values, in the order they were picked.
     selected: Vec<String>,
     pub text: TextEdit,
+    pub keys: crate::pasted::Keys,
 }
 
 impl Draft {
     fn new(question: &Question) -> Self {
         let text = question.initial_answer.clone().unwrap_or_default();
-        Self { selected: Vec::new(), text: TextEdit::new(text) }
+        Self { text: TextEdit::new(text), ..Self::default() }
     }
 
     pub fn has_text(&self) -> bool {
@@ -132,6 +133,20 @@ impl Asking {
         }
     }
 
+    pub fn paste(&mut self, question: &Question, text: &str) -> bool {
+        let draft = self.draft_mut(question);
+        let Some(rest) = draft.keys.intercept(text) else { return false };
+        if !rest.is_empty() || !draft.text.selected().is_empty() {
+            draft.text.insert(&rest);
+        }
+        self.typed(question);
+        true
+    }
+
+    pub fn existing(&self, question: &Question) -> Option<&Draft> {
+        self.drafts.get(&question.id)
+    }
+
     pub fn draft_mut(&mut self, question: &Question) -> &mut Draft {
         self.drafts.entry(question.id.clone()).or_insert_with(|| Draft::new(question))
     }
@@ -170,7 +185,11 @@ impl Asking {
     pub fn answers(&self, questions: &[Question]) -> Option<Map<String, Value>> {
         let mut answers = Map::new();
         for question in questions {
-            match resolve(question, &self.draft(question)) {
+            let draft = self.draft(question);
+            if !draft.keys.is_empty() {
+                return None;
+            }
+            match resolve(question, &draft) {
                 Some(answer) => {
                     answers.insert(question.id.to_string(), answer);
                 }
@@ -265,6 +284,16 @@ mod tests {
             assert!(!asking.pick(&several, &several.options[option]).unwrap().settles);
         }
         assert_eq!(sent(&asking, &several), Some(json!({ "m": ["C", "B"] })));
+    }
+
+    #[test]
+    fn a_pasted_key_never_becomes_an_answer() {
+        let mut asking = Asking::default();
+        let q = Question { required: Some(false), ..question("q", &[]) };
+        let pasted = format!("use this\nghp_{}", "aB3dEF".repeat(6));
+        assert!(asking.paste(&q, &pasted));
+        assert_eq!(asking.draft(&q).text.text.as_str(), "use this\n");
+        assert_eq!(sent(&asking, &q), None);
     }
 
     #[test]

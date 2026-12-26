@@ -32,6 +32,15 @@ pub struct Row {
 }
 
 impl Row {
+    pub fn panel(run: &Arc<Run>) -> Self {
+        Self {
+            key: format!("run:{}", run.run_id),
+            run: Some(run.clone()),
+            ask: None,
+            item: item(Some(run)),
+        }
+    }
+
     fn asking(runs: &Runs, question: &Arc<Question>) -> Self {
         let ask = ask(runs, question);
         let run = runs.run(&question.run_id).cloned();

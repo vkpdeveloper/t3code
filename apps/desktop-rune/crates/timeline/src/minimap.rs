@@ -4,7 +4,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use rune::{Cx, El, PointerEvent, Tx, col, el, text};
-use t3_core::{App, ThreadRef};
+use t3_core::{App, ChatPane, ThreadRef};
 use t3_prefs::t;
 use t3_store::Store;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, font, motion};
@@ -77,13 +77,14 @@ fn seen(laid: &Laid, visible: &Range<usize>, marks: usize) -> RangeInclusive<usi
 /// None while it is hidden. Scrolling draws the page again only when this changes.
 pub fn shown(
     app: &App,
+    pane: ChatPane,
     laid: &Laid,
     size: [f32; 2],
     lane: f32,
 ) -> Option<(RangeInclusive<usize>, [bool; 2])> {
     let rail = Rail::new(laid.turns.len(), size, lane).filter(Rail::persistent)?;
-    let marks = seen(laid, &app.get::<Timeline>().visible, rail.marks);
-    let works = |step| place::neighbour(app, laid, step).is_some();
+    let marks = seen(laid, &pane.get::<Timeline>(app).visible, rail.marks);
+    let works = |step| place::neighbour(app, pane, laid, step).is_some();
     Some((marks, [works(Step::Previous), works(Step::Next)]))
 }
 
@@ -96,6 +97,7 @@ pub fn minimap(
     size: [f32; 2],
     lane: f32,
 ) -> Option<El> {
+    let pane = ChatPane::of(app, thread);
     let turns = laid.turns.len();
     let rail = Rail::new(turns, size, lane)?;
     let persistent = rail.persistent();
@@ -106,7 +108,7 @@ pub fn minimap(
     let top = ((size[1] - height) / 2.0).round();
 
     let c = &app.colors;
-    let timeline = app.get::<Timeline>();
+    let timeline = pane.get::<Timeline>(app);
     let pointed = timeline.pointed.filter(|turn| *turn < turns);
     let pointed_mark = pointed.map(|turn| mark_of(turn, turns, marks));
     let seen = seen(laid, &timeline.visible, marks);
@@ -135,18 +137,18 @@ pub fn minimap(
         .wheel_passes_below()
         .on_pointer_move_local(move |app: &mut App, at: PointerEvent, tx: &mut Tx| {
             let turn = turn_at(at.y - 4.0, height, turns);
-            if app.get_mut::<Timeline>().pointed.replace(turn) == Some(turn) {
+            if pane.get_mut::<Timeline>(app).pointed.replace(turn) == Some(turn) {
                 tx.live_only();
             }
         })
-        .on_hover_change(|app: &mut App, over: bool, _: &mut Tx| {
+        .on_hover_change(move |app: &mut App, over: bool, _: &mut Tx| {
             if !over {
-                app.get_mut::<Timeline>().pointed = None;
+                pane.get_mut::<Timeline>(app).pointed = None;
             }
         })
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Some(turn) = app.get::<Timeline>().pointed {
-                place::jump_to_turn(app, tx, turn);
+            if let Some(turn) = pane.get::<Timeline>(app).pointed {
+                place::jump_to_turn(app, tx, pane, turn);
             }
         });
     // A narrow window has no room beside the conversation, so the marks show under the pointer.
@@ -161,8 +163,8 @@ pub fn minimap(
             .key(label)
             .kind(ButtonKind::GhostMuted)
             .size(ButtonSize::Micro)
-            .disabled(place::neighbour(app, laid, step).is_none())
-            .on_press(move |app, tx| place::step(app, tx, step))
+            .disabled(place::neighbour(app, pane, laid, step).is_none())
+            .on_press(move |app, tx| place::step(app, tx, pane, step))
             .build(app);
         motion::reveal_on_hover(el().absolute(left - 8.0, y).child(button), "minimap")
     };

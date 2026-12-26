@@ -171,7 +171,7 @@ fn open_in_code(app: &mut App, tx: &mut Tx, key: &Key, path: &str) {
     crate::reveal_file(app, tx, &key.environment, &key.url, path);
 }
 
-fn card_at<'a>(review: &'a Review, wanted: impl Fn(&Card) -> bool) -> Option<(usize, &'a Card)> {
+fn card_at(review: &Review, wanted: impl Fn(&Card) -> bool) -> Option<(usize, &Card)> {
     review.guide.cards.iter().enumerate().find(|(_, card)| wanted(card))
 }
 

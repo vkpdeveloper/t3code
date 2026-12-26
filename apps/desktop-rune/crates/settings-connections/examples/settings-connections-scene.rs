@@ -46,6 +46,10 @@ fn setup(app: &mut App) {
         seed(&url, &token);
     }
     t3_backend::register(app);
+    // `APP_VERSION` newer than the servers' makes them ones to update.
+    if let Ok(version) = std::env::var("APP_VERSION") {
+        t3_server_updates::register_as(app, &version);
+    }
     cloud(app);
     t3_settings_connections::register(app);
     if std::env::var_os("PRETEND").is_some() {

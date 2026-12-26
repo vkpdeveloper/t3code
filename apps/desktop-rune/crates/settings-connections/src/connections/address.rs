@@ -33,8 +33,7 @@ pub fn dialog(app: &App) {
     Dialog::new(DIALOG, title).width(448.0).locked(edit.busy).build(app, |dialog| {
         let host = field(
             app,
-            "address-host",
-            "Host",
+            ("address-host", "Host"),
             "backend.example.com".to_owned(),
             &edit.address,
             edit.busy,

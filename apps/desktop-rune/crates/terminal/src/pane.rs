@@ -26,6 +26,8 @@ const SAMPLE: usize = 100;
 /// The web terminal's row height for a font size.
 const LINE_HEIGHT: f32 = 1.35;
 
+type HoverLink = (Vec<(Line, Range<usize>)>, Target);
+
 /// What the pane remembers between events.
 #[derive(Default)]
 pub struct PaneState {
@@ -45,7 +47,7 @@ pub struct PaneState {
     pub over: Option<(usize, usize)>,
     /// The press began on this link.
     pub pressed: Option<Target>,
-    pub link: Option<(Vec<(Line, Range<usize>)>, Target)>,
+    pub link: Option<HoverLink>,
     /// Text an input method is still composing.
     pub composing: String,
 }
@@ -153,6 +155,17 @@ pub fn view(app: &App, cx: &mut Cx<App>, key: &Key) -> El {
     else {
         return base;
     };
+
+    if !session.attached_once && !app.environments.contains_key(&key.thread.environment) {
+        let message = t(app, "This environment is not connected.", &[]);
+        let notice = text(message)
+            .font(font::SMALL)
+            .color(app.colors.text_muted)
+            .w_full()
+            .wrap()
+            .align(rune::Align::Center);
+        return base.center().px(8.0).child(notice);
+    }
 
     // Cleared first: output that lands while the cells are read asks for another frame.
     session.shared.dirty.store(false, Ordering::Release);

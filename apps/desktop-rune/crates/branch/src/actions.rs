@@ -7,7 +7,7 @@ use t3_prefs::{server, t};
 use t3_store::{Store, detach_session, quiet, set_workspace};
 use t3_ui::{Toast, toast};
 
-use crate::draft::{Mode, edit};
+use crate::draft::{Machine, Mode, edit};
 use crate::logic::{self, Ref};
 use crate::place::Place;
 use crate::{Branches, checkout, picker};
@@ -104,7 +104,15 @@ pub(crate) fn pick_ref(app: &mut App, tx: &mut Tx, thread: &ThreadRef, item: Ref
     picker::close(app, tx);
     focus_composer(app, tx, thread);
     if base {
-        edit(app, thread, |draft| draft.branch = Some(item.name));
+        app.get_mut::<Branches>().carrying.remove(thread);
+        edit(app, thread, |draft| {
+            draft.explicit = true;
+            // Another machine may not have a local branch.
+            if !item.is_remote {
+                draft.machine = Machine::Picked;
+            }
+            draft.branch = Some(item.name);
+        });
         return;
     }
     let state = app.get_mut::<Branches>();
@@ -240,6 +248,7 @@ fn apply(app: &mut App, tx: &mut Tx, thread: &ThreadRef, branch: &str, worktree:
             draft.branch = Some(branch.to_owned());
             draft.worktree_path = worktree.map(str::to_owned);
             draft.mode = if worktree.is_some() { Mode::Worktree } else { Mode::Local };
+            draft.machine = Machine::Picked;
         });
     }
     if on_server {
@@ -280,6 +289,7 @@ pub(crate) fn set_mode(app: &mut App, tx: &mut Tx, thread: &ThreadRef, mode: Mod
             draft.worktree_path = None;
         }
     });
+    app.get_mut::<Branches>().carrying.remove(thread);
     checkout::ensure(app, &environment, &root, "");
     checkout::apply_default_base(app, &environment, &root);
     tx.animated();
@@ -318,6 +328,7 @@ pub(crate) fn enter_worktree(
         draft.branch = branch;
         draft.worktree_path = Some(path);
         draft.mode = Mode::Worktree;
+        draft.machine = Machine::Picked;
         draft.explicit = true;
     });
     picker::close(app, tx);

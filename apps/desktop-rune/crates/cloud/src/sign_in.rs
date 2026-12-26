@@ -289,7 +289,7 @@ fn send_email(app: &mut App, _: &mut Tx) {
         let next = client.clerk.start_email(&email, &methods)?;
         settle(client, next)
     };
-    request(app, "email", start, |app, tx, outcome| go_on(app, tx, outcome));
+    request(app, "email", start, go_on);
 }
 
 fn send_answer(app: &mut App, _: &mut Tx) {
@@ -307,7 +307,7 @@ fn send_answer(app: &mut App, _: &mut Tx) {
         let next = client.clerk.answer(&challenge, &secret)?;
         settle(client, next)
     };
-    request(app, "answer", answer, |app, tx, outcome| go_on(app, tx, outcome));
+    request(app, "answer", answer, go_on);
 }
 
 fn resend(app: &mut App, _: &mut Tx) {
@@ -437,13 +437,24 @@ fn choose(app: &App, sign_in: &SignIn) -> El {
 }
 
 fn provider_buttons(app: &App, methods: &Methods) -> Vec<El> {
+    const SIZE: f32 = 16.0;
+    static MICROSOFT: rune::Icon = rune::Icon::svg(
+        "microsoft",
+        r##"<svg viewBox="0 0 23 23">
+            <path fill="#f25022" d="M0 0h11v11H0z"/>
+            <path fill="#7fba00" d="M12 0h11v11H12z"/>
+            <path fill="#00a4ef" d="M0 12h11v11H0z"/>
+            <path fill="#ffb900" d="M12 12h11v11H12z"/>
+        </svg>"##,
+    );
     let busy = app.get::<SignIn>().busy;
     let button = |provider: &Provider| {
         let label = t!(app, "Continue with {provider}", provider = &provider.name);
         let mark = match provider.strategy.as_str() {
-            "oauth_google" => Some(Brand::Google),
-            "oauth_github" => Some(Brand::GitHub),
-            "oauth_apple" => Some(Brand::Apple),
+            "oauth_google" => Some(brand(app, Brand::Google, SIZE)),
+            "oauth_github" => Some(brand(app, Brand::GitHub, SIZE)),
+            "oauth_apple" => Some(brand(app, Brand::Apple, SIZE)),
+            "oauth_microsoft" => Some(rune::icon(&MICROSOFT, SIZE).a11y_hidden()),
             _ => None,
         };
         let mut button = Button::new(label)
@@ -452,7 +463,7 @@ fn provider_buttons(app: &App, methods: &Methods) -> Vec<El> {
             .fill_width()
             .disabled(busy.is_some());
         if let Some(mark) = mark {
-            button = button.lead_el(brand(app, mark, 16.0));
+            button = button.lead_el(mark);
         }
         let provider = provider.clone();
         button.on_press(move |app, tx| with_provider(app, tx, provider.clone())).build(app)

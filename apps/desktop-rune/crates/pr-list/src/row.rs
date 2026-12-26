@@ -323,8 +323,8 @@ pub fn view(app: &App, entry: &Row, shape: Shape, now: i64) -> El {
         .role("option")
         .label(format!("{} #{}", entry.title, entry.number))
         .children(selected.then(|| motion::selection(app, "pull-requests", 8.0)))
-        .child(el().pt(2.0).child(glyph(app, entry)))
-        .child(words.grow(1.0).w(0.0))
+        .child(el().key("state").pt(2.0).child(glyph(app, entry)))
+        .child(words.key("words").grow(1.0).w(0.0))
         .on_press({
             let entry = entry.clone();
             move |app: &mut App, tx: &mut Tx| {

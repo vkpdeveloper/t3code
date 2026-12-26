@@ -12,6 +12,7 @@ use crate::capture;
 use crate::state::{browser, browser_mut, failed};
 use crate::stream::Size;
 use crate::surface::Placed;
+use crate::web_tabs::{self, PictureFor};
 
 pub const COMMENT: &str = "browser-annotation-comment";
 /// A press that hardly moves marks nothing.
@@ -25,6 +26,7 @@ pub struct Annotation {
     to: [f32; 2],
     /// The page as it looked when the part was marked.
     frame: Option<Arc<[u8]>>,
+    pub request: Option<t3_store::Id>,
     comment: TextEdit,
 }
 
@@ -59,23 +61,52 @@ fn mark(app: &mut App, tx: &mut Tx, placed: Placed, page: Size, drag: &Drag) {
         return;
     };
     match drag.phase {
-        Phase::Down => (annotation.from, annotation.to, annotation.frame) = (point, point, None),
+        Phase::Down => {
+            (annotation.from, annotation.to, annotation.frame) = (point, point, None);
+            annotation.request = None;
+        }
         Phase::Move => annotation.to = point,
         Phase::Up => {
             annotation.to = point;
             let [_, _, width, height] = annotation.region();
             if width >= LEAST && height >= LEAST {
-                annotation.frame = frame;
-                tx.focus_when_shown(COMMENT, false);
+                if web_tabs::is_drawn(app) {
+                    web_tabs::take_picture(app, PictureFor::Annotation);
+                } else {
+                    pictured(app, tx, frame);
+                }
             }
         }
     }
 }
 
+pub fn mark_for_scene(app: &mut App, tx: &mut Tx, from: [f32; 2], to: [f32; 2]) {
+    let annotation = Annotation { from, to, ..Annotation::default() };
+    browser_mut(app).annotation = Some(annotation);
+    if web_tabs::is_drawn(app) {
+        web_tabs::take_picture(app, PictureFor::Annotation);
+    } else {
+        pictured(app, tx, None);
+    }
+}
+
+pub fn picture_size(app: &App) -> Option<(u32, u32)> {
+    let frame = browser(app).annotation.as_ref()?.frame.clone()?;
+    crate::frames::decode(frame).ok().map(|(width, height, _)| (width, height))
+}
+
+/// The page as it looks with the part marked, which the comment waits for.
+pub fn pictured(app: &mut App, tx: &mut Tx, frame: Option<Arc<[u8]>>) {
+    if let Some(annotation) = &mut browser_mut(app).annotation {
+        annotation.frame = frame;
+        tx.focus_when_shown(COMMENT, false);
+    }
+}
+
 fn submit(app: &mut App, _: &mut Tx) {
-    let (Some(thread), Some(page)) =
-        (browser(app).shown.clone(), browser(app).live.as_ref().and_then(|live| live.viewport))
-    else {
+    let page = web_tabs::page_size(app)
+        .or_else(|| browser(app).live.as_ref().and_then(|live| live.viewport));
+    let (Some(thread), Some(page)) = (browser(app).shown.clone(), page) else {
         return;
     };
     let (address, title) = browser(app).tab().map_or((String::new(), None), |tab| {
@@ -156,6 +187,8 @@ pub fn overlay(app: &App, annotation: &Annotation, placed: Placed, page: Size) -
         .w_full()
         .h_full()
         .cursor(rune::Cursor::Crosshair)
+        // A page in a web view gets the presses wherever nothing is drawn over it.
+        .fill(c.canvas.alpha(0.01))
         .on_drag(move |app: &mut App, drag: &mut Drag, tx: &mut Tx| {
             mark(app, tx, placed, page, drag);
         });

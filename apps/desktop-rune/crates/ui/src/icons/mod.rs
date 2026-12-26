@@ -1,7 +1,7 @@
 //! Every icon the app draws. `Icon` holds interface icons, `Brand` holds product marks, and the
 //! functions here find file, agent, editor and saved project icons.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 mod brands;
 mod file_types;
@@ -10,15 +10,20 @@ mod lucide_data;
 
 pub use brands::{Brand, agent_mark, editor_mark, host_mark};
 pub use glyphs::Icon;
-use rune::{Color, El, Pixels, SurfaceFit, el};
+use rune::{Color, El, Image, ImageCache, SurfaceFit, el};
 use t3_core::App;
 use t3_core::theme::Colors;
 
 use crate::rgb;
 
 /// The one mark its maker only publishes as a picture, which an icon cannot hold: 64 by 64, RGBA.
-static ANTIGRAVITY: LazyLock<Pixels> =
-    LazyLock::new(|| Pixels::from_rgba(64, 64, include_bytes!("antigravity.rgba").to_vec()));
+static ANTIGRAVITY: LazyLock<Image> = LazyLock::new(|| {
+    let mark = include_bytes!("antigravity.rgba").to_vec();
+    let mark = ImageCache::new(Arc::new(|| {})).rgba(64, 64, mark);
+    // Nothing would redraw it once ready. It is tiny, so this takes no time.
+    let _ = mark.wait();
+    mark
+});
 
 /// An interface icon: `icon(Icon::Check, 16.0).color(..)`. Without a colour it is white, which
 /// light themes hide.
@@ -29,7 +34,10 @@ pub fn icon(icon: Icon, size: f32) -> El {
 /// A product mark in its own colours, or in the text colour when it has none.
 pub fn brand(app: &App, mark: Brand, size: f32) -> El {
     if mark == Brand::Antigravity {
-        return el().size(size, size).pixels_fit(&ANTIGRAVITY, SurfaceFit::Fit).a11y_hidden();
+        return el()
+            .size(size, size)
+            .pixels_fit(ANTIGRAVITY.pixels(), SurfaceFit::Fit)
+            .a11y_hidden();
     }
     let tint = mark.tint(app.colors.is_dark()).map_or(app.colors.text, rgb);
     rune::icon(mark.glyph(), size).color(tint).a11y_hidden()

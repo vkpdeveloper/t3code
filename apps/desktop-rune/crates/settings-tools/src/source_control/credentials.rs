@@ -156,8 +156,7 @@ pub fn token(app: &App, environment: &str, kind: &'static str, logins: &'static 
     let token_field = secret_field(
         app,
         environment,
-        &format!("{kind}-token"),
-        &t(app, "{label} token", &[("label", label)]),
+        (&format!("{kind}-token"), &t(app, "{label} token", &[("label", label)])),
         &draft_now.token,
         saving,
         move |app: &mut App| draft(app, kind).map(|draft| &mut draft.token),
@@ -280,8 +279,7 @@ pub fn fields(app: &App, environment: &str, kind: &'static str, fields: &'static
             secret_field(
                 app,
                 environment,
-                &key,
-                &label,
+                (&key, &label),
                 secret,
                 saving,
                 move |app: &mut App| {

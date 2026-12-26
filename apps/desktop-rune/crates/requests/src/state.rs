@@ -132,6 +132,7 @@ struct Followed {
 
 #[derive(Default)]
 pub struct Requests {
+    pub key_details: Option<crate::pasted::Details>,
     pub outbox: Outbox,
     pub errors: HashMap<Key, String>,
     pub answered: HashMap<Key, Answered>,

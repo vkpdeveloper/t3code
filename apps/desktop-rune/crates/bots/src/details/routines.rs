@@ -162,7 +162,7 @@ fn row_of(app: &App, at: &BotRef, task: &Task) -> El {
     let titled = |words: &str| t(app, words, &[("title", Arg::from(&*task.title))]);
 
     let (to, id) = (at.clone(), task.id.clone());
-    let toggle = switch(app, "on", &titled("Enable {title}"), task.enabled, move |app, on, tx| {
+    let toggle = switch(app, "on", titled("Enable {title}"), task.enabled, move |app, on, tx| {
         if !details(app).saving.contains(&*id) {
             let payload = json!({ "id": id, "enabled": on });
             call(app, tx, &to, &id, "setEnabled", payload, "Could not save it", |_, _, _| {});

@@ -18,6 +18,8 @@ const STABLE: Duration = Duration::from_secs(30);
 const APPROVAL_POLL: Duration = Duration::from_secs(4);
 const APPROVAL_POLLS: u32 = 150;
 const PROBE_LIMIT: Duration = Duration::from_secs(15);
+/// After sleep or a return to the app a silent socket is more likely dead than slow.
+const QUICK_PROBE_LIMIT: Duration = Duration::from_secs(3);
 
 pub type OnClose = Box<dyn FnOnce(String) + Send>;
 
@@ -337,8 +339,10 @@ impl Worker {
                     break Held::Dropped(self.dropped(since.elapsed() >= STABLE));
                 }
                 Ok(Signal::Probed(of)) if of == self.opened => probe = None,
-                Ok(Signal::Retry | Signal::Check) if probe.is_none() => {
-                    probe = Some(Instant::now() + PROBE_LIMIT);
+                Ok(asked @ (Signal::Retry | Signal::Check)) if probe.is_none() => {
+                    let quick = matches!(asked, Signal::Check);
+                    let limit = if quick { QUICK_PROBE_LIMIT } else { PROBE_LIMIT };
+                    probe = Some(Instant::now() + limit);
                     let (signals, opened) = (self.signals.clone(), self.opened);
                     // Any answer shows the socket works, an error as well.
                     client.call("server.probe", json!({}), move |_| {

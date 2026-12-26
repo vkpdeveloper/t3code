@@ -51,6 +51,18 @@ pub fn select(app: &mut App, tx: &mut Tx, target: &Target) {
     tx.animated();
 }
 
+pub fn removed(app: &mut App, target: &Target) {
+    let page = app.get_mut::<Page>();
+    if page.linked.as_ref() == Some(target) {
+        page.linked = None;
+    }
+    if page.selected.get(&target.env).is_some_and(|id| *id == *target.id) {
+        page.selected.remove(&target.env);
+        models_view::regroup(app);
+        sync(app);
+    }
+}
+
 /// Opens the page on one provider instance.
 pub fn show(app: &mut App, tx: &mut Tx, env: &EnvironmentId, instance: &str) {
     let target = Target::new(env, instance);

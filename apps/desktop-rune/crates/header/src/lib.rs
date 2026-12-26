@@ -7,9 +7,11 @@ mod thread_menu;
 mod title;
 mod tools;
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use rune::{Cx, El, TextEdit, Tx, el, row};
+use rune::{Cx, El, Live, TextEdit, Tx, el, row};
 use rune_kit::{DatePickerState, TimeFieldState};
 use serde_json::Value;
 use t3_core::{App, Route, RpcError, Slot, ThreadRef};
@@ -32,10 +34,16 @@ pub(crate) struct Header {
     scripts: scripts::Scripts,
 }
 
+/// A narrow pop-out must not collapse the tools in a wider window.
+#[derive(Default)]
+struct ToolWidths(RefCell<HashMap<&'static str, Live<f32>>>);
+
 /// How much fits. Labels go first, then the path to the thread and the tools a menu can hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Width {
     Narrow,
+    /// The panels and editors are in a menu. A window of 900 points with the sidebar in it.
+    Folded,
     Medium,
     Wide,
 }
@@ -44,6 +52,7 @@ impl Width {
     fn of(points: f32) -> Self {
         match points {
             ..540.0 => Self::Narrow,
+            ..660.0 => Self::Folded,
             ..860.0 => Self::Medium,
             _ => Self::Wide,
         }
@@ -52,6 +61,7 @@ impl Width {
 
 pub fn register(app: &mut App) {
     app.insert(Header::default());
+    app.insert_per_window::<ToolWidths>();
     t3_guest_share::register(app);
     app.fill(Slot::Header, view);
     thread_menu::register(app);

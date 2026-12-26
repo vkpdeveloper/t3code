@@ -4,6 +4,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use t3_prefs::client::ToolCallVisibility;
 use t3_store::{Attempt, Item, Node, Run, Status, Timestamp, Visibility};
+use t3_timeline_cards::SetupSnapshot;
 
 use super::{Input, Key, Row, RowKind, derive};
 
@@ -17,6 +18,7 @@ struct Script {
     toggled: HashSet<Key>,
     pending: HashSet<&'static str>,
     tools: ToolCallVisibility,
+    setup: Option<SetupSnapshot>,
     clock: i64,
     node: Option<&'static str>,
 }
@@ -78,7 +80,8 @@ impl Script {
     }
 
     fn rows(&self) -> Vec<Row> {
-        let working = self.runs.iter().any(|run| run.status == Status::Running);
+        let is_working = |run: &Run| matches!(run.status, Status::Running | Status::Preparing);
+        let working = self.runs.iter().any(is_working);
         derive(&Input {
             items: self.items.iter().map(|item| (item, Visibility::Local)).collect(),
             runs: &self.runs,
@@ -90,6 +93,7 @@ impl Script {
             working,
             since: working.then_some(Timestamp(0)),
             tools: self.tools,
+            setup: self.setup.as_ref(),
             toggled: &self.toggled,
         })
     }
@@ -118,7 +122,12 @@ fn short(row: &Row) -> String {
             format!("fold:{label:?}:{}", elapsed.unwrap_or(-1) / 1000)
         }
         RowKind::AttemptFold { .. } => "attempt".into(),
+        RowKind::Working { waiting: true, .. } => "waiting".into(),
+        RowKind::Working { preparing: true, .. } => "preparing".into(),
+        RowKind::Working { carries_setup: true, .. } => "working+setup".into(),
         RowKind::Working { .. } => "working".into(),
+        RowKind::Setup { embedded: true } => "setup-note".into(),
+        RowKind::Setup { .. } => "setup".into(),
         RowKind::Compaction { item, active, .. } => {
             format!("compaction:{item}{}", if *active { "..." } else { "" })
         }
@@ -128,6 +137,29 @@ fn short(row: &Row) -> String {
         },
         RowKind::Card { item } => format!("card:{item}"),
     }
+}
+
+#[test]
+fn an_open_question_waits_even_after_the_server_gave_up_on_its_run() {
+    let mut it = Script::default();
+    it.run("a", Status::Running).ask("q").command("ls", "completed").item(
+        "ask",
+        "user_input_request",
+        "waiting",
+        json!({ "requestId": "r", "questions": [] }),
+    );
+    it.pending.insert("r");
+    assert!(it.shown().contains(&"waiting".to_owned()));
+
+    it.clock += 3600;
+    it.item("gone", "system_notice", "completed", json!({ "message": "Cancelled" }));
+    it.runs[0].status = Status::Cancelled;
+    it.runs[0].started_at = Some(Timestamp(1000));
+    it.runs[0].completed_at = Some(Timestamp(it.clock * 1000));
+    assert_eq!(it.shown(), ["user:q", "fold:Waiting:0"]);
+
+    it.pending.clear();
+    assert_eq!(it.shown(), ["user:q", "fold:Worked:2", "work:gone"]);
 }
 
 #[test]
@@ -202,7 +234,7 @@ fn a_waiting_approval_has_its_own_row_and_nothing_else_moves() {
         "waiting",
         json!({ "requestId": "ask" }),
     );
-    assert_eq!(it.shown(), ["user:q", "working", "group(one)", "work:may-i"]);
+    assert_eq!(it.shown(), ["user:q", "waiting", "group(one)", "work:may-i"]);
 }
 
 #[test]
@@ -275,8 +307,7 @@ fn a_real_answer_stays_beside_a_short_sign_off() {
 
 #[test]
 fn a_superseded_attempt_folds_on_its_own() {
-    let mut it = Script::default();
-    it.attempts = ["superseded", "running"]
+    let attempts = ["superseded", "running"]
         .iter()
         .enumerate()
         .map(|(at, status)| Attempt {
@@ -287,6 +318,7 @@ fn a_superseded_attempt_folds_on_its_own() {
             ..Attempt::default()
         })
         .collect();
+    let mut it = Script { attempts, ..Script::default() };
     it.run("a", Status::Running).ask("q");
     it.node = Some("node-0");
     it.command("one", "completed").command("two", "cancelled");
@@ -386,4 +418,35 @@ fn work_after_the_answer_moves_its_footer_down() {
         json!({ "input": "ls" }),
     );
     assert_eq!(it.shown(), ["user:q", "say:answer", "group(late)", "footer:answer"]);
+}
+
+#[test]
+fn a_worktree_setup_follows_the_message_and_makes_way_for_the_agent() {
+    let setup = |phase: &str, agent: &str, script: &str, ended: Option<i64>| {
+        let snapshot = json!({
+            "phase": phase, "startedAt": Timestamp(500).to_iso(),
+            "endedAt": ended.map(|at| Timestamp(at).to_iso()),
+            "stages": [{ "id": "setup-script", "status": script }, { "id": "agent", "status": agent }],
+        });
+        Some(serde_json::from_value::<SetupSnapshot>(snapshot).unwrap())
+    };
+    let mut it = Script::default();
+    it.run("a", Status::Preparing).ask("q");
+    it.setup = setup("running", "pending", "running", None);
+    assert_eq!(it.shown(), ["user:q", "preparing", "setup"]);
+
+    it.runs[0].status = Status::Running;
+    it.runs[0].started_at = Some(Timestamp(1500));
+    it.setup = setup("running", "done", "running", None);
+    assert_eq!(it.shown(), ["user:q", "working+setup", "thinking"]);
+
+    it.setup = setup("done", "done", "done", Some(3000));
+    assert_eq!(it.shown(), ["user:q", "working", "thinking"]);
+    it.setup = setup("done", "done", "failed", Some(3000));
+    assert_eq!(it.shown(), ["user:q", "setup-note", "working", "thinking"]);
+
+    // Trouble that is over goes with the next message.
+    it.runs[0].status = Status::Completed;
+    it.say("answer", "Done.").command("wait", "completed").run("b", Status::Running).ask("again");
+    assert!(!it.shown().contains(&"setup-note".to_owned()));
 }

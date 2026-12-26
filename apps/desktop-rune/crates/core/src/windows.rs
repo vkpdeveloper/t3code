@@ -33,11 +33,18 @@ const MAIN_COMMANDS: [&str; 7] = [
 ];
 
 /// Overlays that belong to the main window's own chrome.
-const MAIN_OVERLAYS: [&str; 3] = ["sidebar-toggle", "app-menu", "modal"];
+const MAIN_OVERLAYS: [&str; 4] = ["sidebar-toggle", "sidebar-row", "app-menu", "modal"];
 /// Overlays with state of their own in every window. Any other has one state for the whole app, so
 /// it shows only in the window the person works in.
-const OWN_OVERLAYS: [&str; 6] =
-    ["ui", "right-panel", "thread-details", "thread-find", "window-zoom", "quit-hint"];
+const OWN_OVERLAYS: [&str; 7] = [
+    "ui",
+    "right-panel",
+    "thread-details",
+    "thread-find",
+    "chat-pages",
+    "window-zoom",
+    "quit-hint",
+];
 
 /// How much a window can miss before it is caught up outside its turns.
 const MOST_NEWS: usize = 64;
@@ -308,6 +315,7 @@ mod tests {
         app.enter_window(Some(&other));
         app.get_mut::<Draft>().0 = "other";
         app.set_front();
+        assert!(!app.shows_overlay("sidebar-row"));
         app.leave_window(Some(&other));
         assert_eq!(app.route, Route::Page("tasks"));
         assert_eq!(app.within(None, |app| app.get::<Draft>().0), "main");
@@ -315,6 +323,7 @@ mod tests {
         app.leave_window(Some(&other));
 
         assert!(app.window().is_none() && !app.is_front());
+        assert!(app.shows_overlay("sidebar-row"));
         assert_eq!(app.get::<Draft>().0, "main");
         assert_eq!(app.front_route(), &Route::Page("tasks"));
         assert!(!app.is_elsewhere());

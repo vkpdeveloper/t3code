@@ -47,6 +47,11 @@ pub fn panel(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     view::panel(app, cx, thread)
 }
 
+/// Starts a new session even when the panel already holds other terminals.
+pub fn new_in_panel(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
+    actions::new(app, tx, &state::Place::panel(thread));
+}
+
 /// Whether the thread on screen has its drawer open.
 pub fn is_open(app: &App) -> bool {
     actions::drawer_open(app)

@@ -165,7 +165,7 @@ pub fn find_node(bundle: &Bundle) -> Result<PathBuf, String> {
     if let Some(node) = &bundle.node {
         return Ok(node.clone());
     }
-    let mut ask = Command::new("node");
+    let mut ask = rune::process::command("node");
     ask.args(["-p", "process.execPath"]).stdin(std::process::Stdio::null());
     clean_env(&mut ask);
     let output = ask.output().map_err(|error| format!("could not run node: {error}"))?;

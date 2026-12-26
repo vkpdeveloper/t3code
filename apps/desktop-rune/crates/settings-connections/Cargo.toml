@@ -15,6 +15,7 @@ t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
 t3-backend = { path = "../backend" }
+t3-server-updates = { path = "../server-updates" }
 ureq = { version = "3", features = ["json"] }
 
 [dev-dependencies]

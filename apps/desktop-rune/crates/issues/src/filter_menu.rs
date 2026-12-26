@@ -81,11 +81,16 @@ fn panel(app: &App) -> El {
             .press_on_return()
             .focus_ring(1.5, -1.5, c.focus)
             .on_press(move |app: &mut App, tx: &mut Tx| show(app, tx, pane))
-            .child(icon(mark, 14.0).color(c.text_muted))
-            .child(text(t(app, name, &[])).font(font::ROW).color(c.text))
-            .child(el().grow(1.0))
+            .child(icon(mark, 14.0).key("icon").color(c.text_muted))
+            .child(text(t(app, name, &[])).key("name").font(font::ROW).color(c.text))
+            .child(el().key("space").grow(1.0))
             .child(
-                text(current(app, pane)).font(font::SMALL).color(c.text_faint).truncate().shrink(),
+                text(current(app, pane))
+                    .key("current")
+                    .font(font::SMALL)
+                    .color(c.text_faint)
+                    .truncate()
+                    .shrink(),
             );
         if state.pane == pane { line } else { line.hover_fill(c.hover()) }
     }));

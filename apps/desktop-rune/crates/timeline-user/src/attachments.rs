@@ -87,7 +87,7 @@ pub(crate) fn small_gallery(note: &Note, items: &[Media]) -> El {
 fn alone(app: &App, item: &Media) -> [f32; 2] {
     let picture = media::image(app, &item.source, Some(TALL * 2.0));
     let Some([w, h]) = picture.natural_size() else { return [TALL, TALL] };
-    let height = h.min(TALL).max(24.0);
+    let height = h.clamp(24.0, TALL);
     [(w * height / h.max(1.0)).clamp(24.0, 420.0), height]
 }
 

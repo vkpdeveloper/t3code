@@ -233,13 +233,19 @@ impl Turn<'_> {
             return Vec::new();
         }
 
+        let is_latest = facts.latest_run.is_some_and(|run| self.runs.contains(&&run.id));
+        let label = match () {
+            () if stopped || latest_stopped => FoldLabel::Stopped,
+            () if facts.waiting && is_latest => FoldLabel::Waiting,
+            () => FoldLabel::Worked,
+        };
         let first = 0..self.steers.first().map_or(all.end, |(at, _)| *at);
         let mut folds = vec![Fold {
             key: self.key.clone(),
             anchor: self.anchor,
             hidden: first.clone().filter(|at| hidden[*at]).map(|at| self.entries[at]).collect(),
-            label: if stopped || latest_stopped { FoldLabel::Stopped } else { FoldLabel::Worked },
-            elapsed: self.elapsed(entries, facts, &end_of),
+            label,
+            elapsed: self.elapsed(entries, facts, &end_of).filter(|_| label != FoldLabel::Waiting),
             at: self.start,
             turn,
         }];
@@ -260,7 +266,8 @@ impl Turn<'_> {
         folds
     }
 
-    /// Working time. Runs that news woke count their own, not the wait before them.
+    /// Working time. Runs that news woke count their own, not the wait before them, and nobody
+    /// works while a question is open.
     fn elapsed(
         &self,
         entries: &[Entry],
@@ -269,6 +276,7 @@ impl Turn<'_> {
     ) -> Option<i64> {
         let count = self.entries.len();
         let starts = || std::iter::once(0).chain(self.wakes.iter().copied());
+        let own = |from: usize, to: usize| self.entries[from..to].iter().map(|at| &entries[*at]);
         let mut total = 0;
         for (span, from) in starts().enumerate() {
             let to = self.wakes.get(span).copied().unwrap_or(count);
@@ -276,7 +284,7 @@ impl Turn<'_> {
             let latest = facts.latest_run.filter(|latest| run == Some(&latest.id));
             if let Some((start, end)) = latest.and_then(|run| run.started_at.zip(run.completed_at))
             {
-                total += (end.0 - start.0).max(0);
+                total += (end.0 - start.0).max(0) - waited(own(from, to), start, end);
                 continue;
             }
             let start = match span {
@@ -288,10 +296,38 @@ impl Turn<'_> {
             };
             let stopped = run.and_then(|run| facts.stopped.get(run)).copied();
             let Some(end) = end_of(from..to).max(stopped) else { continue };
-            total += (end.0 - start.0).max(0);
+            total += (end.0 - start.0).max(0) - waited(own(from, to), start, end);
         }
         Some(total)
     }
+}
+
+/// How long questions and approvals held up the work between two times.
+pub fn waited<'e, 'a: 'e>(
+    entries: impl Iterator<Item = &'e Entry<'a>>,
+    from: Timestamp,
+    to: Timestamp,
+) -> i64 {
+    let mut asked: Vec<(i64, i64)> = entries
+        .filter(|entry| {
+            matches!(entry.item.body, ItemBody::UserInputRequest(_) | ItemBody::ApprovalRequest(_))
+        })
+        .map(|entry| {
+            let end = match entry.is_running() {
+                true => to,
+                false => entry.item.completed_at.unwrap_or(entry.item.updated_at),
+            };
+            (entry.at.0.max(from.0), end.0.min(to.0))
+        })
+        .collect();
+    asked.sort_unstable();
+    let mut reached = from.0;
+    let mut total = 0;
+    for (start, end) in asked {
+        total += (end - start.max(reached)).max(0);
+        reached = reached.max(end);
+    }
+    total
 }
 
 /// Agents still at work, with up to two finished ones of the same batch.

@@ -199,30 +199,7 @@ fn from_wire(written: &str) -> Option<KeyShortcut> {
 /// The command of this app that already has the keys.
 fn taken_by(app: &App, shortcut: &KeyShortcut) -> Option<String> {
     let clash = keys::conflicts(app, &shortcut.chord()?, "").pop()?;
-    Some(command_label(&clash.command))
-}
-
-/// `commandPalette.toggle` as "Command Palette: Toggle".
-fn command_label(command: &str) -> String {
-    let title = |part: &str| {
-        let mut words = String::new();
-        for (at, letter) in part.chars().enumerate() {
-            if at == 0 {
-                words.extend(letter.to_uppercase());
-            } else if letter == '-' {
-                words.push(' ');
-            } else {
-                if letter.is_uppercase() || words.ends_with(' ') {
-                    words = words.trim_end().to_owned() + " ";
-                    words.extend(letter.to_uppercase());
-                    continue;
-                }
-                words.push(letter);
-            }
-        }
-        words
-    };
-    command.split('.').map(title).collect::<Vec<_>>().join(": ")
+    Some(keys::command_label(app, &clash.command))
 }
 
 fn sound(app: &App) -> SettingsRow {
@@ -288,11 +265,5 @@ mod tests {
             from_wire("f5").unwrap(),
             KeyShortcut { key: "f5".into(), ..Default::default() }
         );
-    }
-
-    #[test]
-    fn a_command_reads_as_words() {
-        assert_eq!(command_label("commandPalette.toggle"), "Command Palette: Toggle");
-        assert_eq!(command_label("thread.pull-request"), "Thread: Pull Request");
     }
 }

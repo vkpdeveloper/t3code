@@ -65,6 +65,7 @@ pub struct Item {
     pub under: Under,
     pub command: Option<&'static str>,
     pub trail: Option<String>,
+    pub theme: Option<std::sync::Arc<t3_settings_appearance::theme::Theme>>,
     /// Leads to another page of the palette.
     pub more: bool,
     pub stays: bool,
@@ -92,6 +93,7 @@ impl Item {
             under: Under::Nothing,
             command: None,
             trail: None,
+            theme: None,
             more: false,
             stays: false,
             disabled: false,
@@ -142,7 +144,7 @@ pub struct Line {
 #[derive(Clone)]
 pub enum Row {
     Heading { key: String, label: String },
-    Item(Item),
+    Item(Box<Item>),
     File { path: String, count: usize },
     Line(Line),
 }
@@ -196,7 +198,7 @@ pub fn rows(groups: Vec<Group>) -> Vec<Row> {
         if !group.label.is_empty() {
             rows.push(Row::Heading { key: format!("group:{}", group.key), label: group.label });
         }
-        rows.extend(group.items.into_iter().map(Row::Item));
+        rows.extend(group.items.into_iter().map(Box::new).map(Row::Item));
     }
     rows
 }

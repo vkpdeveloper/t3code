@@ -276,7 +276,12 @@ mod tests {
         let hub = tracker("github.com", true, true);
         let old = entry("github.com", 1, "Old", "2026-01-02T00:00:00Z");
         let new = entry("github.com", 2, "New", "2026-01-03T00:00:00Z");
-        let here = Page::first(answer(&[hub.clone()], &[old.clone()], &[], json!({})));
+        let here = Page::first(answer(
+            std::slice::from_ref(&hub),
+            std::slice::from_ref(&old),
+            &[],
+            json!({}),
+        ));
         let there = Page::first(answer(&[hub], &[old, new], &[], json!({ "github.com a/b": "2" })));
         let groups = grouped(&[("here".into(), &here), ("there".into(), &there)], "");
         assert_eq!(groups.len(), 1);

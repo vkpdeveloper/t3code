@@ -1,19 +1,25 @@
 //! T3 Code's native desktop window. Features register here and draw into the layout's slots.
 
-use rune::{AppSpec, Cx, El, KeyEvent, Tx, col, el, row};
+// Without this, Windows opens a console window next to the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+use rune::{AppSpec, Cx, El, KeyEvent, Spring, SpringPair, Transition, Tx, col, el, row};
 use t3_core::{App, Route, Slot};
 use t3_prefs::t;
+use t3_ui::motion;
 
 fn main() {
     let spec = AppSpec {
         min_size: Some((840.0, 620.0)),
         families: (t3_ui::font::SANS, t3_ui::font::CODE),
+        on_key: Some(t3_desktop::keep_from_menu),
         ..AppSpec::new("T3 Code", (1100.0, 780.0), App::default, view)
     };
     let app = t3_desktop::configure(rune::App::new(spec)).on_key_capture(
         |app: &mut App, key: &KeyEvent, tx: &mut Tx| app.on_key.is_some_and(|f| f(app, key, tx)),
     );
     let app = t3_popout::configure(app.on_ime(t3_terminal::on_ime));
+    let app = t3_native::configure(app);
     let handle = app.handle();
     app.init(move || {
         let mut app = App::default();
@@ -31,6 +37,7 @@ fn register(app: &mut App) {
     t3_prefs::register(app);
     t3_ui::register(app);
     t3_backend::register(app);
+    t3_server_updates::register(app);
     t3_markdown::register(app);
     t3_sidebar_row::register(app);
     t3_sidebar_chrome::register(app);
@@ -40,6 +47,7 @@ fn register(app: &mut App) {
     t3_header::register(app);
     t3_timeline_work::register(app);
     t3_timeline_user::register(app);
+    t3_chat_pages::register(app);
     t3_timeline_cards::register(app);
     t3_timeline::register(app);
     t3_thread_find::register(app);
@@ -78,14 +86,20 @@ fn register(app: &mut App) {
     t3_settings_tools::register(app);
     t3_settings_system::register(app);
     t3_desktop::register(app);
+    t3_native::register(app);
     t3_popout::register(app, view);
 }
 
 /// Wiring between features that do not know each other.
 fn connect(app: &mut App) {
     t3_desktop::set_snapshot_target(app, t3_composer::current);
+    app.on::<t3_native::OpenFolder>(|app, tx, open| {
+        t3_palette::open_folder(app, tx, &open.environment, open.folder.clone());
+    });
     app.on::<t3_desktop::AppLink>(|app, tx, link| {
-        if !t3_palette::open_new_thread_link(app, tx, &link.0) {
+        if !t3_native::receive_link(app, tx, &link.0)
+            && !t3_palette::open_new_thread_link(app, tx, &link.0)
+        {
             t3_cloud::receive_link(app, tx, &link.0);
         }
     });
@@ -97,12 +111,20 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 fn window(app: &App, cx: &mut Cx<App>) -> El {
     let slot = |slot: Slot, cx: &mut Cx<App>| app.slot(&slot, cx).unwrap_or_else(el);
+    // Retire the whole previous page together. Otherwise its text and composer linger over
+    // the next one. Start the incoming page already readable, even on rapid switches.
+    let mut change = Transition::opacity().springs(SpringPair::new(motion::CONTROL, Spring::NONE));
+    change.insertion.opacity = 0.7;
     let main = match &app.route {
-        Route::Home | Route::Thread(_) => thread(app, cx),
+        Route::Home => thread(app, cx).key("home"),
+        Route::Thread(id) => {
+            thread(app, cx).key(format!("thread:{}:{}", id.environment, id.thread))
+        }
         Route::Page(page) => slot(Slot::Page(page), cx),
         // Drawn over the page by `modal`.
         Route::Settings(_) => el(),
-    };
+    }
+    .transition(change);
     let mut window = row().w_full().h_full().fill(app.colors.canvas);
     if app.window().is_none() && !matches!(app.route, Route::Page("welcome" | "pair")) {
         window = window.child(slot(Slot::Sidebar, cx));
@@ -152,7 +174,7 @@ fn thread(app: &App, cx: &mut Cx<App>) -> El {
         .child(chat)
         .child(slot(Slot::Terminal, cx));
     let column = match &thread {
-        Some(thread) => t3_attachments::drop_target(app, thread, column),
+        Some(thread) => t3_composer::drop_target(app, thread, column),
         None => column,
     };
     row().w_full().h_full().child(column).child(slot(Slot::RightPanel, cx))

@@ -30,8 +30,8 @@ use rune::{El, Tx};
 use t3_core::{App, EnvironmentId, Slot, ThreadRef, intent};
 
 pub use list::section as sidebar_section;
-pub use pets::sheet;
 pub use started_by::{started_by_mark, started_by_tag};
+pub use t3_pets::sheet_png as sheet;
 
 use data::BotRef;
 
@@ -75,6 +75,20 @@ pub fn open_create(app: &mut App, tx: &mut Tx) {
 pub fn open_settings(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, bot: &str) {
     let at = BotRef { environment: environment.clone(), bot: bot.into() };
     dialogs::settings::open(app, tx, &at);
+}
+
+/// A bot's own chat is not watched. Scenes may run without bots.
+pub fn watch_item(app: &App, thread: &ThreadRef) -> Option<t3_ui::MenuItem> {
+    app.try_get::<data::Bots>()?;
+    if is_bot_thread(app, thread) || data::all(app).next().is_none() {
+        return None;
+    }
+    let thread = thread.clone();
+    Some(
+        t3_ui::MenuItem::new(t3_prefs::t(app, "Watch with a bot…", &[]))
+            .icon(t3_ui::Icon::Eye)
+            .on_select(move |app, tx| open_watch(app, tx, &thread)),
+    )
 }
 
 /// Opens "Watch with a bot" for a thread.

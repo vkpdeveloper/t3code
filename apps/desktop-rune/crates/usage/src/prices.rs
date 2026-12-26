@@ -106,7 +106,11 @@ fn targets(app: &App) -> Vec<Target> {
                 unavailable: match () {
                     () if !usage.connected.contains(id) => Some(t!(app, "Offline")),
                     () if settings.is_none() => Some(t!(app, "Prices not loaded")),
-                    () => None,
+                    () => match t3_settings_connections::permission(app, id, "settings:write") {
+                        None => Some(t!(app, "Checking permissions…")),
+                        Some(false) => Some(t!(app, "Read-only access")),
+                        Some(true) => None,
+                    },
                 },
                 prices,
                 aliases: settings.filter(|_| maps).map(|settings| {

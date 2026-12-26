@@ -203,6 +203,53 @@ pub(crate) fn handoff(app: &App, thread: &ThreadRef, item: &Item, handoff: &Hand
     note_row(app, note)
 }
 
+pub(crate) fn open_beside(app: &mut App, tx: &mut Tx, target: &ThreadRef) {
+    if let Route::Thread(owner) = app.route.clone() {
+        crate::subagent::open(app, tx, &owner, target);
+    } else {
+        go(app, tx, target);
+    }
+}
+
+pub(crate) fn moved(app: &App, thread: &ThreadRef, item: &Item, from: &ThreadReference) -> El {
+    let machine = |id: &str| app.environments.get(id).map(|env| env.label.clone());
+    let source = from.environment_id.as_deref().and_then(machine);
+    let destination = machine(&thread.environment)
+        .filter(|_| from.environment_id.as_ref() != Some(&thread.environment));
+    let label = if source.is_some() && destination.is_none() {
+        "Thread moved from"
+    } else {
+        "Thread moved"
+    };
+    let source = source.unwrap_or_else(|| t(app, "from another machine", &[]));
+    let detail = row().gap(6.0).items_center().shrink().child(line::words(app, source)).children(
+        destination.map(|name| {
+            row()
+                .gap(6.0)
+                .items_center()
+                .shrink()
+                .child(line::mark(app, Icon::ArrowRight))
+                .child(line::words(app, name))
+        }),
+    );
+    let action = resolve(app, thread, from).filter(|target| target != thread).map(|target| {
+        // Navigating to a departed thread follows its handoff straight back here.
+        let press: t3_ui::Handler = Rc::new(move |app, tx| open_beside(app, tx, &target));
+        (t(app, "Open original thread", &[]), press)
+    });
+    note_row(
+        app,
+        Note {
+            key: format!("moved-{}", item.id),
+            glyph: Icon::MonitorUp,
+            label: t(app, label, &[]),
+            failed: false,
+            detail: Some(detail),
+            action,
+        },
+    )
+}
+
 pub(crate) fn fork(app: &App, thread: &ThreadRef, item: &Item, fork: &ForkItem) -> El {
     let forked_here = &*fork.source.kind == "run";
     let (label, open) = match forked_here {
@@ -216,7 +263,7 @@ pub(crate) fn fork(app: &App, thread: &ThreadRef, item: &Item, fork: &ForkItem) 
     };
     let action = target.filter(|target| *target != thread.thread).map(|target| {
         let target = ThreadRef { environment: thread.environment.clone(), thread: target };
-        let press: Rc<dyn Fn(&mut App, &mut Tx)> = Rc::new(move |app, tx| go(app, tx, &target));
+        let press: t3_ui::Handler = Rc::new(move |app, tx| go(app, tx, &target));
         (t(app, open, &[]), press)
     });
     let note = Note {

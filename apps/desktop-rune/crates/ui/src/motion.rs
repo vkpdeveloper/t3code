@@ -1,9 +1,11 @@
 //! Ready-made movements on top of [`t3_core::motion`], which is re-exported here. All of them
 //! answer a change in the view, can be interrupted, and leave an idle window still.
 
-use rune::{Color, El, TextStyle, Transition, Vec2, col, el, text};
+use rune::{Align, Color, Cx, El, Live, Side, TextStyle, Transition, Vec2, col, el, memo, text};
 use t3_core::App;
 pub use t3_core::motion::*;
+
+use crate::state::Ui;
 
 /// Opens and closes `content` by its own height. Keep calling it with `open` false: the content
 /// stays mounted, clipped to nothing and out of reach.
@@ -13,6 +15,43 @@ pub fn expand(key: impl Into<String>, open: bool, content: El) -> El {
         .w_full()
         .animated_height_auto(open, LAYOUT)
         .child(content.disabled(!open).opacity(if open { 1.0 } else { 0.0 }))
+}
+
+/// Like [`expand`], for a part that comes and goes together with others around it: `content` may
+/// be gone once it is closed. Opening, it stands on its lower edge, so it uncovers upwards.
+/// `key` names one place of the whole window.
+///
+/// `El::animated_height_auto` would stay open there. It forgets to close when a second commit
+/// lands before the next frame, which measuring something new next to it causes.
+pub fn opening(
+    app: &App,
+    cx: &Cx<App>,
+    key: impl Into<String>,
+    open: bool,
+    content: impl IntoIterator<Item = El>,
+) -> El {
+    let key = key.into();
+    let inner = format!("{key}-content");
+    let measured = cx.layout_size(&inner).map(|[_, height]| height);
+    let content = col().key(inner).w_full().shrink_by(0.0).children(content);
+    let part = col().key(key.clone()).w_full().child(content).on_unmount({
+        let key = key.clone();
+        move |app: &mut App, tx: &mut rune::Tx| {
+            app.get_mut::<Ui>().openings.get_mut().remove(&key);
+            tx.live_only();
+        }
+    });
+    // Closing, the lower edge would take along what fades out.
+    let part = if open { part.justify_end() } else { part };
+    let mut heights = app.get::<Ui>().openings.borrow_mut();
+    if measured.is_none() {
+        // Not on screen before, so it starts out as it is.
+        heights.remove(&key);
+    }
+    let Some(height) = (if open { measured } else { Some(0.0) }) else { return part };
+    let live = heights.entry(key).or_insert_with(|| Live::new(height));
+    live.set(height);
+    part.live_height(live.smooth(LAYOUT)).clip_y()
 }
 
 /// The fill behind the selected item of a list or tab row. Draw it as the first child of the
@@ -25,7 +64,7 @@ pub fn selection(app: &App, group: &str, radius: f32) -> El {
         .radius(radius)
         .fill(app.colors.accent_soft())
         .matched(format!("{group}-selection"))
-        .matched_motion(CONTROL)
+        .matched_motion(ROWS)
         .matched_in_place()
         .a11y_hidden()
 }
@@ -84,18 +123,42 @@ pub fn pop() -> Transition {
         .springs(OVERLAY)
 }
 
-/// Where a popup at `placement` grows from.
-pub(crate) fn from_trigger(placement: rune_kit::Placement) -> Transition {
-    let (side, align) = placement.split();
+/// Lets a placed popup grow out of what opened it: the button, row or point it is anchored to.
+/// Its placement does not say where that is, because a popup moves over to stay in the window.
+pub fn grow_from_anchor(popup_panel: El) -> El {
+    let anchor = popup_panel.cold.rare_get().and_then(|rare| rare.above.as_ref());
+    let Some(anchor) = anchor.filter(|anchor| !anchor.backdrop) else {
+        return popup_panel.transition(popup(0.5, 0.5));
+    };
+    let [x, y] = popup_panel
+        .key
+        .as_deref()
+        .and_then(|key| origin(key, &anchor.key))
+        .unwrap_or_else(|| toward(anchor.side, anchor.align));
+    popup_panel.transition(popup(x, y))
+}
+
+/// The point of the popup `panel` nearest to the middle of `anchor`, from 0 to 1 on each axis, once
+/// both are laid out. Rune builds the view again with it before the popup is first drawn.
+pub fn origin(panel: &str, anchor: &str) -> Option<[f32; 2]> {
+    let [x, y, w, h] = memo::window_layout(panel)?;
+    let [left, top, width, height] = memo::window_layout(anchor)?;
+    let along = |from: f32, length: f32, middle: f32| {
+        if length > 0.0 { ((middle - from) / length).clamp(0.0, 1.0) } else { 0.5 }
+    };
+    Some([along(x, w, left + width / 2.0), along(y, h, top + height / 2.0)])
+}
+
+fn toward(side: Side, align: Align) -> [f32; 2] {
     let along = match align {
-        rune::Align::Start => 0.0,
-        rune::Align::Center => 0.5,
-        rune::Align::End => 1.0,
+        Align::Start => 0.0,
+        Align::Center => 0.5,
+        Align::End => 1.0,
     };
     match side {
-        rune::Side::Bottom => popup(along, 0.0),
-        rune::Side::Top => popup(along, 1.0),
-        rune::Side::Left => popup(1.0, along),
-        rune::Side::Right => popup(0.0, along),
+        Side::Bottom => [along, 0.0],
+        Side::Top => [along, 1.0],
+        Side::Left => [1.0, along],
+        Side::Right => [0.0, along],
     }
 }

@@ -62,7 +62,7 @@ pub fn extend(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let range = threads[from.min(to)..=from.max(to)].iter().map(|thread| (*thread).clone());
     let selection = &mut app.get_mut::<Sidebar>().selection;
     selection.threads = range.collect();
-    selection.anchor.get_or_insert_with(|| thread.clone());
+    selection.anchor = Some(threads[from].clone());
     tx.focus(state::LIST, false);
 }
 

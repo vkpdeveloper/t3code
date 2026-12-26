@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use rune::{Cx, El, GrowthSpec, ScrollSpec, VisibleRows, col, el, row};
 use rune_kit::ScrollBar;
-use t3_core::{App, Route, ThreadRef};
-use t3_prefs::client::{self, ChatWidth};
+use t3_core::{App, ChatPane, Route, ThreadRef};
+use t3_prefs::client::{self, ChatWidth, HtmlPreviewWidth};
 use t3_prefs::t;
 use t3_settings_appearance::library::themed;
 use t3_store::{DetailState, Store};
@@ -18,11 +18,18 @@ use crate::minimap;
 use crate::place;
 use crate::rows::{self, list_row};
 use crate::select;
-use crate::state::{Laid, ROWS, Timeline, laid, row_key, viewport_key};
+use crate::state::{Laid, Timeline, laid, row_key, rows_key, viewport_key};
 
-const FRAME: &str = "timeline";
+fn frame(app: &App, thread: &ThreadRef) -> &'static str {
+    match ChatPane::of(app, thread) {
+        ChatPane::Main => "timeline",
+        ChatPane::Side => "side-timeline",
+    }
+}
 /// Space beside the conversation in a narrow window.
 const SIDE: f32 = 20.0;
+/// The find bar with the space above it.
+const FIND_BAR: f32 = 52.0;
 
 pub fn timeline(app: &App, cx: &mut Cx<App>) -> El {
     match &app.route {
@@ -32,7 +39,7 @@ pub fn timeline(app: &App, cx: &mut Cx<App>) -> El {
     }
 }
 
-fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
+pub(crate) fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
     let Some(laid) = laid(app, thread) else {
         let detail = app.get::<Store>().detail(thread);
         return match detail.map(|detail| &detail.state) {
@@ -48,20 +55,47 @@ fn conversation(app: &App, cx: &mut Cx<App>, thread: &ThreadRef) -> El {
             .build(app);
         return col().w_full().h_full().center().child(empty);
     }
-    let lane = match client::settings(app).chat_width {
+    let lane = lane(app);
+    let size = cx.layout_size(frame(app, thread));
+    let minimap =
+        size.and_then(|size| minimap::minimap(app, cx, thread, &laid, size, lane + 2.0 * SIDE));
+    let find_room = col()
+        .key("find-room")
+        .w_full()
+        .animated_height_auto(t3_thread_find::is_open(app, thread), motion::LAYOUT)
+        .child(el().w_full().h(FIND_BAR));
+    let list = list(app, cx, thread, &laid, lane, size.unwrap_or_default());
+    el().key(frame(app, thread))
+        .w_full()
+        .h_full()
+        .child(col().w_full().h_full().child(find_room).child(list))
+        .children(minimap)
+        .children(jump_button(app, thread))
+}
+
+/// The most the chat takes of the window's width.
+fn lane(app: &App) -> f32 {
+    match client::settings(app).chat_width {
         ChatWidth::Comfortable => 736.0,
         ChatWidth::Wide => 1152.0,
         ChatWidth::Full => f32::INFINITY,
+    }
+}
+
+/// A page as wide as the setting has it, centred on the chat.
+pub fn widened(app: &App, cx: &Cx<App>, thread: &ThreadRef, page: El) -> El {
+    let most = match client::settings(app).html_preview_width {
+        HtmlPreviewWidth::Chat => 0.0,
+        HtmlPreviewWidth::Wide => 1152.0,
+        HtmlPreviewWidth::Full => f32::INFINITY,
     };
-    let size = cx.layout_size(FRAME);
-    let minimap =
-        size.and_then(|size| minimap::minimap(app, cx, thread, &laid, size, lane + 2.0 * SIDE));
-    el().key(FRAME)
-        .w_full()
-        .h_full()
-        .child(list(app, cx, thread, &laid, lane, size.unwrap_or_default()))
-        .children(minimap)
-        .children(jump_button(app, thread))
+    let room = cx.layout_size(frame(app, thread)).map_or(0.0, |[width, _]| width - 2.0 * SIDE);
+    let (chat, width) = (room.min(lane(app)), room.min(most));
+    let page = el().px(4.0).child(page);
+    if width <= chat {
+        return page.w_full();
+    }
+    el().w_full().child(page.w(width).ml((chat - width) / 2.0))
 }
 
 fn failed(app: &App, thread: &ThreadRef, reason: &str) -> El {
@@ -70,7 +104,7 @@ fn failed(app: &App, thread: &ThreadRef, reason: &str) -> El {
     let error = t3_ui::error_state(app, title, reason, move |app, tx| {
         t3_store::close_thread(app, &thread);
         t3_store::open_thread(app, &thread);
-        place::refresh(app, tx);
+        place::refresh(app, tx, ChatPane::of(app, &thread));
     });
     col().w_full().h_full().center().child(error)
 }
@@ -83,8 +117,9 @@ fn list(
     lane: f32,
     size: [f32; 2],
 ) -> El {
-    tick(app, cx, laid);
-    let timeline = app.get::<Timeline>();
+    let pane = ChatPane::of(app, thread);
+    tick(app, cx, laid, pane);
+    let timeline = pane.get::<Timeline>(app);
     // A row that opens a popup hands it to the window while the window is put together, which is
     // before the list draws its rows. So the rows on screen are drawn here, and the list takes them.
     let on_screen = timeline.visible.start.min(laid.len())..timeline.visible.end.min(laid.len());
@@ -96,7 +131,7 @@ fn list(
     let keys = {
         let laid = Rc::clone(laid);
         move |_: &App, index: usize, emit: &mut dyn FnMut(&str)| match laid.row(index) {
-            Some(row) => emit(&row_key(&row.key)),
+            Some(row) => emit(&row_key(pane, &row.key)),
             None => emit("lead"),
         }
     };
@@ -127,16 +162,16 @@ fn list(
             if let Some(first) = first {
                 t3_thread_find::set_viewport(app, &thread, first);
             }
-            let rail = |app: &App| minimap::shown(app, &laid, size, lane + 2.0 * SIDE);
+            let rail = |app: &App| minimap::shown(app, pane, &laid, size, lane + 2.0 * SIDE);
             let before = rail(app);
-            let timeline = app.get_mut::<Timeline>();
+            let timeline = pane.get_mut::<Timeline>(app);
             timeline.visible = seen.overlapping;
             timeline.whole = seen.fully_visible;
             before != rail(app)
         }
     };
     let rows = col()
-        .key(ROWS)
+        .key(rows_key(pane))
         .w_full()
         .growth(GrowthSpec::default())
         .virtual_rows_key_with(laid.len(), 60.0, keys, build)
@@ -145,7 +180,10 @@ fn list(
         .virtual_row_estimates_version(laid.version)
         .on_visible_rows_detail(visible)
         .selection_group(true)
-        .selection_menu(select::menu, select::picked);
+        .selection_menu(
+            move |app, ctx, menu| select::menu(app, pane, ctx, menu),
+            move |app, id, ctx, tx| select::picked(app, pane, id, ctx, tx),
+        );
     let lane = if lane.is_finite() { col().w_full().max_w(lane) } else { col().w_full() };
     let page = col()
         .w_full()
@@ -157,16 +195,16 @@ fn list(
     col()
         .key(viewport_key(thread))
         .w_full()
-        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
         .scroll(ScrollSpec::stick_bottom())
-        // The find bar covers the top of the chat, and a match must not end up under it.
-        .scroll_margin(96.0)
-        .on_scroll_tail_gap_if(64.0, |app: &mut App, far| {
-            std::mem::replace(&mut app.get_mut::<Timeline>().far, far) != far
+        .scroll_margin(44.0)
+        .on_scroll_tail_gap_if(64.0, move |app: &mut App, far| {
+            std::mem::replace(&mut pane.get_mut::<Timeline>(app).far, far) != far
         })
-        .on_near_top_if(600.0, |app: &mut App, near| {
-            app.get_mut::<Timeline>().near_top = near;
-            place::load_older_if_near(app);
+        .on_near_top_if(600.0, move |app: &mut App, near| {
+            pane.get_mut::<Timeline>(app).near_top = near;
+            place::load_older_if_near(app, pane);
             near
         })
         .child(page)
@@ -174,8 +212,8 @@ fn list(
 }
 
 /// Draws again when the running time reads differently, while it is on screen.
-fn tick(app: &App, cx: &Cx<App>, laid: &Laid) {
-    let visible = app.get::<Timeline>().visible.clone();
+fn tick(app: &App, cx: &Cx<App>, laid: &Laid, pane: ChatPane) {
+    let visible = pane.get::<Timeline>(app).visible.clone();
     let since = visible.filter_map(|index| laid.row(index)).find_map(|row| match row.kind {
         RowKind::Working { since, .. } => since,
         _ => None,
@@ -186,8 +224,9 @@ fn tick(app: &App, cx: &Cx<App>, laid: &Laid) {
 }
 
 fn jump_button(app: &App, thread: &ThreadRef) -> Option<El> {
+    let pane = ChatPane::of(app, thread);
     let finding = t3_thread_find::query(app, thread).is_some();
-    let shown = app.get::<Timeline>().far && !finding;
+    let shown = pane.get::<Timeline>(app).far && !finding;
     let button = shown.then(|| {
         let button = Button::icon(Icon::ArrowDown, t(app, "Scroll to end", &[]))
             .key("scroll-to-end")
@@ -195,7 +234,7 @@ fn jump_button(app: &App, thread: &ThreadRef) -> Option<El> {
             .size(ButtonSize::Md)
             .tooltip_side(rune::Side::Top)
             .pill()
-            .on_press(place::jump_to_end)
+            .on_press(move |app, tx| place::jump_to_end(app, tx, pane))
             .build(app);
         row().key("jump").transition(motion::popup(0.5, 1.0)).child(button)
     });

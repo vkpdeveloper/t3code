@@ -58,7 +58,7 @@ fn send_picks(
         batches.into_iter().map(move |batch| (batch, on))
     });
     let Some((batch, on)) = steps.next() else { return };
-    let rest: Vec<(Vec<Candidate>, bool)> = steps.map(|(batch, on)| (batch, on)).collect();
+    let rest: Vec<(Vec<Candidate>, bool)> = steps.collect();
     let (method, extra) = match kind {
         PickerKind::Labels => {
             let names: Vec<&str> = batch.iter().filter_map(|it| it.name.as_deref()).collect();

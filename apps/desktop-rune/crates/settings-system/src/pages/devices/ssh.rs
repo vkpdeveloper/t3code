@@ -100,7 +100,7 @@ pub fn open(app: &mut App, tx: &mut Tx, saved: Option<Ssh>, only: Option<Vec<Env
         original: saved,
         only,
     };
-    devices_mut(app).editing = Some(Editing::Ssh(draft));
+    devices_mut(app).editing = Some(Editing::Ssh(Box::new(draft)));
     t3_ui::open(app, tx, DIALOG);
 }
 

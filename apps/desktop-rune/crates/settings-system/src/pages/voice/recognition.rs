@@ -109,9 +109,11 @@ pub fn rows(app: &App, server: Option<&EnvironmentId>, cloud: Option<&Destinatio
     if status.is_some_and(|status| status.supports_translation) {
         rows.push(switch_row(
             app,
-            "speech-translate",
-            "Translate to English",
-            "Speak any language and get English text.",
+            [
+                "speech-translate",
+                "Translate to English",
+                "Speak any language and get English text.",
+            ],
             settings.speech_translate_to_english,
             true,
             |settings, on| settings.speech_translate_to_english = on,
@@ -122,13 +124,15 @@ pub fn rows(app: &App, server: Option<&EnvironmentId>, cloud: Option<&Destinatio
     let openai = cloud.is_some_and(|to| to.provider() == Some("openai"));
     rows.push(switch_row(
         app,
-        "speech-silence-filtering",
-        "Silence filtering",
-        if openai {
-            "OpenAI handles silence itself."
-        } else {
-            "Skip silence and background noise before transcribing."
-        },
+        [
+            "speech-silence-filtering",
+            "Silence filtering",
+            if openai {
+                "OpenAI handles silence itself."
+            } else {
+                "Skip silence and background noise before transcribing."
+            },
+        ],
         settings.speech_silence_filtering,
         !openai,
         |settings, on| settings.speech_silence_filtering = on,
@@ -137,9 +141,7 @@ pub fn rows(app: &App, server: Option<&EnvironmentId>, cloud: Option<&Destinatio
     ));
     rows.push(switch_row(
         app,
-        "remove-filler-words",
-        "Remove filler words",
-        "Drop “um” and “uh” from transcripts.",
+        ["remove-filler-words", "Remove filler words", "Drop “um” and “uh” from transcripts."],
         settings.speech_remove_filler_words,
         true,
         |settings, on| settings.speech_remove_filler_words = on,

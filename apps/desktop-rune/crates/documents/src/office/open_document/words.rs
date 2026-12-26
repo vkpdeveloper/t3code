@@ -79,7 +79,7 @@ impl Reader<'_> {
         self.pieces(parent, place, &mut pieces);
         let blocks = pieces.into_iter().filter_map(|piece| match piece {
             Piece::Block(block) => Some(block),
-            Piece::Turn { .. } => None,
+            Piece::Turn => None,
         });
         blocks.collect()
     }

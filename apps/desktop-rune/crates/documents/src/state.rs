@@ -64,15 +64,15 @@ impl From<&str> for Failure {
 }
 
 pub(crate) enum Body {
-    Pdf(pdf::Document),
-    Table(table::Document),
+    Pdf(Box<pdf::Document>),
+    Table(Box<table::Document>),
     Notebook(notebook::Document),
     Office(office::Document),
 }
 
 enum State {
     Failed(String),
-    Locked { wrong: bool, busy: bool, password: TextEdit },
+    Locked { wrong: bool, busy: bool, password: Box<TextEdit> },
     Ready(Body),
 }
 
@@ -251,9 +251,9 @@ fn decode(app: &App, id: Id, kind: Kind, bytes: Arc<[u8]>, path: &str, password:
 fn open(kind: Kind, bytes: &Arc<[u8]>, path: &str) -> Result<Body, Failure> {
     match kind {
         Kind::Pdf => Err(BROKEN.into()),
-        Kind::Delimited => table::open_delimited(bytes, path).map(Body::Table),
-        Kind::JsonLines => table::open_json_lines(bytes).map(Body::Table),
-        Kind::Parquet => table::open_parquet(bytes).map(Body::Table),
+        Kind::Delimited => table::open_delimited(bytes, path).map(Box::new).map(Body::Table),
+        Kind::JsonLines => table::open_json_lines(bytes).map(Box::new).map(Body::Table),
+        Kind::Parquet => table::open_parquet(bytes).map(Box::new).map(Body::Table),
         Kind::Notebook => notebook::open(bytes).map(Body::Notebook),
         Kind::Office(format) => office::open(format, bytes).map(Body::Office),
     }
@@ -264,7 +264,7 @@ fn finish(app: &mut App, tx: &mut Tx, id: Id, result: Result<Body, Failure>) {
         Ok(body) => State::Ready(body),
         Err(Failure::Message(message)) => State::Failed(message),
         Err(Failure::Password { wrong }) => {
-            State::Locked { wrong, busy: false, password: TextEdit::default() }
+            State::Locked { wrong, busy: false, password: Box::default() }
         }
     };
     let docs = app.get_mut::<Docs>();

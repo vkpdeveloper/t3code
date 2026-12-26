@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 rune = { workspace = true }
 rune-kit = { workspace = true }
+regex = "1"
 serde = { workspace = true }
 serde_json = { workspace = true }
 ureq = { version = "3", features = ["json"] }

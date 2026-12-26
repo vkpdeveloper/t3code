@@ -61,13 +61,19 @@ pub fn footer(app: &App, thread: &ThreadRef, of: &Row, item: &Item, shown: Shown
         t3_ui::copy_button(app, &key, &label, ButtonSize::Xs, move |app| text_of(app, &thread, &id))
     });
     let run = item.run_id.as_ref().and_then(|run| detail?.run(run));
-    let fork = run.filter(|run| run.status == Status::Completed).map(|run| {
-        let (thread, run) = (thread.clone(), run.id.clone());
-        action(Icon::GitFork, "Fork from this response", "fork")
-            .on_press(move |app, tx| t3_timeline_user::fork_from_run(app, tx, &thread, &run))
-            .build(app)
-    });
-    let reply = has_text.then(|| {
+    let agent = app.get::<Store>().thread(thread);
+    let read_only = agent.is_some_and(|it| it.is_provider_subagent());
+    let embedded_agent = t3_core::ChatPane::of(app, thread) == t3_core::ChatPane::Side
+        && agent.is_some_and(|it| it.is_subagent());
+    let fork = run
+        .filter(|run| !embedded_agent && !read_only && run.status == Status::Completed)
+        .map(|run| {
+            let (thread, run) = (thread.clone(), run.id.clone());
+            action(Icon::GitFork, "Fork from this response", "fork")
+                .on_press(move |app, tx| t3_timeline_user::fork_from_run(app, tx, &thread, &run))
+                .build(app)
+        });
+    let reply = (has_text && !read_only).then(|| {
         let (thread, id) = (thread.clone(), item.id.clone());
         action(Icon::Reply, "Reply to this response", "reply")
             .on_press(move |app, tx| {
@@ -88,7 +94,9 @@ pub fn footer(app: &App, thread: &ThreadRef, of: &Row, item: &Item, shown: Shown
     let line = row().min_h(24.0).gap(8.0).center_y().children(badge).child(actions).child(time);
     match shown {
         Shown::Always => line,
-        Shown::OnHover => motion::reveal_on_hover(line, row_key(&of.key)),
+        Shown::OnHover => {
+            motion::reveal_on_hover(line, row_key(t3_core::ChatPane::of(app, thread), &of.key))
+        }
     }
 }
 

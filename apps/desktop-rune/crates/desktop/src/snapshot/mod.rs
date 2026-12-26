@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use rune::{Shortcut, ShortcutError, ShortcutId, Tx};
+use rune::Tx;
 use t3_core::intent::{AttachFiles, Navigate};
 use t3_core::{App, Route, ThreadRef};
 use t3_prefs::client::{self, ClientSettingsChanged, SnapShotShortcut};
@@ -18,6 +18,7 @@ use t3_prefs::t;
 use t3_prefs::types::KeyShortcut;
 use t3_ui::{Toast, toast};
 
+use crate::shortcut::{self, GlobalShortcut};
 use crate::sound::{self, Sound};
 use crate::window::Window;
 
@@ -32,10 +33,7 @@ struct SnapShot {
     /// The last thread that was open.
     thread: Option<ThreadRef>,
     target: Option<Target>,
-    registered: Option<ShortcutId>,
-    /// Goes up with each change, so an answer for an older shortcut is dropped.
-    turn: u64,
-    problem: Option<String>,
+    shortcut: GlobalShortcut,
     capturing: bool,
 }
 
@@ -69,7 +67,7 @@ pub fn snapshot_available() -> bool {
 
 /// Why the shortcut does not work, for the settings page.
 pub fn snapshot_problem(app: &App) -> Option<&str> {
-    app.get::<SnapShot>().problem.as_deref()
+    app.get::<SnapShot>().shortcut.problem()
 }
 
 /// Where a picture goes. Without this it is the open thread, else the last one.
@@ -84,78 +82,21 @@ pub(crate) fn start(app: &mut App) {
 }
 
 fn listen(app: &mut App) {
+    if !app.get::<SnapShot>().running {
+        return;
+    }
     let settings = client::settings(app);
-    let shortcut = settings.snap_shot_enabled.then(|| settings.snap_shot_shortcut.clone());
-    let state = app.get_mut::<SnapShot>();
-    if !state.running || rune::is_headless() {
-        return;
-    }
-    state.turn += 1;
-    state.problem = None;
-    let turn = state.turn;
-    let old = state.registered.take();
-    let Some(handle) = app.handle.clone() else { return };
-    if let Some(old) = old {
-        // It is gone already when the desktop took it back.
-        let _ = handle.unregister_shortcut(old);
-    }
-    let Some(shortcut) = shortcut.filter(|_| system::available()) else { return };
-    let keys = match shortcut {
-        SnapShotShortcut::Keys(keys) => parse(&keys),
-        // Rune hears single modifier keys only while its own window has focus.
-        SnapShotShortcut::Modifiers(_) => None,
-    };
-    let Some(keys) = keys else {
-        let problem = t(app, "This shortcut is not available on this system.", &[]);
-        app.get_mut::<SnapShot>().problem = Some(problem);
-        return;
-    };
+    let on = settings.snap_shot_enabled && system::available();
+    let keys = on.then(|| match &settings.snap_shot_shortcut {
+        SnapShotShortcut::Keys(keys) => keys.clone(),
+        // Rune hears single modifier keys only while its own window has focus, so this is refused.
+        SnapShotShortcut::Modifiers(_) => KeyShortcut::default(),
+    });
     let description = t(app, "Take a snapshot", &[]);
-    // Wayland asks the user first, which can take as long as they do.
-    let _ = rune::task::spawn("snapshot-shortcut", move || {
-        let result = handle.register_shortcut_named(keys, "snapshot", description, capture_window);
-        handle.clone().update_if(move |app: &mut App, _: &mut Tx| {
-            registered(app, turn, result);
-            false
-        });
-    });
-}
-
-fn registered(app: &mut App, turn: u64, result: Result<ShortcutId, ShortcutError>) {
-    if app.get::<SnapShot>().turn != turn {
-        if let (Ok(id), Some(handle)) = (result, &app.handle) {
-            let _ = handle.unregister_shortcut(id);
-        }
-        return;
+    fn find(app: &mut App) -> &mut GlobalShortcut {
+        &mut app.get_mut::<SnapShot>().shortcut
     }
-    let problem = match &result {
-        Ok(_) => None,
-        Err(ShortcutError::Conflict) => {
-            Some("This shortcut is already used by the system or another app.")
-        }
-        Err(_) => Some("This shortcut is not available on this system."),
-    };
-    let problem = problem.map(|problem| t(app, problem, &[]));
-    let state = app.get_mut::<SnapShot>();
-    state.registered = result.ok();
-    state.problem = problem;
-}
-
-fn parse(keys: &KeyShortcut) -> Option<Shortcut> {
-    let held = [
-        (keys.mod_key, "mod"),
-        (keys.ctrl_key, "ctrl"),
-        (keys.alt_key, "alt"),
-        (keys.shift_key, "shift"),
-        (keys.meta_key, "super"),
-    ];
-    let mut parts: Vec<&str> =
-        held.into_iter().filter(|(on, _)| *on).map(|(_, name)| name).collect();
-    parts.push(match keys.key.as_str() {
-        " " => "space",
-        key => key.strip_prefix("arrow").unwrap_or(key),
-    });
-    parts.join("+").parse().ok()
+    shortcut::listen(app, find, "snapshot", description, keys.as_ref(), capture_window);
 }
 
 /// Takes a picture of the window in front, unless that is this app.
@@ -269,15 +210,5 @@ mod tests {
         assert_eq!(file_name("../.."), "Window");
         assert_eq!(file_name(" \u{7} "), "Window");
         assert_eq!(file_name(&"é".repeat(200)).chars().count(), 80);
-    }
-
-    #[test]
-    fn browser_key_names_become_shortcuts() {
-        let keys =
-            |key: &str| KeyShortcut { key: key.into(), ctrl_key: true, ..Default::default() };
-        for key in ["k", " ", "arrowup", "f5", "escape"] {
-            assert!(parse(&keys(key)).is_some(), "{key}");
-        }
-        assert_eq!(parse(&keys("")), None);
     }
 }

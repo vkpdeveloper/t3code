@@ -68,6 +68,7 @@ fn shortcut(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(command) = t3_prefs::keys::command_for(app, event, tx) else { return false };
     let page = match &*command {
         "commandPalette.toggle" => Page::Root,
+        "theme.select" => Page::Themes,
         "filePicker.toggle" => Page::Files,
         "projectSearch.toggle" => Page::Content,
         "thread.pin" => return toggle_pin(app, tx),

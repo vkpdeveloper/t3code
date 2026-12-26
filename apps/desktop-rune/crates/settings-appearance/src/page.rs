@@ -103,8 +103,8 @@ fn tiles(app: &App) -> El {
             .press_on_return()
             .focus_ring(1.5, 1.0, c.focus)
             .children(on.then(|| t3_ui::motion::selection(app, "color-scheme", 14.0)))
-            .child(picture)
-            .child(word.color(if on { c.link } else { c.text_muted }))
+            .child(picture.key("picture"))
+            .child(word.key("word").color(if on { c.link } else { c.text_muted }))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 tx.motion(motion::CONTROL);
                 library::set_mode(app, tx, mode);

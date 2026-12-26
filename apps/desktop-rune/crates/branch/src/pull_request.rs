@@ -10,7 +10,7 @@ use t3_prefs::{t, t_in};
 use t3_store::new_id;
 use t3_ui::{Button, Dialog, FieldSize, Toast, font, input, labelled, toast};
 
-use crate::draft::{Mode, PullRequestCheckout, begin_draft, edit};
+use crate::draft::{Machine, Mode, PullRequestCheckout, begin_draft, edit};
 use crate::place::Place;
 use crate::{Branches, actions, checkout, logic};
 
@@ -218,6 +218,7 @@ fn prepared(
             Some(PullRequestCheckout { url: done.pull_request.url, branch: done.branch.clone() });
         draft.branch = Some(done.branch);
         draft.worktree_path = done.worktree_path;
+        draft.machine = Machine::Picked;
         draft.explicit = true;
     });
     checkout::reload(app, &target.environment, &root);

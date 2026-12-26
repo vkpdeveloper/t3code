@@ -15,4 +15,5 @@ t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
 t3-cloud = { path = "../cloud" }
+t3-server-updates = { path = "../server-updates" }
 t3-thread-find = { path = "../thread-find" }

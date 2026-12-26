@@ -106,7 +106,7 @@ fn organization(app: &App) -> Option<El> {
 fn version(app: &App, updates: &Updates) -> El {
     use UpdateStatus::*;
     let say = |source: &str| t(app, source, &[]);
-    let (label, press): (String, Option<fn(&mut App, &mut rune::Tx)>) = match updates.status {
+    let (label, press): (String, Option<t3_core::Command>) = match updates.status {
         Available => (say("Download"), Some(desktop::download_update)),
         Ready => (say("Install"), Some(desktop::install_update)),
         Checking => (say("Checking…"), None),
@@ -126,12 +126,12 @@ fn version(app: &App, updates: &Updates) -> El {
         (Manual, Some(version), _) => {
             let found =
                 t(app, "Update {version} available", &[("version", version.as_str().into())]);
-            let how = say(
-                "This copy can’t install updates. Run the AppImage directly or install the .deb on Ubuntu or Debian.",
-            );
+            let how = say(updates.how_to_update());
             format!("{found}. {how}")
         }
-        (Available | Ready, ..) => say("Update available."),
+        (Available | Ready, _, Some(problem)) => say(problem),
+        (Ready, ..) => updates.after_restart().map_or_else(|| say("Update available."), say),
+        (Available, ..) => say("Update available."),
         (Off, _, Some(reason)) => say(reason),
         _ => say("Current version of the application."),
     };

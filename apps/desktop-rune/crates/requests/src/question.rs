@@ -3,7 +3,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rune::{Color, Cursor, El, Key, KeyEvent, ScrollSpec, Transition, Tx, col, el, row, text};
+use rune::{
+    Color, Cursor, El, Key, KeyEvent, ScrollSpec, Spring, SpringPair, Transition, Tx, col, el, row,
+    text,
+};
 use rune_kit::Markdown;
 use t3_core::{App, ThreadRef};
 use t3_prefs::{t, t_in};
@@ -231,10 +234,11 @@ pub fn view(app: &App, thread: &ThreadRef, pending: &PendingQuestion, room: f32)
 /// the other.
 fn pages(key: &str, backwards: bool, page: El) -> El {
     let way = if backwards { -SLIDE } else { SLIDE };
-    let slide = |from: f32| {
-        Transition::opacity().combined(Transition::offset(from, 0.0)).springs(motion::PANEL)
-    };
-    let page = page.transition(slide(way));
+    // The old words are gone before the new ones show, as both stand in the same place.
+    let springs = SpringPair::new(motion::PANEL.enter, Spring::new(0.12, 0.0));
+    let slide =
+        |from: f32| Transition::opacity().combined(Transition::offset(from, 0.0)).springs(springs);
+    let page = page.transition(slide(way)).enter_delay(0.08);
     col().key(key).w_full().clip_x().child_exit(slide(-way)).child(page)
 }
 
@@ -318,6 +322,7 @@ fn option(
     let same = option.description.trim() == option.label.trim();
     let detail = Some(option.description.trim()).filter(|words| !words.is_empty() && !same);
     let words = col()
+        .key("words")
         .grow(1.0)
         .shrink()
         .min_w(0.0)
@@ -349,7 +354,8 @@ fn option(
         .cursor(Cursor::Pointer)
         .disabled(off)
         .children(selection)
-        .child(row().h(20.0).center_y().child(mark))
+        // Named, so the fill arriving before them does not shift the mark into the words.
+        .child(row().key("mark").h(20.0).center_y().child(mark))
         .child(words)
         .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, &ask, index));
     let preview = option.preview.as_deref().filter(|it| !it.trim().is_empty()).map(|preview| {
@@ -377,6 +383,38 @@ fn mark(app: &App, on: bool, several: bool) -> El {
         .children(on.then(|| inner.key("on").transition(motion::pop())))
 }
 
+#[derive(Clone)]
+struct Field {
+    key: RequestKey,
+    question: Arc<Question>,
+}
+
+impl crate::pasted::Target for Field {
+    fn thread(&self) -> &ThreadRef {
+        &self.key.0
+    }
+
+    fn draft<'a>(&self, app: &'a App) -> Option<(&'a crate::pasted::Keys, &'a rune::TextEdit)> {
+        let answered = app.get::<Requests>().answered.get(&self.key)?;
+        let draft = answered.asking.existing(&self.question)?;
+        Some((&draft.keys, &draft.text))
+    }
+
+    fn keys_mut<'a>(&self, app: &'a mut App) -> Option<&'a mut crate::pasted::Keys> {
+        let answered = app.get_mut::<Requests>().answered.get_mut(&self.key)?;
+        Some(&mut answered.asking.draft_mut(&self.question).keys)
+    }
+
+    fn replace(&self, app: &mut App, tx: &mut Tx, range: std::ops::Range<usize>, text: &str) {
+        let Some(answered) = app.get_mut::<Requests>().answered.get_mut(&self.key) else { return };
+        let edit = &mut answered.asking.draft_mut(&self.question).text;
+        edit.set_selection(range.start, range.end);
+        edit.insert(text);
+        answered.asking.typed(&self.question);
+        tx.animated();
+    }
+}
+
 fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
     let fresh = Answered::new(&ask.item);
     let answered = app.get::<Requests>().answered.get(&ask.key).unwrap_or(&fresh);
@@ -389,12 +427,25 @@ fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
     let question = Arc::new(question.clone());
     let (edited, typed, keyed) = (ask.clone(), ask.clone(), ask.clone());
     let changed = question.clone();
+    let keys = crate::pasted::row_of_keys(
+        app,
+        &Field { key: ask.key.clone(), question: question.clone() },
+    );
+    let (pasted, into) = (ask.clone(), question.clone());
     let area = t3_ui::text_area(&draft.text, placeholder.clone(), 1, 6)
         .placeholder(placeholder)
         .disabled(off)
         .on_edit({
             let question = question.clone();
             move |app: &mut App| &mut edited.state(app).asking.draft_mut(&question).text
+        })
+        .on_input_paste(move |app: &mut App, content: &rune::ClipboardContent, tx: &mut Tx| {
+            let handled = crate::pasted::holds_keys(app, &pasted.key.0)
+                && pasted.state(app).asking.paste(&into, content.text());
+            if handled {
+                tx.animated();
+            }
+            handled
         })
         .on_change(move |app: &mut App, _: &mut Tx| typed.state(app).asking.typed(&changed))
         .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
@@ -414,7 +465,8 @@ fn field(app: &App, ask: &Ask, question: &Question, off: bool) -> El {
             send
         });
     let (key, answer) = (format!("field-{}", question.id), answer_key(&question));
-    row().key(key).w_full().px(16.0).pb(10.0).child(area.build(&app.kit).key(answer).grow(1.0))
+    let area = row().w_full().px(16.0).pb(10.0).child(area.build(&app.kit).key(answer).grow(1.0));
+    col().key(key).w_full().child(area).child(keys)
 }
 
 fn footer(app: &App, ask: &Ask, answered: &Answered, off: bool) -> El {

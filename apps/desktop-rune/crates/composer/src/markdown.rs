@@ -165,9 +165,9 @@ fn opening(
 ) -> Option<(Mark, usize, usize)> {
     let rest = &line[at..range.end];
     let outside = |at: &usize| !chips.iter().any(|chip| chip.range.contains(at));
-    if rest.starts_with('`') {
-        let alone = !rest.starts_with("``") && !line[..at].ends_with('`');
-        let close = at + 1 + rest[1..].find('`')?;
+    if let Some(after) = rest.strip_prefix('`') {
+        let alone = !after.starts_with('`') && !line[..at].ends_with('`');
+        let close = at + 1 + after.find('`')?;
         let ends = close > at + 1 && !line[close + 1..].starts_with('`');
         return (alone && ends).then_some((Mark::Code, 1, close));
     }

@@ -192,6 +192,7 @@ records! {
     }
 
     pub struct ProviderTurn {
+        pub node_id: Id,
         pub id: Id,
         pub provider_thread_id: Id,
         pub run_attempt_id: Option<Id>,

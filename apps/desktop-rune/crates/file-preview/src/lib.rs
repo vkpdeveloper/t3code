@@ -36,6 +36,9 @@ mod write;
 use kind::Kind;
 use state::{Content, FileKey, Files, OpenFile, TextFile, locate, work_seen};
 
+/// Emitted when the first change to a file starts a draft.
+pub struct Editing(pub ThreadRef);
+
 pub fn register(app: &mut App) {
     app.insert(Files::default());
     app.on::<Connected>(|app, tx, Connected(environment)| {
@@ -115,6 +118,10 @@ pub fn panel(app: &App, cx: &mut Cx<App>, thread: &ThreadRef, path: &str) -> El 
     });
     let file = files.file(&key);
     let Some(grants) = files.grants.get(&key.environment) else {
+        if !app.environments.contains_key(&key.environment) {
+            let message = t3_prefs::t(app, "This environment is not connected.", &[]);
+            return page.child(states::failure(app, &key, message, false));
+        }
         return page.child(states::checking(app));
     };
     if !grants.read {

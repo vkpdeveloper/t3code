@@ -3,7 +3,7 @@
 use std::path::{Path as DiskPath, PathBuf};
 use std::time::Duration;
 
-use rune::{TextEdit, Tx};
+use rune::{DragItem, TextEdit, Tx};
 use serde_json::{Value, json};
 use t3_core::intent::{InsertText, OpenPanel, Panel};
 use t3_core::{App, ThreadRef};
@@ -11,8 +11,8 @@ use t3_prefs::{server, t};
 use t3_ui::{Confirm, Toast, confirm, copy, dismiss_toast, toast};
 
 use crate::load::{background, reread};
-use crate::state::{Land, Name, Naming, Root, browser, browser_mut, rebuild, reveal};
-use crate::tree::{Path, Row};
+use crate::state::{Browser, Land, Name, Naming, Root, browser, browser_mut, rebuild, reveal};
+use crate::tree::{Kind, Path, Row};
 use crate::{disk, path};
 
 pub fn open_file(app: &mut App, tx: &mut Tx, thread: &ThreadRef, file: &str) {
@@ -100,46 +100,123 @@ pub fn download(app: &App, tx: &mut Tx, root: &Root, file: Path) {
         let key = format!("download:{}", to.display());
         let waiting = Toast::loading(t!(app, "Downloading file\u{2026}")).key(&key);
         toast(app, tx, waiting.description(path::name(&file)));
-        let resource = json!({
-            "_tag": "draft-workspace-file",
-            "cwd": root.cwd,
-            "path": file,
-            "disposition": "attachment",
-        });
-        let payload = json!({ "resource": resource });
-        let environment = root.environment.clone();
-        app.call(&root.environment, "assets.createUrl", payload, move |app, tx, result| {
-            let base = app.environments.get(&environment).map(|e| e.http_base.clone());
-            let link = result.map_err(|error| error.to_string()).and_then(|reply| {
-                let link = reply.get("relativeUrl").and_then(Value::as_str);
-                Ok(base.unwrap_or_default() + link.ok_or("The server sent no address.")?)
-            });
-            tx.live_only();
-            let save = move || link.and_then(|link| fetch(&link, &to).map_err(|e| e.to_string()));
-            background(app, save, move |app, tx, saved| match saved {
-                Ok(()) => dismiss_toast(app, tx, &key),
-                Err(error) => {
-                    let failed = Toast::error(t!(app, "Could not download file"));
-                    toast(app, tx, failed.key(&key).description(error));
-                }
-            });
+        save(app, &root, &file, to, Destination::SaveDialog, move |app, tx, saved| match saved {
+            Ok(()) => dismiss_toast(app, tx, &key),
+            Err(error) => {
+                let failed = Toast::error(t!(app, "Could not download file"));
+                toast(app, tx, failed.key(&key).description(error));
+            }
         });
     });
 }
 
+enum Destination {
+    SaveDialog,
+    Drop,
+}
+
+/// Fetches a file from the server and writes it to `to`.
+fn save(
+    app: &mut App,
+    root: &Root,
+    file: &str,
+    to: PathBuf,
+    destination: Destination,
+    done: impl FnOnce(&mut App, &mut Tx, Result<(), String>) + Send + 'static,
+) {
+    let resource = json!({
+        "_tag": "draft-workspace-file",
+        "cwd": root.cwd,
+        "path": file,
+        "disposition": "attachment",
+    });
+    let payload = json!({ "resource": resource });
+    let environment = root.environment.clone();
+    app.call(&root.environment, "assets.createUrl", payload, move |app, tx, result| {
+        let base = app.environments.get(&environment).map(|e| e.http_base.clone());
+        let link = result.map_err(|error| error.to_string()).and_then(|reply| {
+            let link = reply.get("relativeUrl").and_then(Value::as_str);
+            Ok(base.unwrap_or_default() + link.ok_or("The server sent no address.")?)
+        });
+        tx.live_only();
+        let save =
+            move || link.and_then(|link| fetch(&link, &to, destination).map_err(|e| e.to_string()));
+        background(app, save, done);
+    });
+}
+
+/// `paths` for another app to take. Files on another machine are fetched once they are dropped.
+pub fn carry(app: &App, browser: &Browser, paths: &[Path]) -> Option<DragItem> {
+    if browser.local {
+        let files = paths.iter().map(|path| on_disk(&browser.root, path));
+        return Some(files.fold(DragItem::new(), |item, file| item.file(file)));
+    }
+    let handle = app.handle.as_ref()?;
+    let is_file = |path: &&Path| {
+        browser.rows.iter().any(|row| row.path == **path && matches!(row.kind, Kind::File))
+    };
+    let mut files = paths.iter().filter(is_file).peekable();
+    files.peek()?;
+    Some(files.fold(DragItem::new(), |item, file| {
+        let (handle, root, path) = (handle.clone(), browser.root.clone(), file.clone());
+        item.promise(path::name(file), move |to| {
+            let (told, hears) = std::sync::mpsc::channel();
+            let to = to.to_owned();
+            handle.update(move |app: &mut App, tx: &mut Tx| {
+                tx.live_only();
+                save(app, &root, &path, to, Destination::Drop, move |_, tx, saved| {
+                    tx.live_only();
+                    let _ = told.send(saved);
+                });
+            });
+            // Hung up without a word: the server went away or the app is closing.
+            let saved = hears.recv().unwrap_or_else(|gone| Err(gone.to_string()));
+            saved.map_err(std::io::Error::other)
+        })
+    }))
+}
+
+/// Shows the selected files in the system's previewer, which only macOS has.
+pub fn quick_look(app: &App, tx: &mut Tx, root: &Root, file: &str) -> bool {
+    let local = browser(app, root).is_some_and(|browser| browser.local);
+    local && tx.quick_look_path(on_disk(root, file)).is_ok()
+}
+
 /// Writes beside the target first, so a download that breaks off leaves nothing half done.
-fn fetch(link: &str, to: &DiskPath) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+fn fetch(
+    link: &str,
+    to: &DiskPath,
+    destination: Destination,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let mut reply = ureq::get(link).call()?;
-    let mut part = to.as_os_str().to_owned();
-    part.push(".part");
-    let part = PathBuf::from(part);
-    let written = std::fs::File::create(&part)
-        .and_then(|mut file| std::io::copy(&mut reply.body_mut().as_reader(), &mut file))
-        .and_then(|_| std::fs::rename(&part, to));
-    if written.is_err() {
+    Ok(write_download(&mut reply.body_mut().as_reader(), to, destination)?)
+}
+
+fn write_download(
+    input: &mut impl std::io::Read,
+    to: &DiskPath,
+    destination: Destination,
+) -> std::io::Result<()> {
+    let part = to.with_file_name(format!(".{}.part", t3_store::new_id()));
+    let mut file = std::fs::File::create_new(&part)?;
+    let written = std::io::copy(input, &mut file);
+    drop(file);
+    let result = written.and_then(|_| {
+        let dropped = matches!(destination, Destination::Drop);
+        if dropped {
+            // Finder gives us a name, but no permission to replace a file that has it.
+            std::fs::File::create_new(to)?;
+        }
+        std::fs::rename(&part, to).inspect_err(|_| {
+            if dropped {
+                let _ = std::fs::remove_file(to);
+            }
+        })
+    });
+    if result.is_err() {
         let _ = std::fs::remove_file(&part);
     }
-    Ok(written?)
+    result
 }
 
 /// Where an entry is on this machine.
@@ -405,3 +482,24 @@ fn fail_naming(app: &mut App, tx: &mut Tx, root: &Root, problem: String) {
 
 /// How long a drag rests on a closed folder before it opens.
 pub const SPRING_OPEN: Duration = Duration::from_millis(700);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drop_never_replaces_either_neighbor() {
+        let dir = std::env::temp_dir().join(&*t3_store::new_id());
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("report");
+        let part = dir.join("report.part");
+        std::fs::write(&part, "unrelated").unwrap();
+        write_download(&mut "first".as_bytes(), &file, Destination::Drop).unwrap();
+        let error = write_download(&mut "second".as_bytes(), &file, Destination::Drop).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "first");
+        assert_eq!(std::fs::read_to_string(&part).unwrap(), "unrelated");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 2);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

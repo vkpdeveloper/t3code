@@ -74,6 +74,8 @@ struct Library {
     published_json: Value,
     published: Vec<Arc<Theme>>,
     system_dark: bool,
+    /// The system's Increase Contrast setting.
+    system_contrast: bool,
     preview: Option<(Arc<Theme>, Appearance)>,
     /// The kit as the widgets tuned it, before any theme's colours.
     tuned: Kit,
@@ -101,6 +103,7 @@ pub(crate) fn register(app: &mut App) {
         published: read_published(&published_json),
         published_json,
         system_dark: true,
+        system_contrast: false,
         preview: None,
         tuned: app.kit.clone(),
         painted: None,
@@ -120,14 +123,15 @@ pub(crate) fn register(app: &mut App) {
 
 /// Only a view can see the system's appearance, so a change goes back through the handle.
 fn watch_system(app: &App, cx: &mut Cx<App>) -> El {
-    let dark = cx.system_dark();
-    if app.get::<Library>().system_dark != dark
+    let now = (cx.system_dark(), cx.system_increased_contrast());
+    let known = |library: &Library| (library.system_dark, library.system_contrast);
+    if known(app.get::<Library>()) != now
         && let Some(handle) = &app.handle
     {
         handle.update(move |app: &mut App, tx| {
             let library = app.get_mut::<Library>();
-            if library.system_dark != dark {
-                library.system_dark = dark;
+            if known(library) != now {
+                (library.system_dark, library.system_contrast) = now;
                 repaint(app, tx, true);
             }
         });
@@ -378,6 +382,9 @@ pub fn set_half(app: &mut App, tx: &mut Tx, appearance: Appearance, id: Option<&
 
 /// Turns a theme on wherever it has colours.
 pub fn use_theme(app: &mut App, tx: &mut Tx, theme: &Theme) {
+    if theme.id == theme::STOCK {
+        return set_theme(app, tx, None);
+    }
     match theme.only_appearance() {
         Some(appearance) => set_half(app, tx, appearance, Some(&theme.id)),
         None => set_theme(app, tx, Some(&theme.id)),
@@ -498,8 +505,13 @@ pub fn preview(app: &mut App, tx: &mut Tx, theme: Option<(Theme, Appearance)>, f
     repaint(app, tx, fade);
 }
 
+/// The least contrast while the system asks for more.
+const INCREASED_CONTRAST: u32 = 160;
+
 fn tuning(app: &App) -> Tuning {
-    Tuning { contrast: client::settings(app).appearance_contrast.into() }
+    let chosen = client::settings(app).appearance_contrast;
+    let asked = app.get::<Library>().system_contrast;
+    Tuning { contrast: if asked { chosen.max(INCREASED_CONTRAST) } else { chosen } }
 }
 
 /// Whether the colours are different now.

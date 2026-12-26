@@ -16,7 +16,7 @@ use t3_store::{
 use t3_ui::{Toast, after, toast};
 
 use crate::draft::Draft;
-use crate::{Composer, dictation, home, input, limits, queued, stop};
+use crate::{Composer, balance, dictation, home, input, limits, queued, stop};
 
 pub(crate) const ATTACHMENTS_ONLY: &str = "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
 const LIMIT: usize = 120_000;
@@ -94,7 +94,9 @@ pub(crate) fn blocked(app: &App, thread: &ThreadRef) -> Option<String> {
     if is_offline(app, thread) {
         return Some(t(app, "Environment disconnected", &[]));
     }
-    t3_model_picker::choice(app, thread).blocked
+    crate::clones::blocks(app, thread)
+        .or_else(|| crate::secrets::blocks(app, thread))
+        .or_else(|| t3_model_picker::choice(app, thread).blocked)
 }
 
 /// The run that was cut off and can go on.
@@ -122,6 +124,7 @@ pub(crate) fn resume(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let is_held = t3_queue::is_held(app, thread);
     let Some(run) = cut_off_run(app, thread) else {
         if is_held {
+            app.emit(tx, t3_store::MessageSending(thread.clone()));
             t3_queue::resume(app, tx, thread);
         }
         return;
@@ -156,10 +159,15 @@ pub(crate) fn resume(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
 /// Sends what is written, or says why it cannot. The composer is empty at once; a failure brings
 /// everything back.
 pub(crate) fn send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
+    if crate::read_only(app, thread) {
+        return;
+    }
     let prompt = crate::text(app, thread).trim().to_owned();
     let files = t3_attachments::count(app, thread);
     let editing = t3_queue::is_editing(app, thread);
-    if t3_requests::waiting(app, thread) || app.get::<Composer>().held.contains_key(thread) {
+    let composer = app.get::<Composer>();
+    let waits = composer.held.contains_key(thread) || composer.finding.contains_key(thread);
+    if waits || t3_requests::waiting(app, thread) {
         return;
     }
     if dictation::is_busy(app, thread) {
@@ -198,6 +206,14 @@ pub(crate) fn send(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
     if editing {
         return queued::save(app, tx, thread, how);
     }
+    if balance::before_send(app, tx, thread, how) {
+        return;
+    }
+    send_from_here(app, tx, thread, how);
+}
+
+/// Sends a message that has been looked at, from the machine its thread is on.
+pub(crate) fn send_from_here(app: &mut App, tx: &mut Tx, thread: &ThreadRef, how: How) {
     let launches = launches(app, thread);
     // Until the server has the thread, a second message would start it a second time.
     if launches && app.get::<Store>().sending(thread).next().is_some() {
@@ -263,6 +279,7 @@ fn wait(app: &App, thread: ThreadRef) {
 #[derive(Clone)]
 struct Sent {
     prompt: String,
+    keys: t3_requests::pasted::Keys,
     context: Option<Value>,
     attachments: Vec<Attachment>,
     fresh: bool,
@@ -280,7 +297,7 @@ impl Sent {
         t3_composer_menus::reset(app, thread);
         tx.animated();
         let (prompt, context) = (draft.prompt().trim().to_owned(), draft.context());
-        Self { prompt, context, attachments, fresh: draft.fresh }
+        Self { prompt, context, attachments, fresh: draft.fresh, keys: draft.keys }
     }
 
     fn message(&self) -> NewMessage {
@@ -306,6 +323,7 @@ impl Sent {
     fn give_back(self, app: &mut App, tx: &mut Tx, thread: &ThreadRef, reason: String) {
         let since = crate::text(app, thread);
         let draft = app.get_mut::<Composer>().draft_mut(thread);
+        draft.keys.restore_plain(self.keys);
         for record in self.context.iter().filter_map(|it| it["records"].as_array()).flatten() {
             draft.add_context(record.clone());
         }
@@ -353,6 +371,9 @@ fn dispatch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, how: How
         Ok(()) => t3_model_picker::sent(app, &place, &choice),
         Err(error) => sent.give_back(app, tx, &place, words(&error)),
     });
+    if t3_core::ChatPane::Side.thread(app) == Some(thread) {
+        return;
+    }
     match how {
         How::AndNew => _ = app.run_command("chat.new", tx),
         How::AndNext => _ = app.run_command("thread.next", tx),
@@ -362,6 +383,7 @@ fn dispatch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, how: How
 
 struct Place {
     project: Id,
+    group: Option<t3_store::ThreadGroup>,
     workspace: Workspace,
     choice: Choice,
 }
@@ -391,16 +413,23 @@ fn launch_place(app: &App, thread: &ThreadRef) -> Result<Place, String> {
         },
         workspace => workspace,
     };
-    Ok(Place { project, workspace, choice })
+    let group = app
+        .get::<Composer>()
+        .homes
+        .iter()
+        .find(|home| home.thread_ref() == *thread)
+        .and_then(|home| home.group.clone());
+    Ok(Place { project, group, workspace, choice })
 }
 
 fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Place, how: How) {
-    let Place { project, workspace, choice } = place;
-    if choice.several.len() > 1 {
-        return launch_several(app, tx, thread, sent, Place { project, workspace, choice });
+    if place.choice.several.len() > 1 {
+        return launch_several(app, tx, thread, sent, place);
     }
+    let Place { project, group, workspace, choice } = place;
     let new = NewThread {
         project: project.clone(),
+        group: group.clone(),
         title: sent.title(),
         generate_title: true,
         model_selection: choice.model.clone(),
@@ -410,7 +439,6 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
         message: Some(sent.message()),
         id: Some(thread.thread.clone()),
         reuse_existing: app.get::<Store>().thread(thread).is_some(),
-        ..NewThread::default()
     };
     let is_new = !new.reuse_existing;
     let from = thread.clone();
@@ -422,7 +450,7 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
         move |app, tx, result| match result {
             Ok(()) => t3_model_picker::sent(app, &from, &choice),
             Err(error) if is_new => {
-                let to = home::reopen(app, tx, &from, &project);
+                let to = home::reopen(app, tx, &from, &project, group);
                 sent.give_back(app, tx, &to, words(&error));
                 if app.route == Route::Thread(from) {
                     app.emit(tx, intent::Navigate(Route::Home));
@@ -433,6 +461,9 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
     );
     if is_new {
         home::finish(app, tx, thread);
+    }
+    if t3_core::ChatPane::Side.thread(app) == Some(thread) {
+        return;
     }
     match how {
         How::Background | How::AndNew if app.route == Route::Home => {
@@ -450,11 +481,12 @@ fn launch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Pla
 
 /// One thread per model, each in a worktree of its own, without leaving the page.
 fn launch_several(app: &mut App, tx: &mut Tx, thread: &ThreadRef, sent: Sent, place: Place) {
-    let Place { project, workspace, choice } = place;
+    let Place { project, group, workspace, choice } = place;
     let count = choice.several.len();
     for model in &choice.several {
         let new = NewThread {
             project: project.clone(),
+            group: group.clone(),
             title: sent.title(),
             generate_title: true,
             model_selection: model.clone(),
@@ -521,6 +553,11 @@ fn run_command(app: &mut App, tx: &mut Tx, thread: &ThreadRef, prompt: &str) -> 
 
 /// The last finished run, which is where a fork starts.
 pub(crate) fn fork_point(app: &App, thread: &ThreadRef) -> Option<Id> {
+    if t3_core::ChatPane::Side.thread(app) == Some(thread)
+        && app.get::<Store>().thread(thread).is_some_and(|it| !it.lineage.side_chat)
+    {
+        return None;
+    }
     let run = app.get::<Store>().detail(thread)?.latest_run()?;
     (run.status == Status::Completed).then(|| run.id.clone())
 }
@@ -604,7 +641,36 @@ fn side_chat(app: &mut App, tx: &mut Tx, thread: &ThreadRef, prompt: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{plain, truncated};
+    use super::{App, Composer, Tx, home, launch_place, plain, truncated};
+
+    #[test]
+    fn a_failed_group_launch_keeps_the_groups_draft_separate() {
+        let app = &mut App::default();
+        let tx = &mut Tx::default();
+        let folder = std::env::temp_dir().join(&*t3_store::new_id());
+        t3_prefs::register_in(app, &folder);
+        t3_store::register(app);
+        t3_branch::register(app);
+        t3_model_picker::register(app);
+        app.insert(Composer::default());
+        let (environment, project) = ("local".into(), "one".into());
+        let group = t3_store::ThreadGroup { id: "g".into(), name: "Release".into(), icon: None };
+        let plain = home::start(app, tx, &environment, &project, None, false);
+        let draft = home::start(app, tx, &environment, &project, Some(&group), false);
+        assert_ne!(draft, plain);
+        app.get_mut::<Composer>().homes = home::load(app);
+        let place = launch_place(app, &draft).unwrap();
+        assert_eq!(place.group.as_ref(), Some(&group));
+        home::finish(app, tx, &draft);
+        assert_eq!(crate::current(app), Some(plain.clone()));
+        let restored = home::reopen(app, tx, &draft, &project, place.group);
+        assert_eq!(restored, draft);
+        assert_eq!(home::start(app, tx, &environment, &project, Some(&group), false), draft);
+        assert_eq!(home::start(app, tx, &environment, &project, None, false), plain);
+        assert!(launch_place(app, &plain).unwrap().group.is_none());
+        t3_prefs::flush(app);
+        let _ = std::fs::remove_dir_all(folder);
+    }
 
     #[test]
     fn a_title_reads_as_the_composer_showed_it() {

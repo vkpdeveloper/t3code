@@ -29,6 +29,7 @@ use std::collections::{HashMap, HashSet};
 
 pub use drafts::Drafts;
 pub use frame::frame;
+pub use index::available_settings;
 pub use jump::{is_wanted, open_setting};
 pub use rows::advanced;
 use rune::TextEdit;

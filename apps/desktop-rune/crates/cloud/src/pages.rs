@@ -161,8 +161,8 @@ fn nav(app: &App, current: AccountPage) -> El {
             .focus_ring(1.5, -1.5, c.focus)
             .on_press(move |app: &mut App, tx: &mut Tx| show(app, tx, page))
             .children(on.then(|| motion::selection(app, "account-nav", 8.0)))
-            .child(icon(mark, 16.0).color(if on { c.link } else { ink }))
-            .child(text(label).font(font::BODY_MEDIUM).color(ink).group_color(c.text))
+            .child(icon(mark, 16.0).key("icon").color(if on { c.link } else { ink }))
+            .child(text(label).key("label").font(font::BODY_MEDIUM).color(ink).group_color(c.text))
     };
     col().key("nav").w(168.0).gap(2.0).children(PAGES.map(item))
 }

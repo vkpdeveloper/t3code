@@ -6,15 +6,20 @@ mod links;
 mod menu;
 mod notify;
 mod quit;
+mod shortcut;
 mod snapshot;
 mod sound;
 mod updates;
 mod window;
+#[cfg(target_os = "linux")]
+mod xauth;
 
 use rune::{Key, KeyEvent, Mods, SharedWindowSpec, Tx};
 use t3_core::App;
 
-pub use links::{AppLink, link_prompt, take_pairing_link};
+pub use links::{AppLink, link_prompt, show_thread, take_pairing_link};
+pub use menu::keep_from_menu;
+pub use shortcut::{GlobalShortcut, listen as listen_everywhere};
 pub use snapshot::{capture_window, set_snapshot_target, snapshot_available, snapshot_problem};
 pub use sound::{Sound, play as play_sound};
 pub use updates::{
@@ -44,10 +49,19 @@ pub fn register(app: &mut App) {
 /// Window-level wiring that has to happen before the app starts. A second copy of the app ends
 /// here, after handing its links to the first.
 pub fn configure(app: rune::App<App>) -> rune::App<App> {
+    // Before anything here starts a thread.
+    #[cfg(target_os = "linux")]
+    xauth::prepare();
+    #[cfg(target_os = "macos")]
+    updates::before_launch();
     let app = links::configure(app);
+    #[cfg(target_os = "macos")]
+    updates::mark_started();
     let app = crash::configure(app);
     let app = window::configure(app);
     let app = notify::configure(app);
+    // On a Mac closing the window is not quitting: agents go on, and the Dock brings it back.
+    let app = if cfg!(target_os = "macos") { app.keep_running() } else { app };
     app.standard_menus()
         .on_key_up_capture(quit::on_key_up)
         .on_modifiers(on_modifiers)
@@ -57,6 +71,12 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
             raise(app);
             true
         })
+        .on_close(|app: &mut App, _| {
+            // A closed window need not say that it lost the focus.
+            app.get_mut::<window::Window>().focused = false;
+            window::flush(app);
+            t3_prefs::flush(app);
+        })
         .on_quit(|app: &mut App, _| {
             notify::forget_all(app);
             window::flush(app);
@@ -65,10 +85,10 @@ pub fn configure(app: rune::App<App>) -> rune::App<App> {
         .on_quit_cleanup(t3_backend::QUIT_LIMIT, t3_backend::quit)
 }
 
-/// Brings the window in front of other apps.
+/// Brings the window in front of other apps, also when it was closed or minimized.
 pub fn raise(app: &App) {
-    if let Some(window) = &app.get::<window::Window>().handle {
-        window.raise();
+    if let Some(window) = &app.handle {
+        window.open();
     }
 }
 

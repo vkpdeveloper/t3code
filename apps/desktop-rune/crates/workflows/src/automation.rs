@@ -1,7 +1,7 @@
 //! Automations as the servers have them, kept current by a stream each, and what can be done to
 //! them. The contract calls them scheduled tasks.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rune::Tx;
@@ -136,6 +136,7 @@ pub struct AutomationList {
     pub loaded: bool,
     pub error: Option<String>,
     subscription: Option<Subscription>,
+    pub(crate) busy: HashSet<Id>,
 }
 
 impl AutomationList {
@@ -242,11 +243,35 @@ fn change(app: &mut App, environment: &str, id: &str, edit: impl FnOnce(&mut Aut
     }
 }
 
+pub fn can_operate(app: &App, environment: &str) -> bool {
+    crate::common::is_connected(app, environment)
+        && t3_settings_connections::permission(app, environment, "orchestration:operate")
+            == Some(true)
+}
+
+fn begin(app: &mut App, environment: &str, id: &Id) -> bool {
+    can_operate(app, environment)
+        && app
+            .get_mut::<Automations>()
+            .lists
+            .get_mut(environment)
+            .is_some_and(|list| list.get(id).is_some() && list.busy.insert(id.clone()))
+}
+
+fn finish(app: &mut App, environment: &str, id: &Id) {
+    if let Some(list) = app.get_mut::<Automations>().lists.get_mut(environment) {
+        list.busy.remove(id);
+    }
+}
+
 /// Turns one on or off, at once here.
 pub fn set_enabled(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, id: &Id, on: bool) {
     let Some(before) = app.get::<Automations>().get(environment, id).cloned() else {
         return;
     };
+    if !begin(app, environment, id) {
+        return;
+    }
     let zone = app.get::<Automations>().list(environment).and_then(|list| list.zone.clone());
     let zone = zone.and_then(|zone| IanaTimeZone::parse(&zone).ok()).unwrap_or(IanaTimeZone::UTC);
     let next = on.then(|| before.schedule.next_run(now_ms(), &zone, before.next_run())).flatten();
@@ -258,6 +283,7 @@ pub fn set_enabled(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, id: 
     let (target, task) = (environment.clone(), id.clone());
     let payload = json!({ "id": id, "enabled": on });
     app.call(environment, "scheduledTasks.setEnabled", payload, move |app, tx, result| {
+        finish(app, &target, &task);
         if let Err(error) = result {
             change(app, &target, &task, |task| {
                 task.enabled = before.enabled;
@@ -269,7 +295,18 @@ pub fn set_enabled(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, id: 
 }
 
 pub fn run_now(app: &mut App, _: &mut Tx, environment: &EnvironmentId, id: &Id) {
-    app.call(environment, "scheduledTasks.runNow", json!({ "id": id }), report);
+    act(app, environment, id, "scheduledTasks.runNow");
+}
+
+fn act(app: &mut App, environment: &EnvironmentId, id: &Id, method: &str) {
+    if !begin(app, environment, id) {
+        return;
+    }
+    let (target, task) = (environment.clone(), id.clone());
+    app.call(environment, method, json!({ "id": id }), move |app, tx, result| {
+        finish(app, &target, &task);
+        report(app, tx, result);
+    });
 }
 
 /// Asks first.
@@ -284,12 +321,15 @@ pub fn delete(app: &mut App, tx: &mut Tx, environment: &EnvironmentId, id: &Id) 
         .action(t(app, "Delete", &[]))
         .danger()
         .on_confirm(move |app, _| {
-            app.call(&environment, "scheduledTasks.delete", json!({ "id": id }), report);
+            act(app, &environment, &id, "scheduledTasks.delete");
         });
     confirm(app, tx, question);
 }
 
 pub fn rotate_url(app: &App, environment: &EnvironmentId, id: &Id) {
+    if !can_operate(app, environment) {
+        return;
+    }
     let payload = json!({ "id": id });
     app.call(environment, "scheduledTasks.rotateWebhookToken", payload, |app, tx, result| {
         if let Err(error) = result {

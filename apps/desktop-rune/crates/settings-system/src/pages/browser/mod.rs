@@ -63,7 +63,6 @@ pub fn view(app: &App, _: &mut Cx<App>) -> El {
     let browsing = SettingsSection::new(t(app, "Browsing", &[]))
         .row(profiles::section_row(app))
         .row(link_target(app, settings))
-        .row(floating_preview(app, settings))
         .row(search_engine(app, settings))
         .rows(
             (settings.browser_search_engine == BrowserSearchEngine::Custom)
@@ -119,18 +118,6 @@ fn link_target(app: &App, settings: &ClientSettings) -> El {
     })
     .control(pick)
     .build(app)
-}
-
-fn floating_preview(app: &App, settings: &ClientSettings) -> El {
-    let (id, title) = ("browser-auto-show-floating-preview", "Auto-show floating preview");
-    let about = "Show the floating preview when an agent opens a browser or device unless the \
-                 agent says otherwise, and when you close the right panel.";
-    let on = settings.browser_auto_show_floating_preview;
-    let control = device_switch(app, id, title, on, |settings, on| {
-        settings.browser_auto_show_floating_preview = on;
-    });
-    let reset = |settings: &mut ClientSettings| settings.browser_auto_show_floating_preview = true;
-    device_row(app, id, title, about, !on, reset).control(control).build(app)
 }
 
 fn search_engine(app: &App, settings: &ClientSettings) -> El {

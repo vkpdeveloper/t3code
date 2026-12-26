@@ -21,6 +21,12 @@ use t3_core::intent::{Connected, OpenPanel, Panel};
 use t3_core::{App, ThreadRef};
 use t3_store::DetailChanged;
 
+/// A file selected in the tree can replace the last preview in the same panel.
+pub struct PreviewFile {
+    pub thread: ThreadRef,
+    pub path: String,
+}
+
 /// Files being dragged out of a tree, for others to accept.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FileDrag {

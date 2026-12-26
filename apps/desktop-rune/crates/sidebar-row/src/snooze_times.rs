@@ -182,7 +182,7 @@ pub fn wake_label(tr: &Translator, until: Timestamp, now: Timestamp) -> String {
     let minutes = wake_minutes(until, now);
     let (context, text, count) = match minutes {
         ..60 => ("minutes, abbreviated", "{count}m", minutes),
-        ..1440 => ("hours, abbreviated", "{count}h", minutes.div_ceil(60)),
+        60..1440 => ("hours, abbreviated", "{count}h", minutes.div_ceil(60)),
         _ => ("days, abbreviated", "{count}d", minutes.div_ceil(1440)),
     };
     tr.t_in(context, text, &[("count", (count as i64).into())])

@@ -523,8 +523,7 @@ fn card(app: &App, server: &EnvironmentId, model: &Model, selected: bool) -> El 
         &key,
         &model.name,
         now,
-        selected,
-        install.linked_from.is_some(),
+        [selected, install.linked_from.is_some()],
         [locked, !speech.busy],
         move |app, tx, what| match what {
             Act::Use if device_locked(app).is_none() => pick(app, tx, id.clone()),

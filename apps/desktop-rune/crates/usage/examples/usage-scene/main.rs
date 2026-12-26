@@ -62,6 +62,7 @@ fn setup(app: &mut App) {
     }
     let handle = app.handle.clone().expect("the demo gives the app a handle");
     if let (Ok(url), Ok(token)) = (std::env::var("T3_URL"), std::env::var("T3_TOKEN")) {
+        t3_settings_connections::register(app);
         let session = t3_core::session::Session::sign_in(&url, &token).expect("it lets us in");
         let client = session.connect(|_| {}).expect("it is up");
         let access_token = session.access_token.clone();
@@ -79,6 +80,9 @@ fn setup(app: &mut App) {
             access_token: String::new(),
             client,
         };
+        let can_edit = env("READ_ONLY") != id;
+        let scopes: &[&str] = if can_edit { &["settings:write"] } else { &[] };
+        t3_settings_connections::set_demo_permissions(app, id, scopes);
         let id = EnvironmentId::from(id);
         app.environments.insert(id.clone(), known);
         handle.update(move |app: &mut App, tx: &mut Tx| app.emit(tx, Connected(id)));

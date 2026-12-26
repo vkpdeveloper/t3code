@@ -88,6 +88,9 @@ pub fn card_key(thread: &ThreadRef) -> String {
 /// Opens the details after a rest, and closes them late enough for the pointer to cross over.
 pub fn hover(app: &mut App, tx: &mut Tx, thread: &ThreadRef, over: bool) {
     let rows = app.get_mut::<Rows>();
+    if rows.renaming.is_some() {
+        return;
+    }
     if over {
         rows.hovering = Some(thread.clone());
         // With one card already open, the next opens at once.

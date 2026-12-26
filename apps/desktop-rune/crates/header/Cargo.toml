@@ -11,11 +11,13 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 t3-core = { path = "../core" }
 t3-images = { path = "../images" }
+t3-sidebar-row = { path = "../sidebar-row" }
 t3-store = { path = "../store" }
 t3-ui = { path = "../ui" }
 t3-prefs = { path = "../prefs" }
 t3-popout = { path = "../popout" }
 t3-bots = { path = "../bots" }
+t3-composer = { path = "../composer" }
 t3-machines = { path = "../machines" }
 t3-sidebar-chrome = { path = "../sidebar-chrome" }
 t3-git-actions = { path = "../git-actions" }

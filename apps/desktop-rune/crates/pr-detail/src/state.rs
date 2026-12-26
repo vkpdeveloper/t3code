@@ -65,6 +65,7 @@ pub enum Tab {
     Guide,
     Timeline,
     Code,
+    Artifacts,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -82,6 +83,21 @@ pub struct Picker {
     pub draft: HashMap<String, (Candidate, bool)>,
 }
 
+/// The Artifacts tab: a page of them, and the one that is open.
+pub struct ArtifactPage {
+    pub page: u32,
+    pub list: Remote<Artifacts>,
+    pub open: Option<u64>,
+    /// The open one's HTML.
+    pub html: Remote<Artifacts>,
+}
+
+impl Default for ArtifactPage {
+    fn default() -> Self {
+        Self { page: 1, list: Remote::default(), open: None, html: Remote::default() }
+    }
+}
+
 pub struct Pr {
     pub link: Link,
     pub project: Option<String>,
@@ -89,6 +105,7 @@ pub struct Pr {
     pub activity: Remote<Activity>,
     pub stack: Remote<Option<Stack>>,
     pub threads: Remote<LinkedThreads>,
+    pub artifacts: ArtifactPage,
     /// The commit shown when the panel opened. Merges and reviews hold to it.
     pub head: Option<String>,
     pub tab: Tab,
@@ -126,6 +143,11 @@ impl<T> Remote<T> {
         self.value.as_deref()
     }
 
+    /// Forgets the answer, and drops one still on its way.
+    fn clear(&mut self) {
+        *self = Self { turn: self.turn + 1, ..Self::default() };
+    }
+
     pub fn set(&mut self, value: T) {
         self.value = Some(Rc::new(value));
         self.error = None;
@@ -141,6 +163,7 @@ impl Pr {
             activity: Remote::default(),
             stack: Remote::default(),
             threads: Remote::default(),
+            artifacts: ArtifactPage::default(),
             head: None,
             tab: Tab::default(),
             condensed: false,
@@ -318,6 +341,9 @@ pub fn reload(app: &mut App, tx: &mut Tx, key: &Key) {
     if needs_activity(tab) {
         load_activity(app, tx, key);
     }
+    if tab == Tab::Artifacts {
+        load_artifacts(app, tx, key);
+    }
 }
 
 /// Has the server ask the host again instead of answering from what it remembers.
@@ -358,6 +384,39 @@ pub fn load_detail(app: &mut App, tx: &mut Tx, key: &Key) {
 
 pub fn load_activity(app: &mut App, tx: &mut Tx, key: &Key) {
     read(app, tx, key, "pullRequests.activity", json!({}), |pr| &mut pr.activity, |_, _, _| {});
+}
+
+pub fn load_artifacts(app: &mut App, tx: &mut Tx, key: &Key) {
+    let Some(pr) = pr(app, key) else { return };
+    let extra = json!({ "page": pr.artifacts.page, "headSha": pr.head });
+    read(app, tx, key, "pullRequests.artifacts", extra, |pr| &mut pr.artifacts.list, |_, _, _| {});
+}
+
+pub fn turn_artifacts(app: &mut App, tx: &mut Tx, key: &Key, page: u32) {
+    let Some(pr) = pr_mut(app, key) else { return };
+    pr.artifacts.page = page;
+    pr.artifacts.open = None;
+    pr.artifacts.list.clear();
+    pr.artifacts.html.clear();
+    load_artifacts(app, tx, key);
+}
+
+/// Opens one, or closes it when it is open. Its HTML is only read now.
+pub fn open_artifact(app: &mut App, tx: &mut Tx, key: &Key, number: u64) {
+    let Some(pr) = pr_mut(app, key) else { return };
+    tx.animated();
+    let opening = pr.artifacts.open != Some(number);
+    pr.artifacts.open = opening.then_some(number);
+    if !opening {
+        return;
+    }
+    pr.artifacts.html.clear();
+    let known = pr.artifacts.list.get();
+    let item = known.and_then(|list| list.items.iter().find(|item| item.number == number));
+    let Some(at) = item.and_then(|item| item.html_updated_at.as_ref()) else { return };
+    let extra = json!({ "page": pr.artifacts.page, "headSha": pr.head,
+        "html": { "number": number, "updatedAt": at } });
+    read(app, tx, key, "pullRequests.artifacts", extra, |pr| &mut pr.artifacts.html, |_, _, _| {});
 }
 
 /// Reads one part of a pull request, then runs `then` whether or not it worked. An answer to an
@@ -543,6 +602,9 @@ pub fn show_tab(app: &mut App, tx: &mut Tx, key: &Key, tab: Tab) {
     if needs_activity(tab) && missing {
         load_activity(app, tx, key);
     }
+    if tab == Tab::Artifacts {
+        load_artifacts(app, tx, key);
+    }
 }
 
 pub fn flip(app: &mut App, tx: &mut Tx, key: &Key, part: &str) {
@@ -625,4 +687,12 @@ pub fn seed(
     pr.threads.set(LinkedThreads::deserialize(threads).expect(fixture));
     pr.head = pr.detail.get().and_then(|detail| detail.head_sha.clone());
     app.get_mut::<Panels>().prs.insert(key.clone(), pr);
+}
+
+pub fn seed_artifacts(app: &mut App, key: &Key, list: Value, open: Option<u64>) {
+    let Some(pr) = pr_mut(app, key) else { return };
+    let list = || Artifacts::deserialize(&list).expect("fixture matches the wire");
+    pr.artifacts.list.set(list());
+    pr.artifacts.html.set(list());
+    pr.artifacts.open = open;
 }

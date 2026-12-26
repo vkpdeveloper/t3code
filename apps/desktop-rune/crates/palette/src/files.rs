@@ -1,8 +1,8 @@
 //! Files of the open project by name.
 
 use serde_json::json;
-use t3_core::App;
 use t3_core::intent::{OpenPanel, Panel};
+use t3_core::{App, EnvironmentId};
 use t3_prefs::t;
 
 use crate::item::{Group, Item, Lead, Row, rows as grouped};
@@ -12,10 +12,17 @@ use crate::{paths, rank};
 const TYPING_PAUSE: u64 = 80;
 const LIMIT: usize = 200;
 
+#[derive(PartialEq)]
+struct Asked {
+    environment: EnvironmentId,
+    folder: String,
+    query: String,
+}
+
 #[derive(Default)]
 pub struct Files {
     /// The folder and text `found` is for.
-    of: Option<(String, String)>,
+    of: Option<Asked>,
     /// In the server's order.
     found: Vec<String>,
     waiting: bool,
@@ -25,9 +32,18 @@ pub struct Files {
 /// Looks for what is typed. The rows of the text before stay until the answer is here.
 pub fn ask(app: &mut App) {
     let Some(place) = place(app) else { return };
-    let wanted = (place.folder.clone(), palette(app).typed().trim().to_owned());
+    let wanted = Asked {
+        environment: place.environment.clone(),
+        folder: place.folder,
+        query: palette(app).typed().trim().to_owned(),
+    };
     let files = &mut palette_mut(app).files;
-    if files.of.as_ref().is_none_or(|(folder, _)| *folder != place.folder) {
+    if files
+        .of
+        .as_ref()
+        .is_some_and(|of| of.environment != wanted.environment || of.folder != wanted.folder)
+    {
+        files.of = None;
         files.found.clear();
     }
     files.waiting = files.of.as_ref() != Some(&wanted);
@@ -35,12 +51,12 @@ pub fn ask(app: &mut App) {
     if !files.waiting {
         return;
     }
-    let delay = if wanted.1.is_empty() { 0 } else { TYPING_PAUSE };
+    let delay = if wanted.query.is_empty() { 0 } else { TYPING_PAUSE };
     settled(app, delay, move |app, _| {
         let turn = palette(app).turn;
         let input = json!({
-            "cwd": wanted.0,
-            "query": wanted.1,
+            "cwd": wanted.folder,
+            "query": wanted.query,
             "limit": LIMIT,
             "kind": "file",
         });

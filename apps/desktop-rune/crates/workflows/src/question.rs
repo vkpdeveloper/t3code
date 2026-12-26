@@ -59,7 +59,8 @@ fn header(app: &App, list: &Workflows, row_: &Row, ask: &Ask, narrow: bool) -> E
         row().w_full().mt(6.0).gap(6.0).items_center().flex_wrap().children(inner).children(web)
     });
     let back = narrow.then(|| {
-        Button::icon(Icon::ArrowLeft, t(app, "Back to the list", &[]))
+        let label = if list.panel_run.is_some() { "Back to run" } else { "Back to the list" };
+        Button::icon(Icon::ArrowLeft, t(app, label, &[]))
             .key("back")
             .size(ButtonSize::Sm)
             .on_press(|app, tx| {
