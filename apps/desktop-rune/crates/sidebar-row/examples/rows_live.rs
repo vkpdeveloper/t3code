@@ -158,6 +158,24 @@ fn main() -> Result<(), Error> {
         move |store: &Store| store.thread(&thread).is_some_and(|it| check(it))
     };
 
+    let followed = |thread: &ThreadRef| {
+        let thread = thread.clone();
+        move |store: &Store| store.detail(&thread).is_some()
+    };
+    let (first, second) = (threads[5].clone(), threads[6].clone());
+    let (x, y) = run.at(&first)?;
+    run.0.pointer_move(x, y);
+    let loaded = first.clone();
+    run.wait("a resting pointer loads", move |store| store.is_in_memory(&loaded))?;
+    let (x, y) = run.at(&second)?;
+    run.0.pointer_move(x, y);
+    run.wait("the next row takes over", followed(&second))?;
+    assert!(!followed(&first)(run.0.state.get()), "two rows are followed at once");
+    run.0.pointer_move(800.0, 800.0);
+    let left = followed(&second);
+    run.wait("leaving lets go", move |store| !left(store))?;
+    assert!(run.0.state.get::<Store>().is_in_memory(&first), "the loaded thread was dropped");
+
     let (x, y) = run.at(&one)?;
     for _ in 0..2 {
         run.0.pointer_move(x, y);

@@ -19,8 +19,6 @@ type Update<T> = Result<Vec<T>, Result<(), RpcError>>;
 
 /// Closed threads kept in memory, so going back to one is instant.
 const KEEP_CLOSED: usize = 32;
-/// How long a conversation fetched ahead of time is followed, so its snapshot can arrive.
-const PREFETCH_HOLD: Duration = Duration::from_secs(5);
 const RETRY: Duration = Duration::from_secs(2);
 
 pub(crate) struct Stream {
@@ -223,18 +221,6 @@ pub fn open_thread(app: &mut App, thread: &ThreadRef) {
     if open.views == 1 {
         follow_detail(app, thread);
     }
-}
-
-/// Fetches a conversation the user is likely to open next, such as the one under the pointer.
-/// Does nothing for one already in memory.
-pub fn prefetch_thread(app: &mut App, thread: &ThreadRef) {
-    let connected = app.environments.contains_key(&thread.environment);
-    if !connected || app.get::<Store>().details.contains_key(thread) {
-        return;
-    }
-    open_thread(app, thread);
-    let thread = thread.clone();
-    later(app, PREFETCH_HOLD, move |app, _| close_thread(app, &thread));
 }
 
 /// Takes back one [`open_thread`]. The last one ends the stream; the content stays in memory for a

@@ -44,7 +44,6 @@ pub use detail::{
 };
 pub use live::{
     close_thread, forget_environment, load_archived, load_item, load_older, open_thread,
-    prefetch_thread,
 };
 pub use model::*;
 pub use saved_secret::{SavedSecret, is_secret_name, saved_secret_text, saved_secrets};
@@ -162,6 +161,11 @@ impl Store {
     /// An open thread. None unless [`open_thread`] was called for it.
     pub fn detail(&self, thread: &ThreadRef) -> Option<&ThreadDetail> {
         self.details.get(thread).filter(|open| open.is_viewed()).map(|open| &open.detail)
+    }
+
+    /// Whether opening a thread shows its conversation at once, from memory.
+    pub fn is_in_memory(&self, thread: &ThreadRef) -> bool {
+        self.details.get(thread).is_some_and(|open| open.detail.is_loaded())
     }
 
     /// Messages sent from here that the thread does not show yet, oldest first. Draw them after
