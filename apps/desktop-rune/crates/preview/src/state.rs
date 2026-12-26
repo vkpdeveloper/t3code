@@ -336,6 +336,32 @@ pub fn start_tab(app: &mut App, tx: &mut Tx, thread: &ThreadRef, profile: Option
     address.focused = true;
 }
 
+/// A blank tab has no session yet, so neither the server nor WebKit can close it.
+pub fn profiles_changed(app: &mut App, tx: &mut Tx, change: &client::ClientSettingsChanged) {
+    let before = &change.before.browser_profiles;
+    if *before == client::settings(app).browser_profiles {
+        return;
+    }
+    for profile in before {
+        if client::settings(app).browser_profiles.iter().any(|it| it.id == profile.id) {
+            continue;
+        }
+        let state = browser_mut(app);
+        let mut visible = false;
+        for (thread, entry) in &mut state.threads {
+            if entry.blank_profile.as_ref() == Some(&profile.id) {
+                visible |= entry.blank && state.shown.as_ref() == Some(thread);
+                entry.blank = false;
+                entry.blank_profile = None;
+            }
+        }
+        if visible {
+            state.address.focused = false;
+            sync(app, tx);
+        }
+    }
+}
+
 /// Leaves the empty tab for the one shown before it.
 pub fn close_blank(app: &mut App, tx: &mut Tx) {
     if let Some(thread) = browser(app).shown.clone() {
@@ -545,7 +571,33 @@ pub fn failed(app: &mut App, tx: &mut Tx, title: &'static str, why: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::zoom_step;
+    use super::*;
+
+    #[test]
+    fn removing_a_profile_closes_only_its_blank_tabs_across_threads() {
+        let mut app = App::default();
+        let mut tx = Tx::default();
+        let dir = std::env::temp_dir().join(&*t3_store::new_id());
+        t3_prefs::register_in(&mut app, &dir);
+        crate::register(&mut app);
+        let thread = |id: &str| ThreadRef { environment: "local".into(), thread: id.into() };
+        browser_mut(&mut app).shown = Some(thread("visible"));
+        for id in ["visible", "hidden"] {
+            start_tab(&mut app, &mut tx, &thread(id), Some("remove".into()));
+        }
+        start_tab(&mut app, &mut tx, &thread("other"), Some("incognito".into()));
+        browser_mut(&mut app).address.text = "example.org".into();
+        let mut before = client::ClientSettings::default();
+        before
+            .browser_profiles
+            .push(client::BrowserProfile { id: "remove".into(), ..Default::default() });
+        app.emit(&mut tx, client::ClientSettingsChanged { before });
+        let threads = &browser(&app).threads;
+        assert!(!threads[&thread("visible")].blank);
+        assert!(!threads[&thread("hidden")].blank);
+        assert!(threads[&thread("other")].blank);
+        assert!(browser(&app).address.text.is_empty());
+    }
 
     #[test]
     fn zoom_moves_between_levels_and_stops_at_the_ends() {

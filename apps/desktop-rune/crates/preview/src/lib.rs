@@ -35,6 +35,7 @@ pub use web_tabs::clear_profile;
 
 pub fn register(app: &mut App) {
     app.insert(Browser::default());
+    app.on(state::profiles_changed);
     app.on::<Connected>(|app, _, Connected(environment)| state::follow(app, environment));
     app.on::<Disconnected>(|app, _, Disconnected(environment)| state::unfollow(app, environment));
     app.on::<OpenPanel>(|app, tx, open| {
