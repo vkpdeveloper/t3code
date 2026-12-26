@@ -218,7 +218,8 @@ fn on_shell(
 pub fn open_thread(app: &mut App, thread: &ThreadRef) {
     let open = app.get_mut::<Store>().details.entry(thread.clone()).or_default();
     open.views += 1;
-    if open.views == 1 {
+    // One that failed for another view, such as a preload, is asked for again.
+    if open.views == 1 || matches!(open.detail.state, DetailState::Failed(_)) {
         follow_detail(app, thread);
     }
 }
