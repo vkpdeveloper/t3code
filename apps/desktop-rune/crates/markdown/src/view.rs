@@ -23,7 +23,7 @@ use crate::document::{self, Alert, AlertKind, Details, Doc, Part, Piece};
 use crate::inline::Rules;
 use crate::links::{self, Target, ThreadLink};
 use crate::media::{Media, picture_key, want};
-use crate::state::{Choices, Mark, Message, State, TableMenu, choose};
+use crate::state::{Choices, Message, State, TableMenu, choose};
 use crate::style::{BODY, GAP, HEADING_ROOM, NOTE, style};
 use crate::{chips, code, open, table};
 
@@ -196,6 +196,19 @@ pub fn draw(
     painter.message().key(key)
 }
 
+/// How links look: their colours, and the icons and pictures in front of them.
+pub fn dress(markdown: Markdown, look: &Rc<Look>) -> Markdown {
+    let (chips, ink) = (look.clone(), look.colors.text_strong);
+    markdown
+        .link_style(move |href| match links::target(href) {
+            Target::File(_) | Target::NamedFile(_) | Target::Thread(_) => {
+                Some((Span::new(0, 0).color(ink), LinkPaint::new().color(ink)))
+            }
+            _ => None,
+        })
+        .on_inline_text(move |ctx, words| chips::decorate(&chips, ctx, words))
+}
+
 struct Painter<'a> {
     app: &'a App,
     message: &'a Message,
@@ -299,10 +312,10 @@ impl Painter<'_> {
         let (wrap, choices) = (self.wrap, look.choices.clone());
         let (diagrams, diffs, tables) = (look.clone(), look.clone(), look.clone());
         let (follow, menu) = (look.clone(), look.clone());
-        let (chips, pictures, frames) = (look.clone(), look.clone(), look.clone());
-        let colors = look.colors;
+        let (pictures, frames) = (look.clone(), look.clone());
         let image_links = Rc::new(self.doc.found.image_links.clone());
-        markdown
+        dress(markdown, look)
+            .on_inline_text_key(version)
             .stable_block_paths(true)
             .selectable(true)
             .copy_html(true)
@@ -315,26 +328,18 @@ impl Painter<'_> {
             .diagram_frame_key(version)
             .diff_frame(move |card, frame| code::diff(&diffs, number, card, frame))
             .table_frame(move |card, frame| {
-                let block = table::block(frame.headers, frame.row_count);
-                let copied = tables.choices.copied == Some((Mark::Table, (number, block)));
+                let at = table::place(frame);
+                let copied = tables.choices.copied == Some(table::mark(number, at));
                 let place = format!("{number}-{}-{}", frame.key, frame.sub_index);
                 let button = format!("{}-table-{place}", tables.key);
                 let words = &tables.words;
                 let (which, label) =
                     if copied { (Icon::Check, &words.copied) } else { (Icon::Copy, &words.table) };
-                let (anchor, headers, rows) =
-                    (button.clone(), frame.headers.to_vec(), frame.row_count);
-                let copy =
-                    code::tool(&tables, &button, which, label, copied, move |app, key, tx| {
-                        let table = TableMenu {
-                            button: anchor.clone(),
-                            message: key.to_owned(),
-                            piece: number,
-                            headers: headers.clone(),
-                            rows,
-                        };
-                        table::open(app, tx, table);
-                    });
+                let (anchor, look) = (button.clone(), tables.clone());
+                let copy = code::tool(&tables, &button, which, label, copied, move |app, _, tx| {
+                    let (button, look) = (anchor.clone(), look.clone());
+                    table::open(app, tx, TableMenu { button, look, piece: number, place: at });
+                });
                 // Its button hangs into the gap below the table, which keeps the rhythm of the text.
                 let group = format!("{button}-group");
                 let copy = t3_ui::motion::reveal_on_hover(copy, group.clone());
@@ -342,13 +347,6 @@ impl Painter<'_> {
                 col().key(group).w_full().hover_group().child(card).child(under)
             })
             .table_frame_key(version)
-            .link_style(move |href| match links::target(href) {
-                Target::File(_) | Target::NamedFile(_) | Target::Thread(_) => {
-                    let ink = colors.text_strong;
-                    Some((Span::new(0, 0).color(ink), LinkPaint::new().color(ink)))
-                }
-                _ => None,
-            })
             .link_menu(false)
             .link_help(move |href| match links::target(href) {
                 Target::File(file) | Target::NamedFile(file) => Some(match file.position() {
@@ -366,8 +364,6 @@ impl Painter<'_> {
                 open::link_menu(app, tx, menu.thread.as_ref(), href, [at.x, at.y]);
             })
             .on_link_secondary_key(version)
-            .on_inline_text(move |ctx, words| chips::decorate(&chips, ctx, words))
-            .on_inline_text_key(version)
             .images(move |source| {
                 pictures.media.get(&picture_key(source, pictures.thread.as_ref()))
             })

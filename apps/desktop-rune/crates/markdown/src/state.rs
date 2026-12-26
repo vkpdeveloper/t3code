@@ -12,6 +12,7 @@ use t3_core::{App, ThreadRef};
 use crate::document::{Doc, Part, Piece};
 use crate::media::Media;
 use crate::picture::Shot;
+use crate::view::Look;
 
 /// Messages kept before the ones not drawn for longest are dropped.
 const KEPT: usize = 256;
@@ -58,7 +59,7 @@ pub struct State {
     pub menu: Option<LinkMenu>,
     pub table: Option<TableMenu>,
     pub viewer: Option<Viewer>,
-    /// The code a picture is being taken of.
+    /// What a picture is being taken of.
     pub picture: Option<Shot>,
     /// A gesture can outlive its picture by a moment, and then moves this.
     pub spare: ImageZoom,
@@ -72,10 +73,16 @@ pub struct LinkMenu {
 /// The table whose copy menu is open.
 pub struct TableMenu {
     pub button: String,
-    pub message: String,
+    pub look: Rc<Look>,
     pub piece: usize,
-    pub headers: Vec<String>,
-    pub rows: usize,
+    pub place: Place,
+}
+
+/// A table's block among those of its run of Markdown, then its place among the tables there.
+#[derive(Clone, Copy)]
+pub struct Place {
+    pub block: usize,
+    pub nth: usize,
 }
 
 /// A diagram shown over the whole window.
