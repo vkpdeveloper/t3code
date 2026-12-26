@@ -43,18 +43,17 @@ pub fn view(app: &App) -> El {
         footer = footer.child(col().w_full().gap(8.0).children(notices));
     }
     let account = t3_cloud::sidebar_account(app);
-    footer.child(
-        row()
-            .w_full()
-            .h(28.0)
-            .gap(2.0)
-            .center_y()
-            .children(links(app))
-            .child(undo::view(app).unwrap_or_else(|| el().grow(1.0)))
-            .children(pressure_view::button(app))
-            .children(update::button(app))
-            .children(account),
-    )
+    let buttons = row()
+        .w_full()
+        .h(28.0)
+        .gap(2.0)
+        .center_y()
+        .children(links(app))
+        .child(undo::view(app).unwrap_or_else(|| el().grow(1.0)))
+        .children(pressure_view::button(app))
+        .children(update::button(app))
+        .children(account);
+    footer.child(col().w_full().children(update::notice(app)).child(buttons))
 }
 
 fn links(app: &App) -> Vec<El> {

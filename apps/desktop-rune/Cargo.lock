@@ -3882,6 +3882,7 @@ dependencies = [
  "t3-store",
  "t3-ui",
  "tungstenite",
+ "ureq",
 ]
 
 [[package]]

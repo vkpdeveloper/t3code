@@ -20,6 +20,8 @@ use t3_prefs::t;
 use t3_sidebar_chrome::{AppUpdate, UpdateStage};
 use t3_store::Timestamp;
 
+use crate::WindowFocused;
+
 use feed::{Policy, Release, Source};
 use install::{Download, Kind, Next};
 pub(crate) use prompt::check_from_menu;
@@ -160,6 +162,15 @@ pub(crate) fn register(app: &mut App) {
     settle(app);
     if can_check(app) {
         later(app, FIRST_CHECK);
+        app.on::<WindowFocused>(|app, tx, _| look_if_old(app, tx));
+    }
+}
+
+/// The hourly check stands still while the computer sleeps, so coming back also looks.
+fn look_if_old(app: &mut App, tx: &mut Tx) {
+    let Some(last) = updates(app).checked_at else { return };
+    if Timestamp::now().0 - last.0 >= EVERY.as_millis() as i64 && can_check(app) {
+        look(app, tx, false, |_, _| {});
     }
 }
 
@@ -443,10 +454,14 @@ fn save_automatic(on: bool) -> io::Result<()> {
     std::fs::rename(next, path)
 }
 
-/// What the button in the sidebar says and does.
+/// What the sidebar says about updates, and what a press there does.
 fn show(app: &mut App) {
     use UpdateStatus::*;
     let updates = app.get::<Updates>();
+    if updates.status == Checking && updates.version.is_some() {
+        // A known version stays on offer while the next check runs.
+        return;
+    }
     let version = updates.version.clone().unwrap_or_default();
     let versioned = |text: &str| t(app, text, &[("version", version.clone().into())]);
     let failed = updates.message.is_some();
@@ -479,5 +494,12 @@ fn show(app: &mut App) {
         // A build that cannot update has no button to offer.
         return;
     }
-    app.insert(AppUpdate { stage, tooltip, press: prompt::press, warning: None });
+    let label = match updates.status {
+        Manual => t(app, "Manual update required", &[]),
+        Downloading => tooltip.clone(),
+        Ready | Installing => t(app, "Restart to update", &[]),
+        _ => t(app, "Update available", &[]),
+    };
+    let press = prompt::press;
+    app.insert(AppUpdate { stage, label, failed, tooltip, press, warning: None });
 }

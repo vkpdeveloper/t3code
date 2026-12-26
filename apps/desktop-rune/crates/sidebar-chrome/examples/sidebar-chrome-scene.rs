@@ -159,5 +159,17 @@ fn server_update(app: &mut App, progress: Progress) {
 fn app_update(app: &mut App, stage: UpdateStage) {
     let warning = ("Running under emulation".into(), "Get the build made for this chip.".into());
     let warning = (stage == UpdateStage::Available).then_some(warning);
-    app.insert(AppUpdate { stage, tooltip: "Update".into(), press: |_, _| {}, warning });
+    let label = match stage {
+        UpdateStage::Ready => "Restart to update",
+        UpdateStage::Downloading(_) => "Downloading update (40%)",
+        _ => "Update available",
+    };
+    app.insert(AppUpdate {
+        stage,
+        label: label.into(),
+        failed: false,
+        tooltip: "Update".into(),
+        press: |_, _| {},
+        warning,
+    });
 }
