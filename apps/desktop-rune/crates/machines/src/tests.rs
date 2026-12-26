@@ -85,9 +85,10 @@ fn a_machine_reached_two_ways_shows_once() {
     assert_eq!(keys, ["environment:a", "environment:b", "ssh:b:ssh-9"]);
     assert_eq!(entries[1].via.as_deref(), Some("Alpha"));
 
-    let direct = source("b", "Beta", cards(vec![card("local", "local", "beta", "online")]));
+    let direct = source("b", "Beta", first.linked[0].machines.clone());
     let entries = merge(&[first, direct]);
     assert_eq!(entries[1].via, None);
+    assert_eq!((entries[2].key.as_str(), &entries[2].via), ("ssh:b:ssh-9", &None));
 }
 
 fn entry(state: &Option<Cards>) -> Entry {

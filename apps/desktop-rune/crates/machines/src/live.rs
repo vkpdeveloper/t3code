@@ -1,7 +1,7 @@
 //! Follows every connected server's machines while the page shows, and keeps the verdict on each.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -61,6 +61,9 @@ pub struct Machines {
     pub placed: RefCell<HashMap<String, usize>>,
     pub details: Option<Details>,
     pub adding: AddForm,
+    /// Keys of the machines being removed. The server first tries to clean up on the machine
+    /// itself, which takes a while when that does not answer.
+    pub removing: HashSet<String>,
     showing: bool,
     /// Nobody can see the window, so the servers are not followed.
     hidden: bool,
