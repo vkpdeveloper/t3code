@@ -13,7 +13,6 @@ mod health;
 pub mod live;
 mod load;
 mod look;
-mod map;
 mod model;
 mod page;
 mod remote;
@@ -33,6 +32,5 @@ pub fn register(app: &mut App) {
     live::register(app);
     handoff::register(app);
     app.fill(Slot::Overlay("thread-handoff"), handoff::overlay);
-    app.insert(map::Picked::default());
     app.fill(Slot::Page("machines"), page::view);
 }

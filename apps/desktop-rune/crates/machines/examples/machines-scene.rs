@@ -33,6 +33,9 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 fn act(app: &mut App, tx: &mut Tx) {
     let scene = std::env::var("SCENE").unwrap_or_default();
+    if t3_sidebar_chrome::is_open(app) {
+        t3_sidebar_chrome::toggle(app, tx);
+    }
     if scene == "empty" {
         return;
     }

@@ -110,11 +110,20 @@ impl Machines {
         self.servers.get(environment).map(|server| server.grants).unwrap_or_default()
     }
 
-    /// Every environment this app knows, by name.
-    pub fn environments(&self) -> Vec<(&EnvironmentId, &str)> {
-        let mut all: Vec<_> = self.servers.iter().map(|(id, it)| (id, it.label.as_str())).collect();
-        all.sort_by_cached_key(|(_, label)| label.to_lowercase());
-        all
+    pub(crate) fn linked_from(&self, environment: &str) -> impl Iterator<Item = &str> {
+        self.servers.values().filter_map(move |server| {
+            let linked = server.linked.iter().any(|link| &*link.environment == environment);
+            (server.connected && linked).then_some(server.label.as_str())
+        })
+    }
+
+    pub(crate) fn linked_to(&self, environment: &str) -> impl Iterator<Item = &str> {
+        self.servers
+            .get(environment)
+            .filter(|it| it.connected)
+            .into_iter()
+            .flat_map(|it| &it.linked)
+            .map(|link| link.label.as_str())
     }
 
     pub fn is_connected(&self, environment: &str) -> bool {

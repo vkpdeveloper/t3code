@@ -5,28 +5,26 @@ use t3_core::intent::Navigate;
 use t3_core::{App, Route};
 use t3_prefs::{t, t_in};
 use t3_ui::{
-    Button, ButtonSize, Empty, Icon, MenuItem, Placement, font, menu, motion, settings_label,
+    Button, ButtonSize, ComboboxOption, Empty, Icon, MenuItem, Placement, SearchSelect, font, menu,
+    motion, settings_label,
 };
 
 use crate::health::Level;
 use crate::live::{self, Machine, Machines};
-use crate::{add, card, details, map};
+use crate::{add, card, details};
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let c = &app.colors;
     let groups = &app.get::<Machines>().groups;
-    let on_map = map::is_shown(app);
     let mut body = col().w_full().gap(24.0).px(24.0).pt(12.0).pb(48.0);
-    if on_map {
-        body = body.child(map::view(app));
-    } else if groups.iter().next().is_none() {
+    if groups.iter().next().is_none() {
         let nothing = t!(app, "No machines connected.");
         let nothing = Empty::new(nothing).icon(Icon::Server).build(app);
         body = body.child(nothing.key("empty").pt(80.0).transition(motion::rise()));
     } else {
         body = body.child(cards(app, cx));
     }
-    if !on_map && t3_cloud::account(app).is_some() {
+    if t3_cloud::account(app).is_some() {
         body = body.child(
             col()
                 .key("t3-connect")
@@ -93,9 +91,30 @@ fn header(app: &App, cx: &Cx<App>) -> El {
             text(t!(app, "{count} online", count = online)).font(font::SMALL).color(c.text_muted),
         )
         .child(el().grow(1.0))
-        .child(map::switch(app))
+        .children(find_machine(app))
         .child(add_menu);
     t3_sidebar_chrome::fit_bar(app, cx, "machines-bar", [24.0; 2], bar)
+}
+
+fn find_machine(app: &App) -> Option<El> {
+    let groups = &app.get::<Machines>().groups;
+    groups.iter().nth(1)?;
+    let options = groups.iter().map(|machine| {
+        let entry = &machine.entry;
+        ComboboxOption::new(entry.key.clone(), entry.label.clone())
+    });
+    let title = t!(app, "Find a machine");
+    let trigger = Button::icon(Icon::Search, title.clone()).size(ButtonSize::Sm).ghost().build(app);
+    Some(
+        SearchSelect::new("find-machine", title.clone())
+            .trigger(trigger)
+            .list_width(288.0)
+            .search_placeholder(title)
+            .empty(t!(app, "No matches found."))
+            .options(options.collect())
+            .on_change(|app, key, tx| details::show(app, tx, key))
+            .build(app),
+    )
 }
 
 fn section_title(app: &App, title: String) -> El {

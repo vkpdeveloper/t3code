@@ -143,64 +143,21 @@ pub fn refresh(app: &mut App, host: &EnvironmentId) {
     });
 }
 
-/// A link as a map shows it.
-pub struct LinkedMachine {
-    pub environment: String,
-    pub label: String,
-    /// How it stands, in words and as a colour.
-    pub words: String,
-    pub color: Color,
+pub fn machine_links(app: &App, environment: &str) -> Option<El> {
+    let host = hosts(app).into_iter().find(|host| &*host.id == environment)?;
+    let id = host.id.clone();
+    let reload = Button::icon(Icon::RefreshCw, t(app, "Reload", &[]))
+        .key(format!("reload-links-{id}"))
+        .size(ButtonSize::Sm)
+        .ghost()
+        .on_press(move |app, _| refresh(app, &id));
+    let buttons =
+        row().items_center().gap(4.0).child(reload.build(app)).children(link_button(app, &host));
+    let section = SettingsSection::new(t(app, "Linked environments", &[])).action(buttons);
+    Some(rows(app, &host, section))
 }
 
-/// What `environment` is linked with, as far as this app may see and has asked.
-pub fn linked_machines(app: &App, environment: &str) -> Vec<LinkedMachine> {
-    let links = app.get::<Connections>().links.by_id.get(environment);
-    let links = links.and_then(|links| links.as_ref().ok()).into_iter().flatten();
-    let now = now_ms();
-    links
-        .map(|link| {
-            let health = link.health(now);
-            let access = link_dialog::access_label(app, &link.access);
-            LinkedMachine {
-                environment: link.environment.clone(),
-                label: link.label.clone(),
-                words: format!("{access} · {}", health.words(app)),
-                color: health.color(app),
-            }
-        })
-        .collect()
-}
-
-pub fn refresh_links(app: &mut App) {
-    for host in hosts(app) {
-        refresh(app, &host.id);
-    }
-}
-
-pub fn link_status(app: &App, host: &Host) -> Option<El> {
-    match app.get::<Connections>().links.by_id.get(&host.id) {
-        None => Some(crate::note(app, t(app, "Loading linked environments…", &[])).role("status")),
-        Some(Err(reason)) => {
-            let id = host.id.clone();
-            let retry = Button::new(t(app, "Reload", &[]))
-                .key("reload-links")
-                .kind(ButtonKind::Outline)
-                .size(ButtonSize::Sm)
-                .on_press(move |app, _| refresh(app, &id));
-            Some(
-                row()
-                    .w_full()
-                    .gap(12.0)
-                    .items_center()
-                    .child(crate::note(app, reason).grow(1.0).shrink())
-                    .child(retry.build(app)),
-            )
-        }
-        Some(Ok(_)) => None,
-    }
-}
-
-pub fn link_button(app: &App, host: &Host) -> Option<El> {
+fn link_button(app: &App, host: &Host) -> Option<El> {
     if !host.may_link {
         return None;
     }
@@ -224,6 +181,10 @@ pub fn section(app: &App, host: &Host, several: bool) -> El {
     if let Some(link) = link_button(app, host) {
         section = section.action(link);
     }
+    rows(app, host, section)
+}
+
+fn rows(app: &App, host: &Host, mut section: SettingsSection) -> El {
     let said = |title: &str, words: Option<String>| {
         let row = SettingsRow::new(format!("links-state-{}", host.id), t(app, title, &[]));
         match words {
@@ -272,7 +233,7 @@ fn entry(app: &App, host: &Host, link: &Link) -> El {
     row().w_full().px(16.0).py(12.0).gap(16.0).items_center().child(words).children(forget)
 }
 
-pub fn forget_button(app: &App, host: &Host, target: &str, label: &str) -> Option<El> {
+fn forget_button(app: &App, host: &Host, target: &str, label: &str) -> Option<El> {
     host.may_link.then(|| {
         let ends = (host.id.clone(), target.to_owned());
         let busy = app.get::<Connections>().links.forgetting.contains(&ends);
