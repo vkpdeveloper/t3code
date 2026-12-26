@@ -10,7 +10,6 @@ use rune_update::feed::compare_semver;
 use rune_update::feed::electron_yaml::{
     ElectronFileEntry, ElectronYamlManifest, parse_electron_yaml,
 };
-use rune_update::transport::{HttpRequest, Transport, UreqTransport};
 
 use super::install::Kind;
 
@@ -92,19 +91,31 @@ fn compare(a: &str, b: &str) -> Ordering {
 }
 
 fn text(url: &str) -> Result<String, String> {
-    let request = HttpRequest {
-        url: url.into(),
-        headers: vec![("cache-control".into(), "no-cache".into())],
-        timeout: None,
-    };
-    let transport = UreqTransport::new().with_timeout(Duration::from_secs(30));
-    let response = transport.get(&request).map_err(|error| error.to_string())?;
-    if response.status != 200 {
-        return Err(format!("The update server answered {}.", response.status));
-    }
     let mut text = String::new();
-    response.body.take(MAX_TEXT).read_to_string(&mut text).map_err(|error| error.to_string())?;
+    let body = get(url, Duration::from_secs(30))?;
+    body.take(MAX_TEXT).read_to_string(&mut text).map_err(|error| error.to_string())?;
     Ok(text)
+}
+
+/// Reads `url`, for at most `limit` once it answers. `rune_update` has a transport too, but that
+/// one waits for the first address of a host only, and GitHub has some that do not always answer.
+pub(super) fn get(url: &str, limit: Duration) -> Result<impl Read + use<>, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        // The tests serve their files over plain HTTP.
+        .https_only(!cfg!(debug_assertions))
+        .http_status_as_error(false)
+        // Shared between all addresses, half of it for the first.
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_recv_body(Some(limit))
+        .build()
+        .into();
+    let request = agent.get(url).header("cache-control", "no-cache");
+    let response = request.call().map_err(|error| error.to_string())?;
+    if response.status() != 200 {
+        return Err(format!("The update server answered {}.", response.status().as_u16()));
+    }
+    Ok(response.into_body().into_reader())
 }
 
 #[derive(Clone, Debug)]
