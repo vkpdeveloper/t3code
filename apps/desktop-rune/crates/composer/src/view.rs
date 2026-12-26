@@ -625,6 +625,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn closing_one_composer_releases_only_its_motion() {
+        let size = (800.0, 600.0);
+        let scene = rune::App::new(rune::AppSpec::new(
+            "Two composers",
+            size,
+            App::default,
+            |app: &App, _| row().children(app.get::<Vec<ThreadRef>>().iter().map(base_frame)),
+        ));
+        let mut rt = scene.headless_runtime(size, rune::Env::default());
+        let main = ThreadRef { environment: "local".into(), thread: "main".into() };
+        let side = ThreadRef { thread: "side".into(), ..main.clone() };
+        let threads = vec![main.clone(), side.clone()];
+        let mut motion = EditorMotion::default();
+        for thread in &threads {
+            motion.rooms.get_mut().insert(thread.clone(), Live::new(50.0));
+            motion.places.get_mut().insert(
+                thread.clone(),
+                EditorPlace { height: Live::new(50.0), left: 0.0, away: false, back: None },
+            );
+        }
+        rt.state.insert(motion);
+        rt.state.insert(threads);
+        rt.frame(0.016);
+        rt.update(|app, _| app.insert(vec![main.clone()]));
+        rt.frame(0.016);
+        let motion = rt.state.get::<EditorMotion>();
+        assert!(motion.rooms.borrow().contains_key(&main));
+        assert!(motion.places.borrow().contains_key(&main));
+        assert!(!motion.rooms.borrow().contains_key(&side));
+        assert!(!motion.places.borrow().contains_key(&side));
+    }
+
+    #[test]
     fn a_large_fence_is_one_spellcheck_exclusion() {
         let lines = "λ\n".repeat(4096);
         let mut edit = TextEdit::new(format!("{lines}prose")).rich();
