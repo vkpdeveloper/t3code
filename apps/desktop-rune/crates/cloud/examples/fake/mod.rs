@@ -385,7 +385,7 @@ fn connect(id: &str) -> Answer {
                 "environmentId": id,
                 "endpoint": {
                     "httpBaseUrl": url,
-                    "wsBaseUrl": url.replacen("http", "ws", 1),
+                    "wsBaseUrl": format!("{}/ws", url.replacen("http", "ws", 1)),
                     "providerKind": "cloudflare_tunnel",
                 },
                 "credential": token,

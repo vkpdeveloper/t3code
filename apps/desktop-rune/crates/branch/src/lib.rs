@@ -47,6 +47,8 @@ pub(crate) struct Branches {
     pub holds: HashMap<ThreadRef, actions::Hold>,
     /// The latest pick of each thread. An older one still being confirmed gives way.
     pub picks: HashMap<ThreadRef, u64>,
+    /// The pick of "No project" that waits for its folder. Any newer pick takes its place.
+    pub making_scratch: Option<u64>,
     pub tickets: u64,
     /// Drafts whose base branch is being looked for on the machine they moved to.
     pub carrying: HashSet<ThreadRef>,
