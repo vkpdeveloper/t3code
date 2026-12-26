@@ -9,7 +9,7 @@ use std::time::Duration;
 use rune_update::feed::electron_yaml::decode_base64_sha512;
 use rune_update::feed::resolve_asset_url;
 use rune_update::model::Checksum;
-use rune_update::transport::{HttpRequest, Transport, UreqTransport, copy_verified};
+use rune_update::transport::copy_verified;
 
 #[cfg(target_os = "macos")]
 use super::bundle::Bundle;
@@ -104,14 +104,8 @@ pub(super) fn download(
     let checksum = decode_base64_sha512(&file.sha512).map_err(|error| error.to_string())?;
     let url = resolve_asset_url(&release.url, &file.url, true).map_err(|e| e.to_string())?;
     let path = staging(kind)?;
-    let request = HttpRequest { url, headers: Vec::new(), timeout: None };
-    let transport = UreqTransport::new().with_timeout(Duration::from_secs(60 * 60));
-    let response = transport.get(&request).map_err(|error| error.to_string())?;
-    if response.status != 200 {
-        return Err(format!("The update server answered {}.", response.status));
-    }
-    let saved =
-        save(response.body, &path, size, checksum, progress).and_then(|()| check(&path, kind));
+    let body = feed::get(&url, Duration::from_secs(60 * 60))?;
+    let saved = save(body, &path, size, checksum, progress).and_then(|()| check(&path, kind));
     if let Err(error) = saved {
         let _ = fs::remove_file(&path);
         return Err(error);
