@@ -44,6 +44,7 @@ pub use detail::{
 };
 pub use live::{
     close_thread, forget_environment, load_archived, load_item, load_older, open_thread,
+    prefetch_thread,
 };
 pub use model::*;
 pub use saved_secret::{SavedSecret, is_secret_name, saved_secret_text, saved_secrets};

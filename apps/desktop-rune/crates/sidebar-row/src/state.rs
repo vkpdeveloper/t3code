@@ -85,6 +85,16 @@ pub fn card_key(thread: &ThreadRef) -> String {
     format!("{}-card", crate::row_key(thread))
 }
 
+/// Loads the conversation before the press, unless the pointer is only passing over.
+fn prefetch_after_rest(app: &mut App, thread: &ThreadRef) {
+    let thread = thread.clone();
+    t3_ui::after(app, Duration::from_millis(80), move |app, _| {
+        if app.get::<Rows>().hovering.as_ref() == Some(&thread) {
+            t3_store::prefetch_thread(app, &thread);
+        }
+    });
+}
+
 /// Opens the details after a rest, and closes them late enough for the pointer to cross over.
 pub fn hover(app: &mut App, tx: &mut Tx, thread: &ThreadRef, over: bool) {
     let rows = app.get_mut::<Rows>();
@@ -93,6 +103,8 @@ pub fn hover(app: &mut App, tx: &mut Tx, thread: &ThreadRef, over: bool) {
     }
     if over {
         rows.hovering = Some(thread.clone());
+        prefetch_after_rest(app, thread);
+        let rows = app.get_mut::<Rows>();
         // With one card already open, the next opens at once.
         if rows.card.is_some() {
             rows.card = Some(thread.clone());
