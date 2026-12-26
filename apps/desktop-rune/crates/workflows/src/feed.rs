@@ -335,9 +335,7 @@ pub fn agent(app: &App, environment: &EnvironmentId, step: &Step) -> Option<Agen
     let provider = selection
         .and_then(|picked| server::provider(app, &thread.environment, &picked.instance_id));
     let model = selection.map(|picked| {
-        let models = provider.map(|provider| provider.models.as_slice()).unwrap_or_default();
-        let named = models.iter().find(|model| model.slug == *picked.model);
-        named.map_or_else(|| picked.model.to_string(), |model| model.name.clone())
+        server::model_name(app, &thread.environment, &picked.instance_id, &picked.model)
     });
     let live = match known {
         Some(known) => match (&known.pending_runtime_request, &known.status) {

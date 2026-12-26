@@ -9,6 +9,7 @@
 //! A change shows at once and goes to the server through `server.updateSettings`. If the server
 //! refuses it, the old value comes back and [`SaveFailed`](crate::SaveFailed) is emitted.
 
+mod names;
 mod patch;
 mod provider;
 mod settings;
@@ -20,6 +21,7 @@ use rune::Tx;
 use serde_json::{Map, Value, json};
 use t3_core::{App, EnvironmentId, RpcError, StreamEvent, Subscription, intent};
 
+pub use names::*;
 pub use provider::*;
 pub use settings::*;
 

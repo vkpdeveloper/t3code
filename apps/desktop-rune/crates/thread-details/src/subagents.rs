@@ -4,6 +4,7 @@
 use rune::{Color, El, Tx, col, row, text};
 use t3_core::{App, ThreadRef, intent};
 use t3_prefs::client::{self, SideThreadTarget};
+use t3_prefs::server::model_name;
 use t3_prefs::{now_ms, t, t_in, tr};
 use t3_store::{Id, Status, Subagent, Workflow, WorkflowAgent};
 use t3_ui::{
@@ -349,7 +350,10 @@ fn member_row(app: &App, thread: &ThreadRef, agent: &Subagent, member: &Workflow
     let about = About {
         title: member.label.clone(),
         driver: agent.driver.to_string(),
-        model: member.model.as_ref().map(ToString::to_string),
+        model: member
+            .model
+            .as_ref()
+            .map(|model| model_name(app, &thread.environment, &agent.provider_instance_id, model)),
         timing,
         preview: member.result.clone(),
     };

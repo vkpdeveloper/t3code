@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use rune::{Cx, TextStyle, col, row, text};
 use t3_core::App;
+use t3_prefs::server::used_model_name;
 use t3_prefs::{t, tr};
 use t3_ui::{Button, Dialog, close};
 
@@ -46,7 +47,8 @@ pub fn dialog(app: &App, cx: &mut Cx<App>) {
     let width = (cx.window_width() - 48.0).min(768.0);
     let narrow = width < 600.0;
     let cx = RefCell::new(cx);
-    Dialog::new(KEY, name.clone()).description(about).width(768.0).build(app, |dialog| {
+    let called = used_model_name(app, provider.driver(), name);
+    Dialog::new(KEY, called).description(about).width(768.0).build(app, |dialog| {
         let usage = merged(&shown.environments, |of, model| of == *provider && model == name);
         let cost = if unknown { t!(app, "Unpriced") } else { translator.usd(model.amount.cost) };
         let stats = [

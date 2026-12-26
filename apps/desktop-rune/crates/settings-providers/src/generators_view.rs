@@ -318,7 +318,9 @@ fn task_row(app: &App, now: &Wizard, task: &'static Task) -> El {
     let note = match tested {
         Some(Some(Err(why))) => Some(error_line(app, why.clone())),
         Some(Some(Ok(()))) => {
-            Some(muted(t!(app, "{model} answered. It works.", model = &selection.model)))
+            let (instance, slug) = (&selection.instance_id, &selection.model);
+            let model = server::model_name(app, &now.env, instance, slug);
+            Some(muted(t!(app, "{model} answered. It works.", model = model)))
         }
         _ => own.is_none().then(|| muted(t!(app, "Follows the text generation model"))),
     };

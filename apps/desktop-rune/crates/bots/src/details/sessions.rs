@@ -125,8 +125,8 @@ fn watches_machine(app: &App, at: &BotRef) -> El {
 /// A model as its provider names it.
 fn model_label(app: &App, environment: &str, instance: &str, model: &str) -> String {
     let provider = server::provider(app, environment, instance);
-    let listed = provider.and_then(|it| it.models.iter().find(|it| it.slug == model));
-    listed.map_or(model, |it| it.short_name.as_ref().unwrap_or(&it.name)).to_owned()
+    let short = provider.and_then(|it| it.model(model)?.short_name.clone());
+    short.unwrap_or_else(|| server::model_name(app, environment, instance, model))
 }
 
 /// Two lines about a session and what can be done with it.

@@ -379,7 +379,10 @@ pub fn fallback(app: &App, thread: &ThreadRef) -> Option<Fallback> {
     let name = |it: &ModelSelection| {
         let model = now.catalog.entry(&it.instance_id);
         let model = model.and_then(|entry| now.catalog.model(entry, &it.model));
-        model.map_or_else(|| it.model.clone(), |model| model.it.name.clone())
+        model.map_or_else(
+            || t3_prefs::server::readable_slug(&it.model),
+            |model| model.it.name.clone(),
+        )
     };
     Some(Fallback {
         model: name(spare),

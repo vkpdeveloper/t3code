@@ -2,6 +2,7 @@
 
 use rune::{El, GridTrack, Tx, col, el, row, text};
 use t3_core::App;
+use t3_prefs::server::used_model_name;
 use t3_prefs::{t, t_in, tr};
 use t3_ui::{Segmented, font, open};
 
@@ -114,10 +115,13 @@ fn models(app: &App, shown: &Shown, metric: Metric, waiting: &Waiting, width: f3
                 .animate_layout();
             figures(row().w_full().max_w(192.0).h(2.0).a11y_hidden().child(fill), dim)
         });
-        let name =
-            row().items_center().min_w(0.0).gap(8.0).child(model.provider.mark(app, 14.0)).child(
-                text(model.model.clone()).font(font::BODY).color(c.text).truncate().shrink(),
-            );
+        let called = used_model_name(app, model.provider.driver(), &model.model);
+        let name = row()
+            .items_center()
+            .min_w(0.0)
+            .gap(8.0)
+            .child(model.provider.mark(app, 14.0))
+            .child(text(called.clone()).font(font::BODY).color(c.text).truncate().shrink());
         let chosen = (model.provider, model.model.clone());
         line()
             .key(format!("{}:{}", model.provider.driver(), model.model))
@@ -126,7 +130,7 @@ fn models(app: &App, shown: &Shown, metric: Metric, waiting: &Waiting, width: f3
             .radius(8.0)
             .hover_fill(c.hover())
             .role("button")
-            .label(model.model.clone())
+            .label(called)
             .focusable(true)
             .press_on_return()
             .focus_ring(1.5, -1.5, c.focus)

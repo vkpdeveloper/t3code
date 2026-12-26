@@ -206,7 +206,10 @@ fn several(app: &App, subject: &Subject, base: El, ink: Color) -> El {
     for picked in subject.several {
         let Some(entry) = subject.catalog.entry(&picked.instance_id) else { continue };
         let model = subject.catalog.model(entry, &picked.model);
-        names.push(model.map_or(picked.model.clone(), |it| it.short_name(entry.driver())));
+        names.push(model.map_or_else(
+            || t3_prefs::server::readable_slug(&picked.model),
+            |it| it.short_name(entry.driver()),
+        ));
         marks.push(Mark::of(entries, entry).view(app, 16.0));
     }
     let more = |hidden: usize| t3_prefs::t!(app, "{n} more", n = hidden as i64);
@@ -229,7 +232,9 @@ fn without_provider(app: &App, subject: &Subject, now: &Situation, base: El) -> 
     let c = &app.colors;
     if !t3_prefs::server::is_loaded(app, subject.environment) {
         let Some(own) = &now.own else { return el() };
-        let name = text(own.model.clone()).font(font::BODY_MEDIUM).color(c.text_muted);
+        let name = text(t3_prefs::server::readable_slug(&own.model))
+            .font(font::BODY_MEDIUM)
+            .color(c.text_muted);
         return base.disabled(true).child(name.truncate().shrink().max_w(224.0));
     }
     let mut entries = subject.catalog.entries.iter();

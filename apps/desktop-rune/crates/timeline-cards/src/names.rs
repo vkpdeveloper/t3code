@@ -3,7 +3,7 @@
 use rune::El;
 use serde_json::Value;
 use t3_core::App;
-use t3_prefs::server::{self, ModelOptionDescriptor, ProviderModel, ServerProvider};
+use t3_prefs::server::{self, ModelOptionDescriptor};
 use t3_store::ModelSelection;
 use t3_ui::agent_icon;
 
@@ -12,17 +12,11 @@ const EFFORT_IDS: [&str; 6] =
     ["reasoningEffort", "effort", "reasoning", "variant", "reasoning_effort", "thinking_level"];
 const DEFAULT_VARIANT: &str = "t3:default";
 
-fn listed<'a>(provider: Option<&'a ServerProvider>, model: &str) -> Option<&'a ProviderModel> {
-    let same = |known: &&ProviderModel| {
-        known.slug == model || known.aliases.iter().any(|alias| alias == model)
-    };
-    provider?.models.iter().find(same)
-}
-
 /// A model's short name, or its id made readable when the provider does not list it.
 pub(crate) fn model(app: &App, environment: &str, instance: &str, model: &str) -> String {
-    let Some(known) = listed(server::provider(app, environment, instance), model) else {
-        return readable_slug(model);
+    let Some(known) = server::provider(app, environment, instance).and_then(|it| it.model(model))
+    else {
+        return server::readable_slug(model);
     };
     let name = known.short_name.as_ref().unwrap_or(&known.name);
     // The provider's mark says the maker already: "Anthropic: Sonnet" is "Sonnet".
@@ -34,42 +28,6 @@ pub(crate) fn model(app: &App, environment: &str, instance: &str, model: &str) -
         (head.eq_ignore_ascii_case(maker) && cut.len() < rest.len()).then_some(cut)
     });
     rest.filter(|rest| !rest.is_empty()).unwrap_or(name).to_owned()
-}
-
-/// `gpt-5-mini` as `GPT-5-Mini`, `claude-opus-4-1` as `Claude Opus 4.1`. Others stay as they are.
-fn readable_slug(slug: &str) -> String {
-    let (maker, name) = slug.rsplit_once('/').map_or(("", slug), |(maker, name)| (maker, name));
-    let parts: Vec<&str> = name.split('-').collect();
-    let number =
-        |part: Option<&&str>| part.is_some_and(|p| p.starts_with(|c: char| c.is_ascii_digit()));
-    let family = parts[0].to_ascii_lowercase();
-    let capital = |part: &&str| {
-        let mut letters = part.chars();
-        let first = letters.next().map(|first| first.to_ascii_uppercase());
-        first.into_iter().chain(letters).collect::<String>()
-    };
-    let name = match family.as_str() {
-        "gpt" if number(parts.get(1)) => {
-            let rest: Vec<String> = parts[1..].iter().map(capital).collect();
-            format!("GPT-{}", rest.join("-"))
-        }
-        "gemini" | "grok" | "composer" if number(parts.get(1)) => {
-            parts.iter().map(capital).collect::<Vec<_>>().join(" ")
-        }
-        "claude" if number(parts.get(2)) => {
-            let mut words: Vec<String> = parts.iter().map(capital).collect();
-            let minor = parts.get(3).is_some_and(|part| {
-                part.len() <= 2 && part.chars().all(|c| c.is_ascii_digit()) && !part.is_empty()
-            });
-            if minor {
-                let minor = words.remove(3);
-                words[2] = format!("{}.{minor}", words[2]);
-            }
-            words.join(" ")
-        }
-        _ => return slug.to_owned(),
-    };
-    if maker.is_empty() { name } else { format!("{maker}/{name}") }
 }
 
 /// A provider's model, or its own name when nothing says which model.
@@ -118,7 +76,7 @@ fn stated<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a str> {
 /// The effort a selection asks for, by id and by name.
 fn effort_of(app: &App, environment: &str, selection: &ModelSelection) -> Option<(String, String)> {
     let provider = server::provider(app, environment, &selection.instance_id);
-    let known = listed(provider, &selection.model);
+    let known = provider.and_then(|it| it.model(&selection.model));
     let name =
         |value: &str| if value == DEFAULT_VARIANT { "Default".into() } else { value.to_owned() };
     let Some(known) = known else {
@@ -176,18 +134,4 @@ pub(crate) fn switch(
         name.into_iter().chain(effort).collect::<Vec<_>>().join(" ")
     };
     Some(format!("{} \u{2192} {}", side(from, before), side(to, after)))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::readable_slug;
-
-    #[test]
-    fn unlisted_models_read_as_names() {
-        assert_eq!(readable_slug("gpt-5-mini"), "GPT-5-Mini");
-        assert_eq!(readable_slug("claude-opus-4-1"), "Claude Opus 4.1");
-        assert_eq!(readable_slug("claude-sonnet-4-20250514"), "Claude Sonnet 4 20250514");
-        assert_eq!(readable_slug("x/grok-4"), "x/Grok 4");
-        assert_eq!(readable_slug("my-model"), "my-model");
-    }
 }

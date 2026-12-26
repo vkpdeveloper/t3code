@@ -2,6 +2,7 @@
 
 use rune::{El, Side, Tx, col, text};
 use t3_core::{App, Route, ThreadRef, intent};
+use t3_prefs::server::model_name;
 use t3_prefs::t;
 use t3_store::{
     Status, Store, Subagent, ThreadDetail, ThreadReference, merge_back, stop_subagent,
@@ -188,7 +189,11 @@ fn finished_agent_row(
     row: El,
 ) -> El {
     let preview = agent.progress.clone().filter(|_| timing.status.is_active());
-    let model = agent.executed_model.as_ref().or(agent.model.as_ref()).map(ToString::to_string);
+    let model = agent
+        .executed_model
+        .as_ref()
+        .or(agent.model.as_ref())
+        .map(|model| model_name(app, &thread.environment, &agent.provider_instance_id, model));
     let about = About {
         title: title.clone(),
         driver: agent.driver.to_string(),

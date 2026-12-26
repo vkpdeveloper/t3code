@@ -154,7 +154,7 @@ impl ModelSelect {
             // The account was removed. Its model says which one to replace.
             (None, Some(gone)) => field
                 .child(icon(Icon::TriangleAlert, 16.0).color(c.attention))
-                .child(name(gone.model.clone()))
+                .child(name(t3_prefs::server::readable_slug(&gone.model)))
                 .child(outline_badge(app, t(app, "Unavailable", &[]))),
             (None, None) => field.child(name(choose).color(c.text_muted)),
         };
