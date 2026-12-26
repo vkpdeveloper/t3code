@@ -24,13 +24,23 @@ t3-device = { path = "../device" }
 t3-terminal = { path = "../terminal" }
 t3-pr-detail = { path = "../pr-detail" }
 t3-issues = { path = "../issues" }
-t3-markdown = { path = "../markdown" }
-t3-requests = { path = "../requests" }
+t3-popout = { path = "../popout" }
+t3-timeline = { path = "../timeline" }
 t3-timeline-cards = { path = "../timeline-cards" }
-t3-timeline-user = { path = "../timeline-user" }
-t3-timeline-work = { path = "../timeline-work" }
 
 [dev-dependencies]
+tungstenite = "0.30"
+t3-machines = { path = "../machines" }
+t3-composer-menus = { path = "../composer-menus" }
+t3-model-picker = { path = "../model-picker" }
+t3-attachments = { path = "../attachments" }
+t3-queue = { path = "../queue" }
+t3-thread-find = { path = "../thread-find" }
+t3-rpc = { path = "../rpc" }
+t3-markdown = { path = "../markdown" }
+t3-requests = { path = "../requests" }
+t3-timeline-user = { path = "../timeline-user" }
+t3-timeline-work = { path = "../timeline-work" }
 t3-settings-appearance = { path = "../settings-appearance" }
 t3-documents = { path = "../documents" }
 t3-pr-code = { path = "../pr-code" }

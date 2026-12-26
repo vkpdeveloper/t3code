@@ -32,7 +32,17 @@ fn setup(app: &mut App) {
     t3_timeline_cards::register(app);
     t3_timeline_user::register(app);
     t3_timeline_work::register(app);
+    t3_machines::register(app);
+    t3_branch::register(app);
+    t3_composer_menus::register(app);
+    t3_model_picker::register(app);
+    t3_attachments::register(app);
+    t3_queue::register(app);
+    t3_thread_find::register(app);
+    t3_composer::register(app);
+    t3_timeline::register(app);
     t3_right_panel::register(app);
+
     if std::env::var("THEME").is_ok_and(|theme| theme == "light") {
         t3_settings_appearance::register(app);
         let light = t3_settings_appearance::library::Mode::Light;
@@ -134,4 +144,104 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
                 .h_full()
                 .child(row().w_full().h_full().child(thread).child(panel)),
         )
+}
+
+#[cfg(test)]
+#[path = "../../model-picker/examples/standin/mod.rs"]
+mod standin;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{AppSpec, Env, Runtime};
+    use t3_core::{ChatPane, Environment, intent};
+    use t3_store::fixtures;
+
+    fn two_chats() -> (Runtime<App>, ThreadRef, ThreadRef) {
+        let size = (1400.0, 800.0);
+        let scene =
+            rune::App::new(AppSpec::new("Two chats", size, App::default, |app: &App, cx| {
+                let main = col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .h_full()
+                    .children(app.slot(&Slot::Timeline, cx))
+                    .children(app.slot(&Slot::Composer, cx));
+                row().w_full().h_full().child(main).children(app.slot(&Slot::RightPanel, cx))
+            }));
+        let handle = scene.handle();
+        let mut rt = scene.headless_runtime(size, Env::default());
+        rt.state.handle = Some(handle.clone());
+        setup(&mut rt.state);
+        let Route::Thread(main) = rt.state.route.clone() else { unreachable!() };
+        let side = ThreadRef { thread: "asking".into(), ..main.clone() };
+        let client = t3_rpc::Client::connect(&standin::serve(), |_| {}).unwrap();
+        rt.state.environments.insert(
+            main.environment.clone(),
+            Environment {
+                client,
+                label: "Local".into(),
+                http_base: String::new(),
+                access_token: String::new(),
+            },
+        );
+        let (parent, child) = (main.clone(), side.clone());
+        handle.update(move |app, tx| {
+            app.emit(tx, intent::Connected(parent.environment.clone()));
+            app.emit(tx, intent::Navigate(Route::Thread(parent.clone())));
+            for id in ["approval", "questions"] {
+                fixtures::resolve(app, tx, &child, id);
+            }
+            app.emit(tx, OpenPanel { thread: parent, panel: Panel::Subagent(child) });
+        });
+        for _ in 0..32 {
+            rt.frame(0.016);
+        }
+        assert_eq!(ChatPane::Side.thread(&rt.state), Some(&side));
+        (rt, main, side)
+    }
+
+    #[test]
+    fn find_targets_the_focused_conversation() {
+        let (mut rt, main, side) = two_chats();
+        for thread in [&side, &main] {
+            rt.update(|app, tx| t3_composer::focus(app, tx, thread));
+            rt.frame(0.016);
+            rt.update(|app, tx| assert!(app.run_command("chat.find", tx)));
+            rt.frame(0.016);
+            assert!(t3_thread_find::is_open(&rt.state, &side));
+            assert_eq!(t3_thread_find::is_open(&rt.state, &main), thread == &main);
+        }
+        rt.update(|app, tx| t3_right_panel::toggle(app, tx, &main));
+        rt.frame(0.016);
+        assert!(ChatPane::Side.thread(&rt.state).is_none());
+        assert!(!t3_thread_find::is_open(&rt.state, &side));
+        assert!(t3_thread_find::is_open(&rt.state, &main));
+    }
+
+    #[test]
+    fn sending_beside_a_draft_keeps_the_draft_and_scroll_position() {
+        let (mut rt, main, side) = two_chats();
+        rt.update(|app, tx| {
+            t3_composer::set_text(app, tx, &main, "Unfinished");
+            t3_composer::set_text(app, tx, &side, "Only for the agent");
+            t3_composer::focus(app, tx, &side);
+        });
+        rt.frame(0.016);
+        let viewport = t3_timeline::viewport_key(&main);
+        rt.wheel(400.0, 300.0, 1200.0);
+        for _ in 0..32 {
+            rt.frame(0.016);
+        }
+        assert_eq!(rt.scroll_pinned(&viewport), Some(false));
+        let before = rt.scroll_offset_f64(&viewport).unwrap();
+        rt.update(|app, tx| assert!(app.run_command("composer.sendAlternate", tx)));
+        for _ in 0..32 {
+            rt.frame(0.016);
+        }
+        assert!(t3_composer::is_empty(&rt.state, &side));
+        assert_eq!(t3_composer::text(&rt.state, &main), "Unfinished");
+        assert_eq!(rt.scroll_pinned(&viewport), Some(false));
+        assert_eq!(rt.scroll_offset_f64(&viewport), Some(before));
+    }
 }

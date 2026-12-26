@@ -34,6 +34,7 @@ struct RightPanel {
 /// The panel as one window has it on screen.
 #[derive(Default)]
 struct Shown {
+    deleting: std::collections::HashSet<ThreadRef>,
     /// Tabs picked with a shift click, to close or move together.
     selected: Vec<String>,
     dragging: Option<tabs::Dragging>,
@@ -56,7 +57,13 @@ pub fn register(app: &mut App) {
     app.insert_per_window::<Shown>();
     app.fill(Slot::RightPanel, frame::docked);
     app.fill(Slot::Overlay("right-panel"), frame::sheet);
-    app.on::<OpenPanel>(|app, tx, open| show(app, tx, &open.thread, (&open.panel).into()));
+    app.on::<OpenPanel>(|app, tx, open| {
+        let owner = match t3_core::ChatPane::of(app, &open.thread) {
+            t3_core::ChatPane::Side => t3_core::ChatPane::Main.thread(app).cloned(),
+            t3_core::ChatPane::Main => None,
+        };
+        show(app, tx, owner.as_ref().unwrap_or(&open.thread), (&open.panel).into());
+    });
     app.on::<t3_files::PreviewFile>(|app, tx, file| {
         if t3_file_preview::is_pending(app, &file.thread, &file.path) {
             show(app, tx, &file.thread, Surface::File { path: file.path.clone() });
