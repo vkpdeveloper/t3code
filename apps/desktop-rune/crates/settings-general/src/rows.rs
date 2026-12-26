@@ -170,6 +170,13 @@ impl Scoped {
         Self { kind: found.kind, targets, blocked }
     }
 
+    /// Only the targets whose server has a setting. None when no server does.
+    pub fn having(&self, app: &App, key: &str) -> Option<Self> {
+        let has = |target: &&Target| server::has_setting(app, &target.environment, key);
+        let targets: Rc<[Target]> = self.targets.iter().filter(has).cloned().collect();
+        (!targets.is_empty()).then(|| Self { targets, ..self.clone() })
+    }
+
     pub fn in_project(&self) -> bool {
         matches!(self.kind, Kind::Project | Kind::Checkout)
     }

@@ -33,6 +33,8 @@ mod states;
 mod text;
 mod write;
 
+pub use write::{before_quit, flush_all};
+
 use kind::Kind;
 use state::{Content, FileKey, Files, OpenFile, TextFile, locate, work_seen};
 

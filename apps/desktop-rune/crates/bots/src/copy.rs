@@ -105,7 +105,11 @@ pub fn failure(app: &App, at: &BotRef, bot: &Bot, failure: &RunFailure) -> Strin
         },
         "sign_in" => {
             let instance = &bot.model_selection.instance_id;
+            // Its routines may run on another provider, and the run does not say which it was.
+            let routine = bot.routine_model_selection.as_ref();
+            let sure = routine.is_none_or(|routine| routine.instance_id == *instance);
             let provider = t3_prefs::server::provider(app, &at.environment, instance);
+            let provider = provider.filter(|_| sure);
             match provider.and_then(|it| it.display_name.clone()) {
                 Some(name) => t(app, "Signed out of {provider}", &[("provider", Arg::from(name))]),
                 None => t(app, "Signed out", &[]),
@@ -128,6 +132,26 @@ pub fn failure(app: &App, at: &BotRef, bot: &Bot, failure: &RunFailure) -> Strin
         }
         _ => t(app, "Something broke", &[]),
     }
+}
+
+/// About what a system notification shows without being opened.
+const PREVIEW: usize = 140;
+
+/// The first line of a message as plain text, code blocks left out.
+pub fn preview(message: &str) -> Option<String> {
+    let mut code = false;
+    let outside = message.lines().filter(|line| {
+        let fence = line.trim_start().starts_with("```");
+        code ^= fence;
+        !code && !fence
+    });
+    let text = t3_markdown::plain_text(&outside.collect::<Vec<_>>().join("\n"));
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    if line.chars().count() <= PREVIEW {
+        return Some(line.to_owned());
+    }
+    let cut: String = line.chars().take(PREVIEW - 1).collect();
+    Some(format!("{}…", cut.trim_end()))
 }
 
 /// What a class of error and its message come down to, as the server sorts a bot's own runs.
@@ -236,6 +260,14 @@ fn every(app: &App, ms: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_preview_is_the_first_plain_line() {
+        let first = |text: &str| preview(text);
+        assert_eq!(first("```\nls\n```\n## **Done** with `a`").as_deref(), Some("Done with a"));
+        assert_eq!(first("  \n"), None);
+        assert_eq!(first(&"é".repeat(200)).map(|it| it.chars().count()), Some(PREVIEW));
+    }
 
     #[test]
     fn failures_are_sorted_by_class_then_words() {

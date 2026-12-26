@@ -14,7 +14,7 @@ use t3_prefs::t;
 use t3_ui::{Toast, after, toast};
 
 use crate::agents;
-use crate::steps::{Auth, Install, Marks, Phase, phase};
+use crate::steps::{Auth, AuthPhase, Install, Marks, Phase, phase};
 use crate::welcome::Welcome;
 
 /// How long an agent's status may take to show that a step worked.
@@ -465,8 +465,15 @@ pub fn start_sign_in(app: &mut App, id: &str) {
         agent.starting = false;
         match result {
             Ok(state) => {
-                if let Some(state) = read(state) {
-                    show_auth(app, tx, &id, state);
+                if let Some(state) = read::<Auth>(state) {
+                    // The subscription may have already delivered this flow's question.
+                    let stale = state.phase == AuthPhase::Starting
+                        && agent.auth.as_ref().is_some_and(|auth| {
+                            auth.flow_id == state.flow_id && auth.interaction.is_some()
+                        });
+                    if !stale {
+                        show_auth(app, tx, &id, state);
+                    }
                 }
             }
             Err(RpcError::Interrupted) => {}

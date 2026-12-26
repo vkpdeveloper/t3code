@@ -427,6 +427,16 @@ fn places(app: &App, items: &mut Vec<Item>) {
     let to = Route::Page("usage");
     let usage = go("usage", t("Open usage"), Icon::ChartNoAxesColumn, &terms, to);
     items.push(usage.command("usage.open"));
+    if server::any_capability(app, "wrappedHistory") {
+        let terms = ["wrapped", "year", "recap", "review", "2026", "stats", "share"];
+        items.push(go(
+            "wrapped",
+            t("Open Wrapped 2026"),
+            Icon::Package,
+            &terms,
+            Route::Page("wrapped"),
+        ));
+    }
     for (key, title, id) in [
         ("focus-next", "Focus Next Workspace Area", "workspace.focusNext"),
         ("focus-previous", "Focus Previous Workspace Area", "workspace.focusPrevious"),

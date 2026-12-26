@@ -128,6 +128,7 @@ fn finish(app: &mut App, tx: &mut Tx, lane: Lane, id: u64, result: Result<Value,
         store.lanes.0.remove(&lane);
     }
     if let Some(shell) = store.environments.get_mut(&lane.0) {
+        shell.command_result(&lane.1, &job.payload, &result);
         let sequence = |reply: &Value| reply.get("sequence").and_then(Value::as_u64);
         shell.settled(id, result.as_ref().ok().map(|reply| sequence(reply).unwrap_or(0)));
     }

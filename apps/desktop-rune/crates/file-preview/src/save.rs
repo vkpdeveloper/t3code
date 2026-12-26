@@ -203,6 +203,21 @@ mod tests {
     }
 
     #[test]
+    fn flushing_during_a_write_sends_the_last_edit_without_waiting_again() {
+        let (now, mut saves) = (Instant::now(), Saves::default());
+        edit(&mut saves, now);
+        saves.begin("first".into());
+        edit(&mut saves, now);
+        saves.flush();
+        assert_eq!(saves.next(now), Next::Nothing);
+        saves.finish(Outcome::Saved, |_| false);
+        assert_eq!(saves.next(now), Next::Write);
+        assert_eq!(saves.begin("last".into()), Some(vec![revision("first")]));
+        saves.finish(Outcome::Saved, |_| true);
+        assert!(!saves.is_pending());
+    }
+
+    #[test]
     fn undoing_to_the_saved_text_sends_nothing_more() {
         let (start, mut saves) = (Instant::now(), Saves::default());
         edit(&mut saves, start);

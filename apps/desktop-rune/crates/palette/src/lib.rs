@@ -34,6 +34,10 @@ pub use link::open_new_thread_link;
 pub use new_thread::{new_thread, new_thread_without_project};
 use state::{Page, Palette, Purpose, open_at, palette, palette_mut, place, refresh};
 
+pub fn is_open(app: &App) -> bool {
+    palette(app).open
+}
+
 pub fn register(app: &mut App) {
     app.insert(Palette::default());
     app.fill(Slot::Overlay("palette"), view::view);

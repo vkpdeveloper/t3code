@@ -164,10 +164,13 @@ fn write_jobs(
     }
 }
 
-/// A missing file is empty. An unreadable one is an error, so defaults never replace it.
+/// A missing file is empty, and so is one that lost power mid-save, which can leave only zero bytes.
+/// An unreadable one is an error, so defaults never replace it.
 fn read(path: &Path) -> io::Result<Map<String, Value>> {
     match fs::read(path) {
-        Ok(bytes) if bytes.iter().all(u8::is_ascii_whitespace) => Ok(Map::new()),
+        Ok(bytes) if bytes.iter().all(|byte| *byte == 0 || byte.is_ascii_whitespace()) => {
+            Ok(Map::new())
+        }
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(why) if why.kind() == io::ErrorKind::NotFound => Ok(Map::new()),
         Err(why) => Err(why),
@@ -240,5 +243,18 @@ mod tests {
             apply(&mut doc, &change.path, change.value);
         }
         assert_eq!(doc, after);
+    }
+
+    #[test]
+    fn a_file_emptied_by_a_power_cut_takes_new_settings() {
+        let path = std::env::temp_dir().join(format!("t3-prefs-zeros-{}.json", std::process::id()));
+        let change = Change { path: vec!["theme".into()], value: Some(json!("dark")) };
+        fs::write(&path, [0; 64]).unwrap();
+        write_changes(&path, None, std::slice::from_ref(&change)).unwrap();
+        assert_eq!(read(&path).unwrap(), map(json!({"theme": "dark"})));
+
+        fs::write(&path, "{ \"theme\": ").unwrap();
+        assert!(write_changes(&path, None, &[change]).is_err(), "a damaged file is left alone");
+        fs::remove_file(&path).unwrap();
     }
 }

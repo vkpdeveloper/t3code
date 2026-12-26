@@ -121,7 +121,11 @@ fn view(app: &App, cx: &mut Cx<App>) -> El {
 struct Stub;
 
 impl Connector for Stub {
-    fn open(&mut self, on_close: OnClose) -> Result<Link, Failure> {
+    fn open(
+        &mut self,
+        on_close: OnClose,
+        _: &mut t3_backend::ConnectionEvents,
+    ) -> Result<Link, Failure> {
         let host = |words: &'static str| Words::new(words).with("host", "studio");
         match scene().as_str() {
             "connecting" => loop {

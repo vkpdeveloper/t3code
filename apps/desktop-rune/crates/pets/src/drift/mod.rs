@@ -127,7 +127,9 @@ pub fn shortcut_taken(app: &App) -> bool {
 /// the microphone and the session when it is not.
 fn follow(app: &mut App, tx: &mut Tx) {
     let settings = client::settings(app);
-    let home = server::primary_environment(app).filter(|_| settings.drift_enabled);
+    let home = server::primary_environment(app).filter(|home| {
+        settings.drift_enabled && server::has_setting(app, home, "enableAgentComputerUse")
+    });
     let shortcut = home.as_ref().and_then(|_| accelerator(&settings.drift_shortcut));
     hold(app, shortcut);
 

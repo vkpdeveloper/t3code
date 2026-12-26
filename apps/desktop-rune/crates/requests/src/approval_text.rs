@@ -105,6 +105,11 @@ fn show(source: &str, max: usize) -> (Shown, usize) {
     (shown, source.len())
 }
 
+/// The text with every character a screen would not draw shown by its name.
+pub fn spelled_out(source: &str) -> String {
+    show(source, usize::MAX).0.text
+}
+
 /// The byte where the last `count` characters start.
 fn last_chars(source: &str, count: usize) -> usize {
     source.char_indices().rev().take(count).last().map_or(source.len(), |(at, _)| at)

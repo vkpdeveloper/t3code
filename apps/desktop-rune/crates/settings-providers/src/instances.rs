@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use t3_core::{App, EnvironmentId};
 use t3_prefs::server::{self, ProviderInstance, ServerProvider};
 
-use crate::catalog::{ACP_REGISTRY, DRIVERS, find};
+use crate::catalog::{ACP_REGISTRY, COPILOT, DRIVERS, find};
 
 /// One provider instance on one environment.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -54,7 +54,11 @@ pub fn driver_label(driver: &str) -> &str {
 
 pub fn rows(app: &App, env: &str) -> Vec<Row> {
     let reported = server::providers(app, env).iter().map(|p| p.instance_id.as_str()).collect();
-    derive(&server::settings(app, env).provider_instances, &reported)
+    let mut rows = derive(&server::settings(app, env).provider_instances, &reported);
+    if !server::providers(app, env).iter().any(|provider| provider.driver == COPILOT) {
+        rows.retain(|row| row.driver() != COPILOT);
+    }
+    rows
 }
 
 pub fn row(app: &App, target: &Target) -> Option<Row> {
@@ -162,6 +166,7 @@ pub fn edit(
     let before = row.instance.clone();
     change(&mut row.instance);
     if row.instance != before {
+        crate::page::saving(app, target);
         server::set_provider_instance(app, tx, &target.env, &target.id, Some(&row.instance));
     }
 }

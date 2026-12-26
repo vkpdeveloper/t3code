@@ -6,10 +6,16 @@ use std::sync::Arc;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::model::{Project, Thread};
+use crate::model::{Project, Status, Thread};
 use crate::next_revision;
 use crate::status::{ChildRequest, child_requests};
 use crate::wire::{Id, Timestamp, record, take_list};
+
+const BACKGROUND_WORK_RUNNING: &str = "background_work_running";
+
+pub fn is_background_work_refusal(error: &t3_core::RpcError) -> bool {
+    matches!(error, t3_core::RpcError::Failed(data) if data["code"] == BACKGROUND_WORK_RUNNING)
+}
 
 type ThreadChange = Box<dyn Fn(&mut Thread, Timestamp, bool)>;
 
@@ -173,6 +179,43 @@ macro_rules! put {
 }
 
 impl Shell {
+    fn put_thread(&mut self, mut next: Thread) -> bool {
+        let prior =
+            self.threads.get(&next.id).filter(|old| old.latest_run_id == next.latest_run_id);
+        let refused = |row: &Thread| {
+            row.status == Status::Failed
+                && row.last_error_code.as_deref() == Some(BACKGROUND_WORK_RUNNING)
+        };
+        // Once the tasks are listed, their disappearance ends the refusal, even when the
+        // latest run still carries its old error.
+        next.background_work_refused = next.pending_background_tasks.is_empty()
+            && next.latest_run_stop_requested != Some(true)
+            && (prior.is_some_and(|old| old.background_work_refused)
+                || (refused(&next) && !prior.is_some_and(|old| refused(old))));
+        put!(self.threads, next)
+    }
+
+    pub(crate) fn command_result(
+        &mut self,
+        id: &str,
+        command: &Value,
+        result: &Result<Value, t3_core::RpcError>,
+    ) {
+        let refused = match result {
+            Err(error) if is_background_work_refusal(error) => true,
+            Ok(_) if command["type"] == "thread.stop" => false,
+            _ => return,
+        };
+        if let Some(row) = self.threads.get_mut(id)
+            && row.pending_background_tasks.is_empty()
+            && row.background_work_refused != refused
+        {
+            let row = Arc::make_mut(row);
+            row.background_work_refused = refused;
+            row.revision = next_revision();
+        }
+    }
+
     /// Whether the server has answered at least once.
     pub fn is_loaded(&self) -> bool {
         self.loaded
@@ -278,7 +321,7 @@ impl Shell {
                 if let Some(archived) = &mut self.archived {
                     *changed |= archived.remove(&thread.id).is_some();
                 }
-                *changed |= put!(self.threads, *thread);
+                *changed |= self.put_thread(*thread);
             }
             ShellEvent::Thread(_, thread, false) => {
                 *changed |= self.threads.remove(&thread.id).is_some();
@@ -295,7 +338,7 @@ impl Shell {
                 let Some(next) = record::<Thread>(Value::Object(row)) else {
                     return Applied::Resync;
                 };
-                *changed |= put!(self.threads, next);
+                *changed |= self.put_thread(next);
             }
             ShellEvent::ThreadRemoved(_, id) => {
                 *changed |= self.threads.remove(&id).is_some();
@@ -338,7 +381,7 @@ impl Shell {
                 next.pull_requests = next.pull_requests.or_else(|| held.pull_requests.clone());
                 self.threads.insert(id, held);
             }
-            put!(self.threads, next);
+            self.put_thread(next);
         }
         (self.loaded, self.stale, self.error) = (true, false, None);
         self.sequence = snapshot.sequence;

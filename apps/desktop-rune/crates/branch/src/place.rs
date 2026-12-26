@@ -139,21 +139,33 @@ pub(crate) fn machine_kind(app: &App, environment: &str) -> String {
     chosen.or_else(reported).unwrap_or_else(|| "server".into())
 }
 
-/// The machines that have this project's repository, with the project on each: the usual one first,
-/// then by name.
+/// The machines this thread could run on, with its project on each: the usual one first, then by
+/// name. A thread without a project can run on any that has a folder for those, and has no project
+/// there until the folder is first used.
 pub(crate) fn machines<'a>(
     app: &'a App,
     place: &Place<'a>,
-) -> Vec<(&'a EnvironmentId, &'a Arc<Project>)> {
+) -> Vec<(&'a EnvironmentId, Option<&'a Arc<Project>>)> {
     let key = |project: &Project| {
         project.repository_identity.as_ref().map(|identity| identity.canonical_key.clone())
     };
+    let store = app.get::<Store>();
     let own = key(place.project);
-    let mut found = vec![(place.environment(), place.project)];
-    for (environment, project) in app.get::<Store>().projects() {
-        let known = found.iter().any(|(id, _)| *id == environment);
-        if !known && own.is_some() && key(project) == own {
-            found.push((environment, project));
+    let mut found = vec![(place.environment(), Some(place.project))];
+    if place.is_scratch(app) {
+        let others = app.environments.keys().filter(|id| *id != place.environment());
+        found.extend(others.filter(|id| server::has_scratch(app, id)).map(|id| {
+            let is_folder = |(at, project): &(&EnvironmentId, &Arc<Project>)| {
+                *at == id && server::is_scratch(app, id, &project.workspace_root)
+            };
+            (id, store.projects().find(is_folder).map(|(_, project)| project))
+        }));
+    } else if own.is_some() {
+        for (environment, project) in store.projects() {
+            let known = found.iter().any(|(id, _)| *id == environment);
+            if !known && key(project) == own {
+                found.push((environment, Some(project)));
+            }
         }
     }
     let primary = server::primary_environment(app);

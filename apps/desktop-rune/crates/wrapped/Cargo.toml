@@ -1,0 +1,19 @@
+[package]
+name = "t3-wrapped"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+rune = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+jiff = "0.2"
+indexmap = "2"
+t3-core = { path = "../core" }
+t3-prefs = { path = "../prefs" }
+t3-ui = { path = "../ui" }
+t3-usage = { path = "../usage" }
+t3-backend = { path = "../backend" }
+t3-settings-connections = { path = "../settings-connections" }
+t3-cloud = { path = "../cloud" }

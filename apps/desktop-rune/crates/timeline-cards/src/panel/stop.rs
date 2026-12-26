@@ -3,7 +3,7 @@
 use rune::{El, Tx};
 use t3_core::{App, ThreadRef};
 use t3_prefs::t;
-use t3_store::{Status, Store};
+use t3_store::Store;
 use t3_ui::{Button, ButtonKind, ButtonSize, Icon, Toast, icon, toast};
 
 use crate::overview::{self, Agent};
@@ -68,16 +68,14 @@ enum Stop {
 fn stop_target(agent: &Agent) -> Option<Stop> {
     if let Some(record) = agent.record {
         let native = &*record.origin == "provider_native";
-        let claude = &*record.driver == "claudeAgent";
         if overview::plain_status(record.status).is_active() {
             if record.workflow.is_some() {
-                let can = record.status == Status::Running && native && claude;
-                return can.then_some(Stop::Workflow);
+                return record.can_stop_workflow().then_some(Stop::Workflow);
             }
             if !native && record.child_thread_id.is_some() {
                 return Some(Stop::Agent);
             }
-            if native && claude && record.run_id.is_some() {
+            if record.can_stop_native() {
                 return Some(Stop::Agent);
             }
         }
@@ -122,5 +120,29 @@ fn stop(
         (Stop::Agent, Some(known), _) => t3_store::stop_subagent(app, tx, parent, &known, done),
         (Stop::Thread, _, Some(child)) => t3_store::interrupt(app, tx, child, None, done),
         _ => state::end(app, tx, key),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use t3_store::Subagent;
+
+    #[test]
+    fn only_a_strong_task_reference_targets_an_individual_native_agent() {
+        let mut agent: Subagent = serde_json::from_value(json!({
+            "status": "running", "origin": "provider_native", "driver": "githubCopilot",
+            "runId": "parent", "nativeTaskRef": { "nativeId": "task", "strength": "strong" }
+        }))
+        .unwrap();
+        assert!(agent.can_stop_native());
+        assert!(!agent.can_stop_workflow());
+        agent.driver = "claudeAgent".into();
+        assert!(agent.can_stop_native());
+        agent.native_task_ref.as_mut().unwrap().strength = "weak".into();
+        assert!(!agent.can_stop_native());
+        assert!(agent.can_stop_workflow());
+        agent.native_task_ref = None;
+        assert!(!agent.can_stop_workflow());
     }
 }

@@ -3,11 +3,30 @@
 use rune::{Color, El, Tx, col, row, text};
 use t3_core::intent::Navigate;
 use t3_core::{App, Route};
-use t3_prefs::{t, t_in};
+use t3_prefs::{server, t, t_in, ui_state};
 use t3_store::Store;
 use t3_ui::{Icon, font, icon, motion};
 
 use crate::{scope, scope_menu, search};
+
+/// Whether the Machines page was there last time, so that it does not come in after the others.
+const MACHINES: &str = "sidebar.hasMachines";
+
+pub fn register(app: &mut App) {
+    app.on::<server::ServerSettingsChanged>(|app, _, _| {
+        let has = has_machines(app);
+        ui_state::set(app, MACHINES, &has);
+    });
+}
+
+/// Only our own server follows machines. While one has not answered, as it was last time.
+fn has_machines(app: &App) -> bool {
+    let waiting = || {
+        app.environments.is_empty() || app.environments.keys().any(|id| !server::is_loaded(app, id))
+    };
+    server::any_has_setting(app, "machineHosts")
+        || waiting() && ui_state::get(app, MACHINES).unwrap_or(false)
+}
 
 pub fn view(app: &App) -> El {
     let search = row()
@@ -75,16 +94,18 @@ fn new_thread(app: &App) -> El {
 }
 
 fn pages(app: &App) -> El {
-    let machines = scope::environments(app).len();
     let tasks = t_in(app, "sidebar link to the board of Plane work items", "Tasks", &[]);
     let automations = t_in(app, "sidebar link to scheduled and webhook tasks", "Automations", &[]);
-    let connected = t_in(app, "sidebar link to the list of connected computers", "Machines", &[]);
+    let machines = has_machines(app).then(|| {
+        let label = t_in(app, "sidebar link to the list of connected computers", "Machines", &[]);
+        page(app, "machines", Icon::Monitor, label, scope::environments(app).len())
+    });
     col()
         .w_full()
         .role("navigation")
         .child(page(app, "tasks", Icon::SquareKanban, tasks, 0))
         .child(page(app, "automations", Icon::CalendarClock, automations, 0))
-        .child(page(app, "machines", Icon::Monitor, connected, machines))
+        .children(machines)
 }
 
 fn page(app: &App, page: &'static str, mark: Icon, label: String, count: usize) -> El {

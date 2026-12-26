@@ -186,7 +186,7 @@ fn can_run(app: &App, command: &str) -> bool {
             thread.is_some()
         }
         "thread.previous" | "thread.next" => app.get::<Store>().threads().next().is_some(),
-        "thread.stop" => thread.is_some_and(|thread| thread.is_working()),
+        "thread.stop" => thread.is_some_and(|thread| thread.can_stop()),
         _ => true,
     }
 }

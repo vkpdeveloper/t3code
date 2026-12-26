@@ -168,12 +168,13 @@ fn chevron(app: &App) -> El {
 
 fn providers(app: &App) -> El {
     let hidden = &app.get::<Usage>().choices.hidden_providers;
+    let offered = state::offered_providers(app);
     let visible: Vec<Provider> =
-        Provider::ALL.into_iter().filter(|provider| !hidden.contains(provider)).collect();
+        offered.iter().copied().filter(|provider| !hidden.contains(provider)).collect();
     let label = match visible.as_slice() {
         [] => t!(app, "No providers"),
         [only] => only.label().to_owned(),
-        some if some.len() < Provider::ALL.len() => t!(
+        some if some.len() < offered.len() => t!(
             app,
             "{count, plural, one {{count} providers} other {{count} providers}}",
             count = some.len() as i64
@@ -184,10 +185,10 @@ fn providers(app: &App) -> El {
     menu(app, "usage-providers-menu", trigger, |menu| {
         let all = MenuItem::new(t!(app, "All providers"))
             .key("all")
-            .checked(hidden.is_empty())
+            .checked(visible.len() == offered.len())
             .keep_open()
             .on_select(|app, tx| state::toggle_provider(app, tx, None));
-        let each = Provider::ALL.into_iter().map(|provider| {
+        let each = offered.into_iter().map(|provider| {
             MenuItem::new(provider.label())
                 .key(provider.driver())
                 .lead(provider.mark(app, 14.0))

@@ -21,6 +21,8 @@ pub enum ToastKind {
     Loading,
 }
 
+type Content = Rc<dyn Fn(&App) -> El>;
+
 /// A message in the corner. Pass it to [`toast`].
 ///
 /// ```ignore
@@ -40,6 +42,7 @@ pub struct Toast {
     duration: Option<Duration>,
     persistent: bool,
     thread: Option<ThreadRef>,
+    content: Option<Content>,
 }
 
 impl Toast {
@@ -54,6 +57,7 @@ impl Toast {
             duration: None,
             persistent: false,
             thread: None,
+            content: None,
         }
     }
 
@@ -122,6 +126,12 @@ impl Toast {
         self
     }
 
+    /// Draws this in place of the icon, words and buttons. The title is still read out.
+    pub fn content(mut self, draw: impl Fn(&App) -> El + 'static) -> Self {
+        self.content = Some(Rc::new(draw));
+        self
+    }
+
     fn lifetime(&self) -> Option<Duration> {
         let asks = self.kind == ToastKind::Error && !self.actions.is_empty();
         if self.persistent || self.kind == ToastKind::Loading || (asks && self.duration.is_none()) {
@@ -177,6 +187,15 @@ pub fn toast(app: &mut App, tx: &mut Tx, toast: Toast) {
 
 pub fn is_toast_shown(app: &App, key: &str) -> bool {
     app.get::<Ui>().toasts.items.iter().any(|item| item.key == key)
+}
+
+/// Stops a toast's clock, for one the user is writing in.
+pub fn toast_stays(app: &mut App, key: &str) {
+    if let Some(item) = app.get_mut::<Ui>().toasts.item(key) {
+        item.left = None;
+        item.turn += 1;
+        item.waiting = false;
+    }
 }
 
 pub fn dismiss_toast(app: &mut App, tx: &mut Tx, key: &str) {
@@ -408,6 +427,11 @@ fn content(app: &App, item: &Item) -> El {
         .kind(ButtonKind::GhostMuted)
         .on_press(move |app, tx| dismiss_toast(app, tx, &key))
         .build(app);
+    if let Some(draw) = &toast.content {
+        let own = col().grow(1.0).shrink().min_w(0.0).child(draw(app));
+        let line = row().w_full().gap(8.0).items_start().child(own).child(dismiss);
+        return col().key(content_key(&item.key)).pl(12.0).pr(10.0).py(12.0).child(line);
+    }
     let title = text(toast.title.clone()).font(font::BODY_MEDIUM).color(c.text_strong).wrap();
     let long = toast.kind == ToastKind::Error
         && toast.description.as_ref().is_some_and(|line| line.chars().count() >= 180);

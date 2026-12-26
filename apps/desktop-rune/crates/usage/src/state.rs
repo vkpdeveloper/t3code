@@ -444,13 +444,23 @@ pub fn choose_period(app: &mut App, tx: &mut Tx, days: u32) {
     tx.animated();
 }
 
+pub fn offered_providers(app: &App) -> Vec<Provider> {
+    let copilot = app.get::<Usage>().selected().any(|status| {
+        server::providers(app, &status.environment)
+            .iter()
+            .any(|provider| provider.driver == Provider::Copilot.driver())
+    });
+    Provider::ALL.into_iter().filter(|p| *p != Provider::Copilot || copilot).collect()
+}
+
 /// Shows or hides a provider, or all of them with `None`.
 pub fn toggle_provider(app: &mut App, tx: &mut Tx, provider: Option<Provider>) {
+    let offered = offered_providers(app);
     choose(app, |choices| {
         let hidden = &mut choices.hidden_providers;
         match provider {
-            None if hidden.is_empty() => hidden.extend(Provider::ALL),
-            None => hidden.clear(),
+            None if offered.iter().all(|p| !hidden.contains(p)) => hidden.extend(offered),
+            None => hidden.retain(|p| !offered.contains(p)),
             Some(provider) if !hidden.remove(&provider) => {
                 hidden.insert(provider);
             }

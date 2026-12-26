@@ -66,7 +66,7 @@ define_class!(
             let body = unsafe { message.body() };
             let Ok(body) = body.downcast::<NSString>() else { return };
             let is_top = unsafe { message.frameInfo().isMainFrame() };
-            self.heard(&body.to_string(), is_top);
+            self.heard(&body.to_string(), is_top, message);
         }
     }
 
@@ -287,7 +287,7 @@ impl Delegate {
         self.ivars().last_opened.borrow().clone()
     }
 
-    fn heard(&self, note: &str, is_top: bool) {
+    fn heard(&self, note: &str, is_top: bool, message: &WKScriptMessage) {
         let shared = &self.ivars().shared;
         let Some((kind, data)) = read_note(note) else { return };
         // Only our own document speaks for the page. What the frames in it say is about input.
@@ -299,6 +299,19 @@ impl Delegate {
             ("wheel", _) => {
                 shared.takes_wheel.set(data == true);
                 return;
+            }
+            ("selection", false) => {
+                // Choosing a passage does not give the page permission to open a link.
+                shared.last_used.set(None);
+                let Some(text) = crate::selected_text(&data) else { return };
+                let Some(window) = unsafe { message.webView() }.and_then(|view| view.window())
+                else {
+                    return;
+                };
+                let Some(content) = window.contentView() else { return };
+                let at = window.mouseLocationOutsideOfEventStream();
+                let point = (at.x as f32, (content.bounds().size.height - at.y) as f32);
+                Event::Selection(text.to_owned(), point)
             }
             ("escape", _) => Event::Escape,
             ("message", true) => Event::Message(data.to_string()),

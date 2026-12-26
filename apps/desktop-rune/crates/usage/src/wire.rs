@@ -33,6 +33,8 @@ pub enum Provider {
     Opencode,
     Antigravity,
     Pi,
+    #[serde(rename = "githubCopilot")]
+    Copilot,
     Muse,
 }
 
@@ -98,6 +100,8 @@ pub struct Bucket {
     pub source_path: Option<String>,
     pub totals: TokenTotals,
     pub cost_usd: f64,
+    #[serde(default)]
+    pub t3_cost_usd: f64,
     #[serde(default)]
     pub cache_savings_usd: f64,
     pub priced_cached_input_tokens: Option<f64>,
@@ -216,6 +220,8 @@ pub struct LimitWindow {
     pub kind: WindowKind,
     pub label: String,
     pub used_percent: f64,
+    #[serde(default)]
+    pub overage_allowed: bool,
     pub resets_at: Option<String>,
     pub window_duration_mins: Option<f64>,
 }

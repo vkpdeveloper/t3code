@@ -173,7 +173,14 @@ fn providers() -> Value {
             "codex",
             json!([
                 model("gpt-5.4", "GPT-5.4", &codex, json!({ "isDefault": true, "badge": "new" })),
-                model("gpt-5.3-codex", "GPT-5.3 Codex", &codex, plain.clone()),
+                model(
+                    "gpt-5.3-codex",
+                    "GPT-5.3 Codex",
+                    &codex,
+                    json!({
+                        "notice": "This model is in preview. Your organization's data retention policy applies."
+                    })
+                ),
                 model("gpt-5.2", "GPT-5.2", &codex, json!({ "isLegacy": true })),
             ]),
             json!({})

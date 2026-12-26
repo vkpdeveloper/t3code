@@ -4,8 +4,8 @@ use std::ops::Range;
 
 use rune::{Block, ClipboardContent, InputCause, Key, KeyEvent, Mark, MarkRange, Tx};
 use serde_json::{Value, json};
-use t3_composer_menus::{Accepted, Action, SideChat};
-use t3_core::{App, ThreadRef, intent};
+use t3_composer_menus::{Accepted, Action, Kind, SideChat};
+use t3_core::{App, EnvironmentId, ThreadRef, intent};
 use t3_model_picker::StripUltrathink;
 use t3_prefs::client::{self, SendShortcut};
 use t3_prefs::keys;
@@ -73,13 +73,63 @@ pub(crate) fn changed(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     let text = draft.edit.text.to_string();
     let caret = draft.edit.range().1;
     saved::touch(app, thread);
+    prepare_worktree(app, thread);
     t3_model_picker::note_prompt(app, thread, &text);
     // Only a list that is about to show needs to know the thread.
-    if t3_composer_menus::detect(&text, caret).is_some() {
+    if t3_composer_menus::active_kind(app, thread).is_some()
+        || t3_composer_menus::detect(&text, caret).is_some()
+    {
         let context = menu_context(app, thread);
         t3_composer_menus::set_context(app, thread, context);
     }
     t3_composer_menus::update(app, tx, thread, &text, caret, true);
+}
+
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub(crate) struct Worktree {
+    environment: EnvironmentId,
+    cwd: String,
+    branch: String,
+    from_origin: bool,
+}
+
+fn prepare_worktree(app: &mut App, thread: &ThreadRef) {
+    let Some(draft) = t3_branch::draft(app, thread) else { return };
+    let environment = &thread.environment;
+    if draft.mode != t3_branch::Mode::Worktree
+        || draft.worktree_path.is_some()
+        || !capability(app, environment, "createWorktreeAhead")
+        || !t3_prefs::server::settings(app, environment).fast_worktree_checkout
+    {
+        return;
+    }
+    let store = app.get::<Store>();
+    let Some(branch) = draft.branch.as_ref().filter(|name| !name.is_empty()) else { return };
+    let Some(project) = store.project(environment, &draft.project) else { return };
+    if store.thread(thread).is_some() {
+        return;
+    }
+    let target = Worktree {
+        environment: environment.clone(),
+        cwd: project.workspace_root.clone(),
+        branch: branch.clone(),
+        from_origin: draft.start_from_origin,
+    };
+    // The server holds this call until launch claims the matching commit, disconnect or expiry.
+    // Only the next edit after it ends should prepare another checkout.
+    if app.get::<Composer>().preparing.contains(&target)
+        || !matches!(t3_branch::workspace(app, thread), Ok(t3_store::Workspace::Worktree { .. }))
+    {
+        return;
+    }
+    app.get_mut::<Composer>().preparing.insert(target.clone());
+    let input = json!({
+        "cwd": target.cwd, "refName": target.branch, "startFromOrigin": target.from_origin,
+        "path": null, "ahead": true,
+    });
+    app.call(environment, "vcs.createWorktree", input, move |app, _, _| {
+        app.get_mut::<Composer>().preparing.remove(&target);
+    });
 }
 
 fn menu_context(app: &App, thread: &ThreadRef) -> t3_composer_menus::Context {
@@ -110,15 +160,19 @@ fn menu_context(app: &App, thread: &ThreadRef) -> t3_composer_menus::Context {
 /// The editor changed its text by itself.
 pub(crate) fn edited(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
     if matches!(tx.input_cause(), Some(InputCause::Typed | InputCause::ImeCommit)) {
+        let mentioning = t3_composer_menus::active_kind(app, thread) == Some(Kind::Mention);
         let draft = app.get_mut::<Composer>().draft_mut(thread);
-        let rich = draft.is_rich();
-        typing::typed(&mut draft.edit, rich);
+        // Turning the first word into a chip would remove the @ before the search can continue.
+        if !mentioning || !draft.edit.text[..draft.edit.range().1].ends_with(char::is_whitespace) {
+            let rich = draft.is_rich();
+            typing::typed(&mut draft.edit, rich);
+        }
     }
     changed(app, tx, thread);
 }
 
 pub(crate) fn caret_moved(app: &mut App, tx: &mut Tx, thread: &ThreadRef) {
-    if t3_composer_menus::is_open(app, thread) {
+    if t3_composer_menus::active_kind(app, thread).is_some() {
         let edit = &app.get_mut::<Composer>().draft_mut(thread).edit;
         let (text, caret) = (edit.text.to_string(), edit.range().1);
         t3_composer_menus::update(app, tx, thread, &text, caret, false);
@@ -156,6 +210,9 @@ fn accepted(app: &mut App, tx: &mut Tx, Accepted { thread, edit }: &Accepted) {
         Some(Action::Fork) => send::fork(app, tx, thread),
         Some(Action::Clear) => app.get_mut::<Composer>().draft_mut(thread).fresh = true,
         Some(Action::UsageLimits) => limits::open(app, tx, thread),
+        Some(Action::Wrapped) => {
+            app.emit(tx, t3_core::intent::Navigate(t3_core::Route::Page("wrapped")))
+        }
         // Not offered: `Context::secret` is never set.
         Some(Action::Secret) => {}
     }

@@ -22,11 +22,8 @@ pub struct HtmlPage {
     heights: Vec<(f32, f32)>,
 }
 
-/// The page an item shows, once its tool has finished. None without a web view to show it in.
+/// The page an item shows, once its tool has finished.
 pub fn html_page(item: &Item) -> Option<HtmlPage> {
-    if !t3_web_view::supported() {
-        return None;
-    }
     let ItemBody::DynamicTool(DynamicTool { output: Some(output), .. }) = &item.body else {
         return None;
     };

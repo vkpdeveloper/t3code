@@ -4,7 +4,7 @@ use rune::Tx;
 use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId, Route, RpcError, ThreadRef, intent};
 use t3_prefs::{server, t};
-use t3_store::{Store, detach_session, quiet, set_workspace};
+use t3_store::{Store, restore_workspace, set_workspace};
 use t3_ui::{Toast, toast};
 
 use crate::draft::{Machine, Mode, edit};
@@ -59,15 +59,15 @@ pub(crate) fn shown_branch(app: &App, place: &Place) -> Option<String> {
     }
 }
 
-/// Lets go of holds whose folder has caught up. A hold for a folder the thread has not reached yet
-/// stays: the old folder never had the branch.
+/// A server move now precedes the checkout. Once Git answers, a different folder means
+/// another pick has already moved the thread on.
 pub(crate) fn prune_holds(app: &mut App) {
     let caught_up = |(thread, hold): &(&ThreadRef, &Hold)| {
         let Some(place) = Place::of(app, thread) else { return true };
         let status = checkout::status(app, place.environment(), &hold.cwd);
         !hold.pending
-            && place.cwd() == hold.cwd
-            && status.is_some_and(|status| status.branch != hold.replaces)
+            && (place.cwd() != hold.cwd
+                || status.is_some_and(|status| status.branch != hold.replaces))
     };
     let holds = app.get::<Branches>().holds.iter();
     let done: Vec<ThreadRef> = holds.filter(caught_up).map(|(thread, _)| thread.clone()).collect();
@@ -139,18 +139,23 @@ fn switch(app: &mut App, tx: &mut Tx, thread: &ThreadRef, item: &Ref, pick: u64)
         return toast(app, tx, Toast::warning(title));
     }
     let Some(target) = target(app, &place, item) else { return };
-    if target.reuse && !target.stays {
+    let selection = target.selection(place.server.is_some());
+    if selection == logic::Selection::Reuse {
         return apply(app, tx, thread, &item.name, target.worktree.as_deref());
     }
     let payload = json!({ "cwd": &target.cwd, "refName": &item.name });
     let name = logic::local_name(item).to_owned();
+    let previous = place
+        .server
+        .filter(|_| selection == logic::Selection::MoveThenSwitch)
+        .map(|row| (row.branch.clone(), row.worktree_path.clone()));
     let is_remote = item.is_remote;
     let read = move |reply: &Value, name: String| {
         let made = reply.get("refName").and_then(Value::as_str).filter(|_| is_remote);
         made.map_or(name, str::to_owned)
     };
     let failed = "Failed to switch ref.";
-    let change = Change { method: "vcs.switchRef", payload, name, target, pick, failed };
+    let change = Change { method: "vcs.switchRef", payload, name, target, pick, failed, previous };
     run(app, tx, thread, change, read);
 }
 
@@ -174,7 +179,8 @@ pub(crate) fn create_ref(app: &mut App, tx: &mut Tx, thread: &ThreadRef, typed: 
     state.picks.insert(thread.clone(), pick);
     let payload = json!({ "cwd": &target.cwd, "refName": &name, "switchRef": true });
     let failed = "Failed to create and switch ref.";
-    let change = Change { method: "vcs.createRef", payload, name, target, pick, failed };
+    let change =
+        Change { method: "vcs.createRef", payload, name, target, pick, failed, previous: None };
     run(app, tx, thread, change, |reply, name| {
         reply.get("refName").and_then(Value::as_str).map_or(name, str::to_owned)
     });
@@ -188,6 +194,7 @@ struct Change {
     target: logic::Target,
     pick: u64,
     failed: &'static str,
+    previous: Option<(Option<String>, Option<String>)>,
 }
 
 fn run(
@@ -197,7 +204,7 @@ fn run(
     change: Change,
     read: impl FnOnce(&Value, String) -> String + Send + 'static,
 ) {
-    let Change { method, payload, name, target, pick, failed } = change;
+    let Change { ref name, ref target, .. } = change;
     let status = checkout::status(app, &thread.environment, &target.cwd);
     let hold = Hold {
         branch: name.clone(),
@@ -207,6 +214,46 @@ fn run(
     };
     app.get_mut::<Branches>().holds.insert(thread.clone(), hold);
     tx.animated();
+    // Let the server refuse a move before touching a checkout other threads may share.
+    if change.previous.is_some() {
+        let picked = thread.clone();
+        let branch = name.clone();
+        let worktree = target.worktree.clone();
+        set_workspace(
+            app,
+            tx,
+            thread,
+            Some(&branch),
+            worktree.as_deref(),
+            move |app, tx, result| match result {
+                Ok(()) => checkout_ref(app, tx, &picked, change, read),
+                Err(error) => {
+                    app.get_mut::<Branches>().holds.remove(&picked);
+                    switch_error(app, tx, change.failed, error);
+                    tx.animated();
+                }
+            },
+        );
+    } else {
+        checkout_ref(app, tx, thread, change, read);
+    }
+}
+
+fn switch_error(app: &mut App, tx: &mut Tx, failed: &'static str, error: RpcError) {
+    if error != RpcError::Interrupted {
+        let title = t(app, failed, &[]);
+        toast(app, tx, Toast::error(title).description(logic::failure(&error)));
+    }
+}
+
+fn checkout_ref(
+    app: &mut App,
+    tx: &mut Tx,
+    thread: &ThreadRef,
+    change: Change,
+    read: impl FnOnce(&Value, String) -> String + Send + 'static,
+) {
+    let Change { method, payload, name, target, pick, failed, previous } = change;
     let picked = thread.clone();
     request(app, tx, &thread.environment, method, payload, move |app, tx, reply| {
         let thread = picked;
@@ -215,23 +262,46 @@ fn run(
         let held = app.get_mut::<Branches>().holds.remove(&thread);
         match reply {
             Ok(reply) => {
-                let branch = read(&reply, name);
+                let branch = read(&reply, name.clone());
                 // The draft was sent elsewhere meanwhile. A started thread stays with its folder.
                 let latest = app.get::<Branches>().picks.get(&thread) == Some(&pick);
                 if !latest && Place::of(app, &thread).is_none_or(|place| !place.started) {
                     return;
                 }
-                apply(app, tx, &thread, &branch, target.worktree.as_deref());
+                if previous.is_none() || branch != name {
+                    apply(app, tx, &thread, &branch, target.worktree.as_deref());
+                }
                 if let Some(held) = held {
                     let hold = Hold { branch, pending: false, ..held };
                     app.get_mut::<Branches>().holds.insert(thread, hold);
                     prune_holds(app);
                 }
             }
-            Err(RpcError::Interrupted) => {}
             Err(error) => {
-                let title = t(app, failed, &[]);
-                toast(app, tx, Toast::error(title).description(logic::failure(&error)));
+                switch_error(app, tx, failed, error);
+                if let Some((branch, worktree)) = previous {
+                    let expected = name.clone();
+                    let picked = thread.clone();
+                    restore_workspace(
+                        app,
+                        tx,
+                        &thread,
+                        branch.as_deref(),
+                        worktree.as_deref(),
+                        &name,
+                        move |app, tx, result| {
+                            if let Err(error) = result
+                                && app
+                                    .get::<Store>()
+                                    .thread(&picked)
+                                    .and_then(|row| row.branch.as_ref())
+                                    == Some(&expected)
+                            {
+                                switch_error(app, tx, failed, error);
+                            }
+                        },
+                    );
+                }
             }
         }
     });
@@ -241,7 +311,6 @@ fn run(
 fn apply(app: &mut App, tx: &mut Tx, thread: &ThreadRef, branch: &str, worktree: Option<&str>) {
     let Some(place) = Place::of(app, thread) else { return };
     let (started, on_server) = (place.started, place.server.is_some());
-    let moves = place.worktree != worktree;
     // An empty server thread without a choice of its own stays the server's.
     if !started && (!on_server || place.draft.is_some()) {
         edit(app, thread, |draft| {
@@ -252,21 +321,11 @@ fn apply(app: &mut App, tx: &mut Tx, thread: &ThreadRef, branch: &str, worktree:
         });
     }
     if on_server {
-        if moves {
-            // An agent process keeps the folder it was started in. The next message starts another.
-            let detail = app.get::<Store>().detail(thread);
-            let sessions = detail.into_iter().flat_map(|detail| &detail.provider_sessions);
-            let sessions: Vec<_> = sessions.map(|session| session.id.clone()).collect();
-            for session in sessions {
-                detach_session(app, tx, thread, &session, quiet);
-            }
-        }
         let target = thread.clone();
         set_workspace(app, tx, thread, Some(branch), worktree, move |app, tx, result| {
             if let Err(error) = result {
                 app.get_mut::<Branches>().holds.remove(&target);
-                let title = t(app, "Failed to switch ref.", &[]);
-                toast(app, tx, Toast::error(title).description(logic::failure(&error)));
+                switch_error(app, tx, "Failed to switch ref.", error);
             }
         });
     }

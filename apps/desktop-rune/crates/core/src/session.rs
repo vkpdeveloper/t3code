@@ -1,7 +1,12 @@
 //! Signing in to a T3 Code server: a one-time credential becomes an access token, and the token
 //! buys a short-lived ticket for each socket.
 
+use std::time::Duration;
+
 use serde_json::Value;
+
+// A network change can leave a blocking request behind after the connection has moved on.
+const REQUEST_LIMIT: Duration = Duration::from_secs(15);
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 
@@ -19,6 +24,9 @@ impl Session {
     pub fn sign_in(http_base: &str, credential: &str) -> Result<Self, Error> {
         let http_base = http_base.trim_end_matches('/').to_owned();
         let reply: Value = ureq::post(format!("{http_base}/oauth/token"))
+            .config()
+            .timeout_global(Some(REQUEST_LIMIT))
+            .build()
             .send_form([
                 ("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange"),
                 ("subject_token", credential),
@@ -38,6 +46,9 @@ impl Session {
         on_close: impl FnOnce(String) + Send + 'static,
     ) -> Result<t3_rpc::Client, Error> {
         let reply: Value = ureq::post(format!("{}/api/auth/websocket-ticket", self.http_base))
+            .config()
+            .timeout_global(Some(REQUEST_LIMIT))
+            .build()
             .header("authorization", format!("Bearer {}", self.access_token))
             .send_empty()?
             .body_mut()

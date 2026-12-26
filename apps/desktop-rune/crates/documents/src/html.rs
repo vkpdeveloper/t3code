@@ -42,6 +42,15 @@ impl Element {
         )
     }
 
+    pub fn remove_links(&mut self) {
+        self.attributes.retain(|(name, _)| name != "href");
+        for child in &mut self.children {
+            if let Node::Element(element) = child {
+                element.remove_links();
+            }
+        }
+    }
+
     fn elements(&self) -> impl Iterator<Item = &Element> {
         self.children.iter().filter_map(|child| match child {
             Node::Element(element) => Some(element),

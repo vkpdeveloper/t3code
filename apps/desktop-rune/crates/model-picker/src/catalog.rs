@@ -285,7 +285,7 @@ pub fn renamed<'s>(driver: &str, slug: &'s str) -> &'s str {
 fn fallback_model(driver: &str) -> &'static str {
     match driver {
         "claudeAgent" => "claude-opus-5-6",
-        "cursor" => "auto",
+        "cursor" | "githubCopilot" => "auto",
         "fx" | "kiro" | "muse" | "acpRegistry" | "pi" => "default",
         "opencode" => "openai/gpt-5",
         "antigravity" => "antigravity-default",

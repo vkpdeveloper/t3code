@@ -139,12 +139,14 @@ impl Runtime {
             progress
         } else if install.is_none() || checking {
             t!(app, "Checking {name}.", name = name)
+        } else if own && install.is_some_and(Install::has_update) {
+            t!(app, "Update available")
         } else if installed {
             t!(app, "Installed.")
         } else if custom && enabled {
-            t!(app, "The configured {name} binary is unavailable.", name = name)
+            t!(app, "The configured {name} command is unavailable.", name = name)
         } else if custom {
-            t!(app, "The configured {name} binary has not been checked.", name = name)
+            t!(app, "The configured {name} command has not been checked.", name = name)
         } else if let Some(total) = total {
             t!(app, "{size} MB download.", size = total.div_ceil(1_000_000))
         } else {
@@ -238,11 +240,10 @@ fn runtime_row(
         notes.push(small(t!(app, note, vendor = vendor)));
     }
     if custom {
-        let note = "Uses the custom binary path below. Installation keeps that path.";
+        let note = "Uses the custom command below.";
         notes.push(small(t!(app, note)));
     } else if !runtime.installed && setup_flag(provider, "canInstall") != Some(true) {
-        let note =
-            "Automatic installation unavailable. Set a binary path or use another environment.";
+        let note = "Automatic installation unavailable. Set a command or use another environment.";
         notes.push(small(t!(app, note)));
     }
     let message = install.filter(|_| !active).and_then(|install| install.message.clone());
@@ -289,7 +290,7 @@ fn runtime_row(
         .items_center()
         .children(remove)
         .children(main.map(|button| button.size(ButtonSize::Sm).build(app)));
-    let mut setting = SettingsRow::new(target.key("runtime"), t!(app, "Runtime"))
+    let mut setting = SettingsRow::new(target.key("runtime"), t!(app, "Program"))
         .description(t!(app, "Install and manage {name}.", name = name))
         .control(row().gap(12.0).items_center().child(status).child(buttons));
     if !notes.is_empty() {

@@ -60,7 +60,7 @@ fn find(app: &App, key: &str) -> Option<Entry> {
 pub fn act(app: &mut App, tx: &mut Tx, action: Action) {
     match action {
         Action::Hide => hide(app, tx),
-        Action::Quit => tx.quit(),
+        Action::Quit => tx.request_quit(),
         Action::Switch(key) => {
             if mic::busy(app, OWNER) {
                 mic::cancel(app);

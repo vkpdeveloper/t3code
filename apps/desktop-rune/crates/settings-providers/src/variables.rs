@@ -61,7 +61,7 @@ impl Variable {
             return None;
         }
         let typed = if self.sensitive { self.value.typed() } else { Typed::Unchanged };
-        if self.redacted && typed == Typed::Unchanged {
+        if self.redacted && self.sensitive && typed == Typed::Unchanged {
             return Some(json!({
                 "name": name, "value": "", "sensitive": self.sensitive, "valueRedacted": true
             }));
@@ -227,10 +227,17 @@ pub fn view(app: &App, target: &Target) -> El {
     let table_now = app.get::<Variables>().by_instance.get(target).unwrap_or(&empty);
     let lines: Vec<El> =
         table_now.rows.iter().map(|row| line(app, target, table_now, row)).collect();
-    let mut note = t!(app, "Sensitive values are stored separately and never returned to the app.");
+    let mut notes = Vec::new();
+    if !table_now.is_valid() {
+        notes.push(crate::fields::error_line(
+            app,
+            t!(app, "Changes to the other variables are saved once the marked one is fixed."),
+        ));
+    }
     if table_now.rows.iter().any(|row| row.redacted) {
-        let more = "Enter a new value to rename a saved one or make it plain text.";
-        note = format!("{note} {}", t!(app, more));
+        let note =
+            t!(app, "To rename a saved secret or make it plain text, enter its value again.");
+        notes.push(text(note).font(font::SMALL).color(c.text_muted).wrap());
     }
     let to = target.clone();
     let add = Button::new(t!(app, "Add variable"))
@@ -244,14 +251,16 @@ pub fn view(app: &App, target: &Target) -> El {
             table(app, &to).rows.push(Variable::read(id, &Value::Null));
             tx.focus(name_key(&to, id), true);
         });
-    let row = SettingsRow::new(target.key("variables"), t!(app, "Variables"))
-        .description(t!(app, "API keys, base URLs, and other per-instance CLI settings."))
+    let row = SettingsRow::new(target.key("variables"), t!(app, "Environment variables"))
+        .description(t!(
+            app,
+            "Set each time this provider starts, for example an API key or a base URL."
+        ))
         .control(add.build(app));
     if lines.is_empty() {
         return row.build(app);
     }
-    let note = text(note).font(font::SMALL).color(c.text_faint).wrap();
-    row.below(col().w_full().pt(4.0).gap(6.0).children(lines).child(note)).build(app)
+    row.below(col().w_full().pt(4.0).gap(6.0).children(lines).children(notes)).build(app)
 }
 
 fn name_key(target: &Target, id: u64) -> String {
@@ -262,17 +271,29 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
     let id = variable_now.id;
     let name = variable_now.name.text.trim();
     let twice = table_now.rows.iter().filter(|row| row.name.text.trim() == name).count() > 1;
-    let wrong = !name.is_empty() && (!is_name(name) || twice);
+    let problem = if name.is_empty() {
+        (variable_now.redacted
+            || !variable_now.plain.text.is_empty()
+            || !variable_now.value.is_empty())
+        .then_some("Not saved yet. Enter a name.")
+    } else if !is_name(name) {
+        Some("Use letters, digits and underscores. Start with a letter or underscore.")
+    } else if twice {
+        Some("Another variable has this name.")
+    } else {
+        None
+    };
     let done: Done = {
         let target = target.clone();
         Rc::new(move |app, tx| save(app, tx, &target))
     };
     let (on_return, on_leave, to) = (done.clone(), done.clone(), target.clone());
+    let stored = variable_now.redacted && variable_now.value.typed() == Typed::Unchanged;
     let name_field = input(&variable_now.name, t!(app, "Variable name"), FieldSize::Sm)
         .placeholder("VARIABLE_NAME")
         .text_style(font::MONO)
-        .invalid(wrong && !variable_now.name.focused)
-        .disabled(variable_now.redacted)
+        .invalid(problem.is_some() && !variable_now.name.focused)
+        .disabled(stored)
         .on_edit(move |app: &mut App| &mut variable(app, &to, id).name)
         .on_submit(move |app: &mut App, tx: &mut Tx| on_return(app, tx))
         .on_blur(move |app: &mut App, tx: &mut Tx| on_leave(app, tx))
@@ -306,9 +327,12 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
     };
 
     let (mark, tip) = if variable_now.sensitive {
-        (Icon::Lock, t!(app, "Sensitive, stored separately"))
+        (Icon::Lock, t!(app, "Secret. Click to make it plain text that stays visible."))
     } else {
-        (Icon::LockOpen, t!(app, "Plain text"))
+        (
+            Icon::LockOpen,
+            t!(app, "Plain text. Click to make it a secret that is hidden once saved."),
+        )
     };
     let (to, after) = (target.clone(), done.clone());
     let lock = Button::icon(mark, tip.clone())
@@ -316,7 +340,7 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
         .size(ButtonSize::Sm)
         .tooltip(tip)
         // The app does not have the value, so it cannot turn it into plain text.
-        .disabled(variable_now.redacted)
+        .disabled(stored || variable_now.value.value().is_object())
         .on_press(move |app, tx| {
             let row = variable(app, &to, id);
             row.sensitive = !row.sensitive;
@@ -324,6 +348,7 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
                 row.value = SecretEdit::typing(&row.plain.text);
             } else if let Typed::Value(Value::String(value)) = row.value.typed() {
                 row.plain = TextEdit::new(value);
+                row.redacted = false;
             }
             after(app, tx);
         });
@@ -335,16 +360,24 @@ fn line(app: &App, target: &Target, table_now: &Table, variable_now: &Variable) 
             table(app, &to).rows.retain(|row| row.id != id);
             save(app, tx, &to);
         });
-    let line = row()
-        .key(target.key(&format!("variable-{id}")))
-        .w_full()
-        .gap(6.0)
-        .items_start()
-        .child(col().grow(2.0).w(0.0).child(name_field))
-        .child(col().grow(3.0).w(0.0).child(value_field))
-        .child(lock.build(app))
-        .child(remove.build(app));
-    motion::list_item(line, 0)
+    let key = target.key(&format!("variable-{id}"));
+    let narrow = rune::memo::layout_size(&key).is_some_and(|size| size[0] < 400.0);
+    let controls = row().w_full().gap(6.0).items_start();
+    let fields = if narrow {
+        let controls = controls
+            .child(col().grow(1.0).w(0.0).child(name_field))
+            .child(lock.build(app))
+            .child(remove.build(app));
+        col().w_full().gap(4.0).child(controls).child(value_field)
+    } else {
+        controls
+            .child(col().grow(2.0).w(0.0).child(name_field))
+            .child(col().grow(3.0).w(0.0).child(value_field))
+            .child(lock.build(app))
+            .child(remove.build(app))
+    };
+    let error = problem.map(|why| crate::fields::error_line(app, t!(app, why)));
+    motion::list_item(col().key(key).w_full().gap(4.0).child(fields).children(error), 0)
 }
 
 #[cfg(test)]

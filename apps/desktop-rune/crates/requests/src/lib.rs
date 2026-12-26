@@ -20,6 +20,8 @@ use t3_ui::{motion, separator};
 
 use state::Requests;
 
+pub use approval_text::spelled_out;
+
 pub fn register(app: &mut App) {
     app.insert(Requests::default());
     app.on::<ShellChanged>(|app, _, changed| state::shell_changed(app, &changed.0));

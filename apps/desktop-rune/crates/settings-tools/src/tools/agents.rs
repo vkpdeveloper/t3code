@@ -69,8 +69,13 @@ pub fn section(app: &App, environment: &str) -> El {
     let unlisted: Vec<&String> =
         off.filter(|name| filter.is_none() && servers.iter().all(|s| s.name != **name)).collect();
     if shown.is_empty() && unlisted.is_empty() {
-        let none =
-            "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config.";
+        let copilot =
+            server::providers(app, environment).iter().any(|it| it.driver == "githubCopilot");
+        let none = if copilot {
+            "None of Claude, Codex, Grok Build, GitHub Copilot, Kiro, Antigravity or fx names one in its config."
+        } else {
+            "None of Claude, Codex, Grok Build, Kiro, Antigravity or fx names one in its config."
+        };
         let row = line("agents-none", "No MCP servers found").description(t(app, none, &[]));
         return section.row(row.build(app)).build(app);
     }

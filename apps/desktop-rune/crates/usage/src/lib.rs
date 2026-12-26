@@ -30,7 +30,15 @@ mod tests;
 mod window;
 mod wire;
 
+pub use merge::{Identity, Reported, owned_costs};
 pub use meter_view::{limit_bars, limit_meter, open_limits};
+pub use state::AccessPrompt;
+pub use wire::{CONTRACT, CONTRACT_SINCE, Provider, SourceStatus, Summary};
+
+pub fn ask_access(app: &mut App, tx: &mut rune::Tx, prompts: Vec<AccessPrompt>) {
+    app.get_mut::<state::Usage>().asked = prompts;
+    t3_ui::open(app, tx, "usage-access");
+}
 
 pub fn register(app: &mut App) {
     state::register(app);

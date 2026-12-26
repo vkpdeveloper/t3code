@@ -97,6 +97,7 @@ pub fn presets(driver: &str) -> &'static [Preset] {
         "claudeAgent" => {
             const { &[pick("effort", "Reasoning", CLAUDE_EFFORT, "high"), FAST, THINKING] }
         }
+        "githubCopilot" => const { &[pick("reasoningEffort", "Reasoning", EFFORT, "medium")] },
         "cursor" => const { &[pick("reasoning", "Reasoning", EFFORT, "medium"), FAST, THINKING] },
         "pi" => const { &[pick("thinking", "Thinking", PI_THINKING, "medium")] },
         "opencode" => {
@@ -128,6 +129,7 @@ pub fn placeholder(driver: &str) -> &'static str {
     match driver {
         "codex" => "gpt-6.7-codex-ultra-preview",
         "claudeAgent" => "claude-sonnet-5",
+        "githubCopilot" => "claude-sonnet-5.6",
         "cursor" => "claude-sonnet-4-6",
         "opencode" => "openai/gpt-5",
         "pi" => "anthropic/claude-sonnet-5",

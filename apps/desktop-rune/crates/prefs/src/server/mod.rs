@@ -38,6 +38,14 @@ pub struct ServerSettingsChanged {
     pub environment: EnvironmentId,
 }
 
+/// The result of the last queued edit to one provider.
+#[derive(Clone, Debug)]
+pub struct ProviderSave {
+    pub environment: EnvironmentId,
+    pub instance: String,
+    pub saved: bool,
+}
+
 /// [`providers`] of this environment differ.
 #[derive(Clone, Debug)]
 pub struct ProvidersChanged {
@@ -154,6 +162,13 @@ pub fn config<'a>(app: &'a App, environment: &str) -> Option<&'a Map<String, Val
     server(app, environment).filter(|server| server.loaded).map(|server| &server.config)
 }
 
+/// Whether a machine has a folder for threads without a project.
+pub fn has_scratch(app: &App, environment: &str) -> bool {
+    config(app, environment)
+        .and_then(|config| config.get("scratchWorkspaceRoot"))
+        .is_some_and(Value::is_string)
+}
+
 /// Whether a project is the folder for threads without a project.
 pub fn is_scratch(app: &App, environment: &str, workspace_root: &str) -> bool {
     let plain = |path: &str| path.trim_end_matches(['/', '\\']).to_owned();
@@ -166,6 +181,21 @@ pub fn capability(app: &App, environment: &str, name: &str) -> bool {
     config(app, environment).is_some_and(|config| {
         config.get("environment").is_some_and(|e| e["capabilities"][name] == true)
     })
+}
+
+pub fn any_capability(app: &App, name: &str) -> bool {
+    app.environments.keys().any(|id| capability(app, id, name))
+}
+
+/// Whether the server has a setting at all. T3 Code's own server lacks some that ours has, such as
+/// `botsEnabled`, and with them everything they turn on.
+pub fn has_setting(app: &App, environment: &str, key: &str) -> bool {
+    server(app, environment).is_some_and(|server| server.confirmed.contains_key(key))
+}
+
+/// Whether any connected server has a setting.
+pub fn any_has_setting(app: &App, key: &str) -> bool {
+    app.environments.keys().any(|environment| has_setting(app, environment, key))
 }
 
 pub(crate) fn bindings(app: &App, environment: &str) -> Option<Arc<[Binding]>> {
@@ -389,7 +419,17 @@ fn settle(
     if server.unsent.front().is_none_or(|patch| patch.id != id) {
         return;
     }
-    server.unsent.pop_front();
+    let instance = server
+        .unsent
+        .pop_front()
+        .and_then(|patch| patch.instance)
+        .and_then(|mutation| mutation["instanceId"].as_str().map(str::to_owned))
+        .filter(|id| {
+            !server
+                .unsent
+                .iter()
+                .any(|patch| patch.instance.as_ref().is_some_and(|next| next["instanceId"] == *id))
+        });
     let failed = match result {
         Ok(Value::Object(settings)) => {
             server.confirmed = settings;
@@ -400,6 +440,12 @@ fn settle(
     };
     server.show();
     send_next(app, &environment);
+    if let Some(instance) = instance {
+        app.emit(
+            tx,
+            ProviderSave { environment: environment.clone(), instance, saved: failed.is_none() },
+        );
+    }
     app.emit(tx, ServerSettingsChanged { environment });
     if let Some(message) = failed {
         app.emit(tx, SaveFailed { message });

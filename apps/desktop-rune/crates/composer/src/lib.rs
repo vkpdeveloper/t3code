@@ -35,6 +35,7 @@ use t3_core::{App, EnvironmentId, Route, Slot, ThreadRef, intent};
 use t3_prefs::client;
 
 use draft::Draft;
+pub use saved::save_all as save_drafts;
 pub use unsent::{Unsent, discard_unsent, unsent};
 pub use view::{drop_target, embedded};
 
@@ -45,6 +46,7 @@ pub(crate) struct Composer {
     pub aside: HashMap<ThreadRef, queued::Aside>,
     /// New threads being written, one per project and group. The home page shows the first.
     pub homes: Vec<home::Home>,
+    pub preparing: HashSet<input::Worktree>,
     pub stops: HashMap<ThreadRef, stop::Stop>,
     /// Sends that wait for their attachments.
     pub held: HashMap<ThreadRef, send::How>,

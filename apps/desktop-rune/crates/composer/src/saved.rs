@@ -70,7 +70,7 @@ pub(crate) fn forget(app: &mut App, thread: &ThreadRef) {
     ui_state::remove(app, &key(thread));
 }
 
-pub(crate) fn save_all(app: &mut App) {
+pub fn save_all(app: &mut App) {
     let unsaved = app.get::<Composer>().drafts.iter().filter(|(_, draft)| draft.unsaved);
     let threads: Vec<ThreadRef> = unsaved.map(|(thread, _)| thread.clone()).collect();
     for thread in threads {

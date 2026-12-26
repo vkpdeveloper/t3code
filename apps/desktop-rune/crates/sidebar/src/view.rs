@@ -36,9 +36,9 @@ pub fn sidebar(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .clip_x()
-        .child(header(app, cx))
+        .child(header(app, cx).key("sidebar-header"))
         .child(body(app))
-        .child(footer(app, cx));
+        .child(footer(app, cx).key("sidebar-footer"));
     let content = crate::drop_files::sidebar(app, content);
     frame::view(app, cx, content, ghost(app))
 }

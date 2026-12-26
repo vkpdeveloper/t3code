@@ -194,7 +194,7 @@ pub fn view(app: &App, target: &Target, row_now: &Row, provider: Option<&ServerP
         .child(toolbar(app, target, now, &lists, &listing, takes_custom))
         .child(list(app, target, row_now.driver(), listing, &lists))
         .children(takes_custom.then(|| adding(app, target, now, row_now.driver())).flatten());
-    let note = text(t!(app, "Model preferences and custom models are saved on the selected environment and shared across connected devices."))
+    let note = text(t!(app, "Turn a model off to hide it from the model picker."))
         .font(font::SMALL)
         .color(app.colors.text_muted)
         .wrap();
@@ -231,7 +231,7 @@ fn toolbar(
     let all_hidden = built_in.iter().all(|slug| lists.hidden.contains(slug));
     let all = (!built_in.is_empty()).then(|| {
         let to = target.clone();
-        let label = if all_hidden { t!(app, "Enable all") } else { t!(app, "Disable all") };
+        let label = if all_hidden { t!(app, "Show all") } else { t!(app, "Hide all") };
         Button::new(label)
             .key(target.key("models-all"))
             .size(ButtonSize::Xs)
@@ -294,7 +294,7 @@ fn list(app: &App, target: &Target, driver: &str, listing: Listing, lists: &List
         let words = if listing.filtering {
             t!(app, "No models match.")
         } else {
-            t!(app, "No models reported for this provider yet.")
+            t!(app, "No models yet. They appear here once this provider is set up.")
         };
         return el().py(6.0).child(text(words).font(font::SMALL).color(c.text_muted));
     }

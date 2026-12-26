@@ -2,7 +2,7 @@
 
 use rune::{Cx, El, Transition, Tx, col, el, row};
 use t3_core::App;
-use t3_prefs::{server, t};
+use t3_prefs::t;
 use t3_ui::{Button, Empty, busy, motion};
 
 use crate::data::{self, bot, bots, state};
@@ -50,10 +50,7 @@ fn nothing(app: &App) -> El {
     let middle = el().key("nothing").grow(1.0).min_w(0.0).h_full().center().items_center();
     let bots = bots(app);
     let waiting = bots.machines.is_empty()
-        && !app
-            .environments
-            .keys()
-            .any(|it| server::is_loaded(app, it) && !server::settings(app, it).bots_enabled);
+        && !app.environments.keys().any(|it| dialogs::machines::is_off(app, it));
     if waiting || data::all(app).next().is_some() {
         return middle;
     }

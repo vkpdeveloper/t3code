@@ -5,8 +5,10 @@ use std::time::Duration;
 use rune::Tx;
 use rune_notify::{Click, Notification};
 use serde_json::{Map, Value};
+use t3_bots::notices;
 use t3_core::intent::{InsertText, Navigate};
 use t3_core::{App, Route, RpcError, ThreadRef};
+use t3_desktop::{is_focused, raise, shows_as_written};
 use t3_prefs::{t, t_in};
 use t3_store::{
     Answers, ApprovalOption, ApprovalRequest, Decision, Id, ItemBody, NewMessage, RequestKind,
@@ -16,7 +18,6 @@ use t3_store::{
 use t3_ui::{Toast, toast};
 
 use super::{Notices, present};
-use crate::window::Window;
 
 /// How long the notification waits to learn what the thread asks.
 const PATIENCE: Duration = Duration::from_secs(3);
@@ -25,6 +26,8 @@ const MOST: usize = 140;
 
 const DECLINE: &str = "decline";
 const REPLY: &str = "reply";
+const NOT_NOW: &str = "not-now";
+const RETRY: &str = "retry";
 
 /// What a notification lets the user answer.
 #[derive(Debug, PartialEq)]
@@ -42,14 +45,31 @@ pub(super) enum Ask {
         question: Id,
         what: String,
     },
+    /// Something a bot will only do once the user says so.
+    Card {
+        bot: Id,
+        card: Id,
+    },
+    /// A run of a bot that failed.
+    Retry {
+        bot: Id,
+        run: Id,
+    },
 }
 
 impl Ask {
+    pub fn request(&self) -> Option<&Id> {
+        match self {
+            Self::Approval { request, .. } | Self::Question { request, .. } => Some(request),
+            _ => None,
+        }
+    }
+
     pub fn body(&self, app: &App, thread: String) -> String {
         match self {
             Self::Approval { kind, what, .. } => format!("{thread}\n{}: {what}", t(app, kind, &[])),
             Self::Question { what, .. } => format!("{thread}\n{what}"),
-            Self::Nothing | Self::Message => thread,
+            _ => thread,
         }
     }
 
@@ -65,6 +85,16 @@ impl Ask {
                     .action("review", t(app, "Review", &[]))
                     .action(DECLINE, verb("Decline"))
             }
+            Self::Card { bot, card } => note
+                .info("bot", &**bot)
+                .info("card", &**card)
+                .action("review", t(app, "Review", &[]))
+                .action(NOT_NOW, t(app, "Not now", &[])),
+            Self::Retry { bot, run } => reply(
+                note.info("bot", &**bot)
+                    .info("run", &**run)
+                    .action(RETRY, t(app, "Run again", &[])),
+            ),
             Self::Question { request, question, .. } => {
                 reply(note.info("request", &**request).info("question", &**question))
             }
@@ -72,25 +102,40 @@ impl Ask {
     }
 }
 
-/// A notification that waits for what its thread asks.
-pub(super) struct Waiting {
+/// A system notification without what it lets the user answer.
+pub(super) struct Banner {
     pub thread: ThreadRef,
-    pub request: Id,
     pub title: String,
     pub body: String,
     pub visited: Option<Timestamp>,
+    /// The pet of the bot it is from.
+    pub pet: Option<Id>,
+}
+
+/// A notification that waits for what its thread asks.
+pub(super) struct Waiting {
+    pub banner: Banner,
+    pub request: Id,
+    /// What to say of the request when it cannot be answered from here.
+    pub detail: Option<String>,
     pub ticket: u64,
 }
 
 /// Posts once the thread told what it asks, or after a moment without buttons.
 pub(super) fn post_when_known(app: &mut App, mut waiting: Waiting) {
-    let thread = waiting.thread.clone();
+    let thread = waiting.banner.thread.clone();
     open_thread(app, &thread);
     let notices = app.get_mut::<Notices>();
+    // A session and the bot that watches it can both tell of one request.
+    let same = notices.waiting.iter().position(|other| other.request == waiting.request);
+    let earlier = same.map(|at| notices.waiting.remove(at).banner.thread);
     notices.tickets += 1;
     waiting.ticket = notices.tickets;
     let ticket = waiting.ticket;
     notices.waiting.push(waiting);
+    if let Some(earlier) = earlier {
+        close_thread(app, &earlier);
+    }
     known(app, &thread);
     let Some(handle) = app.handle.clone() else { return };
     let _ = rune::task::spawn_after("notification-ask", PATIENCE, move || {
@@ -107,7 +152,8 @@ pub(super) fn known(app: &mut App, thread: &ThreadRef) {
         return;
     }
     let Some(detail) = app.get::<Store>().detail(thread) else { return };
-    let asks = app.get::<Notices>().waiting.iter().filter(|waiting| waiting.thread == *thread);
+    let asks =
+        app.get::<Notices>().waiting.iter().filter(|waiting| waiting.banner.thread == *thread);
     let asks = asks.filter_map(|waiting| Some((waiting.ticket, ask(detail, &waiting.request)?)));
     for (ticket, ask) in asks.collect::<Vec<_>>() {
         let mut ask = Some(ask);
@@ -119,11 +165,14 @@ fn finish(app: &mut App, mut ask: impl FnMut(&Waiting) -> Option<Ask>) {
     let all = &mut app.get_mut::<Notices>().waiting;
     let found = all.iter().enumerate().find_map(|(at, waiting)| Some((at, ask(waiting)?)));
     let Some((at, ask)) = found else { return };
-    let waiting = all.remove(at);
-    close_thread(app, &waiting.thread);
-    let open = is_open(app, &waiting.thread, &waiting.request);
-    if open && !app.get::<Window>().focused {
-        present::post(app, &waiting.thread, &waiting.title, waiting.body, waiting.visited, &ask);
+    let Waiting { mut banner, request, detail, .. } = all.remove(at);
+    close_thread(app, &banner.thread);
+    let open = is_open(app, &banner.thread, &request);
+    if open && !is_focused(app) {
+        if let (Ask::Nothing, Some(detail)) = (&ask, detail) {
+            banner.body = format!("{}\n{detail}", banner.body);
+        }
+        present::post(app, banner, &ask);
     }
 }
 
@@ -183,7 +232,7 @@ fn approval(request: &ApprovalRequest) -> Option<(&'static str, String)> {
     }
     let prompt = request.prompt.as_deref().filter(|prompt| !prompt.trim().is_empty())?;
     let reason = request.reason.as_deref().filter(|reason| !reason.trim().is_empty());
-    let shows = |line: &str| !line.contains('\n') && crate::links::shows_as_written(line);
+    let shows = |line: &str| !line.contains('\n') && shows_as_written(line);
     if !shows(prompt) || !reason.is_none_or(shows) {
         return None;
     }
@@ -208,6 +257,8 @@ pub(super) enum Answer {
     Decline(Id),
     Question { request: Id, question: Id, words: String },
     Message(String),
+    NotNow { bot: Id, card: Id },
+    Retry { bot: Id, run: Id },
 }
 
 impl Answer {
@@ -216,6 +267,14 @@ impl Answer {
         let request = || click.get("request").map(Id::from);
         match click.action()? {
             DECLINE => Some(Self::Decline(request()?)),
+            NOT_NOW => {
+                let (bot, card) = (click.get("bot")?.into(), click.get("card")?.into());
+                Some(Self::NotNow { bot, card })
+            }
+            RETRY => {
+                let (bot, run) = (click.get("bot")?.into(), click.get("run")?.into());
+                Some(Self::Retry { bot, run })
+            }
             REPLY => {
                 let words = click.input(REPLY)?.trim();
                 let words = (!words.is_empty()).then(|| words.to_owned())?;
@@ -245,6 +304,13 @@ impl Answer {
                 let answers = Answers { answers, ..Answers::default() };
                 answer_questions(app, tx, thread, &request, answers, done);
             }
+            Self::NotNow { bot, card } => {
+                notices::decline_card(app, &thread.environment, bot, card);
+            }
+            Self::Retry { bot, run } => notices::run_again(app, &thread.environment, bot, run),
+            Self::Message(words) if t3_bots::is_bot_thread(app, thread) => {
+                notices::say(app, tx, thread, words);
+            }
             Self::Message(words) => {
                 let done = report(thread, "Failed to send message.", Some(words.clone()));
                 send_message(app, tx, thread, NewMessage::text(words), done);
@@ -264,7 +330,7 @@ fn report(
         if result.is_ok() {
             return;
         }
-        crate::raise(app);
+        raise(app);
         app.emit(tx, Navigate(Route::Thread(thread.clone())));
         if let Some(text) = words {
             app.emit(tx, InsertText { thread, text });

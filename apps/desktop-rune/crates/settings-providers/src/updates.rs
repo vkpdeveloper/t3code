@@ -37,10 +37,16 @@ pub fn refresh(app: &mut App, env: &EnvironmentId) {
     }
     let asked = env.clone();
     let payload = json!({ "refreshModels": true, "reloadSecrets": true });
-    app.call(env, "server.refreshProviders", payload, move |app, _, reply| {
+    app.call(env, "server.refreshProviders", payload, move |app, tx, reply| {
         let updates = app.get_mut::<Updates>();
         updates.refreshing.remove(&asked);
-        if reply.is_ok() {
+        if let Err(error) = reply {
+            toast(
+                app,
+                tx,
+                Toast::error(t!(app, "Could not refresh providers")).description(error.to_string()),
+            );
+        } else {
             updates.refreshed.insert(asked, now_ms());
         }
     });
@@ -62,7 +68,7 @@ pub fn refresh_button(app: &App, env: &EnvironmentId) -> El {
     let refreshing = app.get::<Updates>().refreshing.contains(env);
     let tip = t!(app, "Refresh provider status");
     let label = if refreshing {
-        t!(app, "Refreshing providers")
+        t!(app, "Checking…")
     } else if let Some(at) = checked_at(app, env) {
         t!(app, "Checked {time}", time = tr(app).ago(at, now_ms()))
     } else {

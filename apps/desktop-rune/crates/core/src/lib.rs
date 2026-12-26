@@ -57,7 +57,7 @@ pub enum Route {
 impl Route {
     /// Whether it opens over the page the person is on, instead of taking its place.
     pub fn is_modal(&self) -> bool {
-        matches!(self, Route::Settings(_) | Route::Page("usage"))
+        matches!(self, Route::Settings(_) | Route::Page("usage" | "wrapped"))
     }
 }
 

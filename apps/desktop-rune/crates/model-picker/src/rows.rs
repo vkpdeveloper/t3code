@@ -33,6 +33,7 @@ pub struct ModelRow {
     provider: String,
     mark: Mark,
     service: Option<String>,
+    notice: Option<String>,
     is_legacy: bool,
     is_new: bool,
     is_unavailable: bool,
@@ -122,6 +123,7 @@ fn models<'a>(subject: &Subject<'a>, entry: &'a Entry<'a>) -> Vec<ModelRow> {
             provider: entry.name.clone(),
             mark: mark.clone(),
             service: model.it.sub_provider.clone(),
+            notice: model.it.rest.get("notice").and_then(|v| v.as_str()).map(str::to_owned),
             is_legacy: model.it.is_legacy,
             is_new: model.is_new(),
             is_unavailable: model.is_unavailable,
@@ -318,10 +320,16 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
                 t_in(app, "badge on a model that cannot be selected", "Unavailable", &[]),
             )
         }));
+    let label = if let Some(notice) = &it.notice {
+        let note = text(notice.clone()).font(font::SMALL).color(c.text_muted).wrap_anywhere();
+        col().grow(1.0).w(0.0).py(6.0).gap(3.0).child(label.w_full()).child(note)
+    } else {
+        label
+    };
     let key = it.key.clone();
     let line = row()
         .w_full()
-        .h(32.0)
+        .min_h(32.0)
         .px(8.0)
         .gap(8.0)
         .items_center()
@@ -337,7 +345,7 @@ fn model_row(app: &App, it: &ModelRow, is_at: bool) -> El {
             let more = tx.mods().shift;
             picker::press(app, tx, &key, more)
         });
-    el().w_full().h(PITCH).child(fill(app, line, is_at))
+    el().w_full().pb(2.0).child(fill(app, line, is_at))
 }
 
 fn star(app: &App, it: &ModelRow, is_at: bool) -> El {

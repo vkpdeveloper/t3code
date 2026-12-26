@@ -47,6 +47,8 @@ struct Cloning {
     folder: String,
     lists_files: bool,
     searches_files: bool,
+    /// Both servers carry exact bytes. Otherwise only text files copy.
+    exact: bool,
     /// None until the server has looked.
     files: Option<Result<Listing, String>>,
     /// None until the first list has come.
@@ -153,6 +155,7 @@ pub fn start(app: &mut App, tx: &mut Tx, thread: &ThreadRef, to: &EnvironmentId,
     let from = &thread.environment;
     let lists_files = server::capability(app, from, "ignoredFileListing");
     let searches_files = lists_files && server::capability(app, from, "ignoredFileSearch");
+    let exact = [from, to].iter().all(|it| server::capability(app, it, "base64FileTransfer"));
     clones(app).opened += 1;
     let id = clones(app).opened;
     let follow = app.subscribe(to, "subscribeProjectClones", json!({}), move |app, tx, event| {
@@ -179,6 +182,7 @@ pub fn start(app: &mut App, tx: &mut Tx, thread: &ThreadRef, to: &EnvironmentId,
         folder: String::new(),
         lists_files,
         searches_files,
+        exact,
         files: None,
         picked: None,
         clones: Vec::new(),
@@ -267,12 +271,16 @@ fn submit(app: &mut App, tx: &mut Tx) {
         return launch(app, id);
     }
     let (from, cwd) = (it.thread.environment.clone(), it.project.workspace_root.clone());
-    let count = paths.len();
+    let (count, exact) = (paths.len(), it.exact);
     for path in paths {
-        let payload = json!({ "cwd": cwd, "relativePath": path });
+        let mut payload = json!({ "cwd": cwd, "relativePath": path });
+        if exact {
+            payload["encoding"] = json!("base64");
+        }
         app.call(&from, "projects.readFile", payload, move |app, _, answer| {
             let contents = match answer {
                 Ok(file) if file["truncated"] == true => Err(t!(app, "Too large to copy.")),
+                Ok(file) if exact => Ok(file["contents"].as_str().unwrap_or_default().to_owned()),
                 Ok(file) => Ok(whole(&file)),
                 Err(error) => Err(error.to_string()),
             };
@@ -362,7 +370,7 @@ fn check(app: &mut App, tx: &mut Tx, id: u64) {
 fn copy(app: &mut App, tx: &mut Tx, id: u64) {
     let Some(it) = cloning(app, id) else { return };
     let Some(Started { project, cwd, .. }) = it.started.take() else { return };
-    let below = it.below();
+    let (below, exact) = (it.below(), it.exact);
     let to = it.to.clone();
     let mut files = Vec::new();
     for file in std::mem::take(&mut it.copies) {
@@ -376,17 +384,38 @@ fn copy(app: &mut App, tx: &mut Tx, id: u64) {
         return finish(app, tx, id, &project);
     }
     for (path, contents) in files {
-        let at = if below.is_empty() { path.clone() } else { format!("{below}/{path}") };
-        let payload = json!({ "cwd": cwd, "relativePath": at, "contents": contents });
+        let mut payload = json!({ "cwd": cwd, "relativePath": path, "contents": contents });
+        if exact {
+            payload["encoding"] = json!("base64");
+        }
         let project = project.clone();
+        if below.is_empty() {
+            app.call(&to, "projects.writeFile", payload, move |app, tx, answer| {
+                written(app, tx, id, &project, &path, answer.err().map(|why| why.to_string()));
+            });
+            continue;
+        }
+        // The server only writes below a registered project's folder. That is the repository's root
+        // when the clone lacks the folder this project is in.
+        let mut at_root = payload.clone();
+        at_root["relativePath"] = json!(format!("{below}/{path}"));
+        payload["cwd"] = json!(format!("{cwd}/{below}"));
+        let to_root = to.clone();
         app.call(&to, "projects.writeFile", payload, move |app, tx, answer| {
-            let Some(it) = cloning(app, id) else { return };
-            it.left -= 1;
-            it.lost.extend(answer.err().map(|why| format!("{path}: {why}")));
-            if it.left == 0 {
-                finish(app, tx, id, &project);
-            }
+            let Err(why) = answer else { return written(app, tx, id, &project, &path, None) };
+            app.call(&to_root, "projects.writeFile", at_root, move |app, tx, answer| {
+                written(app, tx, id, &project, &path, answer.err().map(|_| why.to_string()));
+            });
         });
+    }
+}
+
+fn written(app: &mut App, tx: &mut Tx, id: u64, project: &Id, path: &str, error: Option<String>) {
+    let Some(it) = cloning(app, id) else { return };
+    it.left -= 1;
+    it.lost.extend(error.map(|why| format!("{path}: {why}")));
+    if it.left == 0 {
+        finish(app, tx, id, project);
     }
 }
 

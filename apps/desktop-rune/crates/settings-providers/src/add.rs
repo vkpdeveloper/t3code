@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use rune::{TextEdit, Tx};
 use serde_json::{Value, json};
 use t3_core::{App, EnvironmentId};
-use t3_prefs::t;
+use t3_prefs::{server, t};
 use t3_ui::{Toast, close, toast};
 
-use crate::catalog::{ACP_REGISTRY, DRIVERS, Driver, find};
+use crate::catalog::{ACP_REGISTRY, COPILOT, DRIVERS, Driver, find};
 use crate::form::Config;
 use crate::instances::{IdProblem, Target, id_problem, new_id, taken_ids};
 use crate::page;
@@ -35,7 +35,7 @@ pub struct Draft {
     pub agent: Option<Agent>,
     /// The agent is typed in instead of picked from the registry.
     pub manual: bool,
-    pub more: bool,
+    pub advanced: bool,
     /// Problems are shown once someone has tried to go on.
     pub tried: bool,
     pub saving: bool,
@@ -52,18 +52,27 @@ pub struct Identity {
     pub colour: Option<String>,
 }
 
-/// What an administrator's policy lets this environment add.
+/// What the environment can run and an administrator's policy lets it add.
 pub fn drivers(app: &App, env: &str) -> Vec<&'static Driver> {
-    DRIVERS.iter().filter(|driver| policy::enable_denial(app, env, driver.id).is_none()).collect()
+    let knows = |id: &str| server::providers(app, env).iter().any(|it| it.driver == id);
+    let mut offered: Vec<_> = DRIVERS
+        .iter()
+        .filter(|driver| driver.id != COPILOT || knows(COPILOT))
+        .filter(|driver| policy::enable_denial(app, env, driver.id).is_none())
+        .collect();
+    offered.sort_by_key(|driver| !driver.featured);
+    offered
 }
 
 pub fn open(app: &mut App, tx: &mut Tx, env: &EnvironmentId) {
     let all = drivers(app, env);
-    let named = |featured: bool| {
-        let mut named = all.iter().filter(move |driver| driver.id != ACP_REGISTRY);
-        named.find(|driver| driver.featured == featured).copied()
-    };
-    let first = named(true).or_else(|| named(false)).or_else(|| all.first().copied());
+    let rows = crate::instances::rows(app, env);
+    let mut named = all.iter().copied().filter(|driver| driver.id != ACP_REGISTRY);
+    let first = named
+        .clone()
+        .find(|d| !rows.iter().any(|row| row.driver() == d.id))
+        .or_else(|| named.next())
+        .or_else(|| all.first().copied());
     let Some(driver) = first else { return };
     let state = app.get_mut::<Adding>();
     state.opened += 1;
@@ -76,7 +85,7 @@ pub fn open(app: &mut App, tx: &mut Tx, env: &EnvironmentId) {
         configs: HashMap::new(),
         agent: None,
         manual: false,
-        more: false,
+        advanced: false,
         tried: false,
         saving: false,
         created: None,
@@ -84,7 +93,6 @@ pub fn open(app: &mut App, tx: &mut Tx, env: &EnvironmentId) {
     });
     let number = state.opened;
     t3_ui::open(app, tx, DIALOG);
-    // The fold with the registry then opens on results.
     if all.iter().any(|driver| driver.id == ACP_REGISTRY) {
         registry::search(app, env, number, false);
     }
@@ -127,25 +135,52 @@ impl Draft {
         self.identities.entry(self.driver.id).or_insert(start)
     }
 
+    fn suggestion(&self, app: &App) -> (String, String) {
+        let driver = self.driver;
+        let id = new_id(driver.id, driver.label, &taken_ids(app, &self.env));
+        let name = format!("{}{}", driver.label, id[driver.id.len()..].replace('_', " "));
+        (name, id)
+    }
+
     /// The id as typed, or made from the label.
     pub fn id(&self, app: &App) -> String {
         let identity = self.identity();
         match identity.id {
             Some(id) => id.text.trim().to_owned(),
-            None => new_id(self.driver.id, &identity.label.text, &taken_ids(app, &self.env)),
+            None => {
+                let (name, id) = self.suggestion(app);
+                if !self.is_acp() && identity.label.text == name {
+                    return id;
+                }
+                new_id(self.driver.id, &identity.label.text, &taken_ids(app, &self.env))
+            }
         }
+    }
+
+    pub fn name_problem(&self, app: &App) -> Option<String> {
+        let identity = self.identity();
+        let name = identity.label.text.trim();
+        if name.is_empty() {
+            return Some(t!(app, "Enter a name."));
+        }
+        (name == self.driver.label && self.id(app) != self.driver.id).then(|| {
+            t!(app, "T3 Code uses the name {name} for the provider itself. Choose another one for this account.", name = name)
+        })
     }
 
     pub fn id_problem(&self, app: &App) -> Option<String> {
         let id = self.id(app);
         Some(match id_problem(&id, &taken_ids(app, &self.env))? {
-            IdProblem::Missing => t!(app, "Instance ID is required."),
-            IdProblem::TooLong => t!(app, "Instance ID must be 64 characters or fewer."),
-            IdProblem::Characters => t!(
+            IdProblem::Missing => t!(app, "Enter an ID."),
+            IdProblem::TooLong => t!(app, "Use 64 characters or fewer for the ID."),
+            IdProblem::Characters => {
+                t!(app, "Start the ID with a letter, then use only letters, digits, '-', or '_'.")
+            }
+            IdProblem::Taken => t!(
                 app,
-                "Instance ID must start with a letter and use only letters, digits, '-', or '_'."
+                "Another provider already uses the ID {id}. Choose a different one.",
+                id = id
             ),
-            IdProblem::Taken => t!(app, "An instance named '{id}' already exists.", id = id),
         })
     }
 
@@ -155,7 +190,7 @@ impl Draft {
         }
         if self.is_local() {
             let none = text_of(self.config(), "commandPath").is_empty();
-            return none.then(|| t!(app, "Executable is required."));
+            return none.then(|| t!(app, "Enter the command that starts the agent."));
         }
         let typed = self.manual && !text_of(self.config(), "agentId").is_empty();
         let none = self.agent.is_none() && !typed;
@@ -228,28 +263,24 @@ pub fn go_to(app: &mut App, tx: &mut Tx, number: u64, step: usize) {
     if draft.is_busy() || draft.created.is_some() {
         return;
     }
-    let forward = step > draft.step;
-    let stop = if forward && draft.step == 0 && draft.agent_problem(app).is_some() {
-        Some(0)
-    } else if forward && step > 1 && draft.id_problem(app).is_some() {
-        Some(1)
+    let missing = step > 0 && draft.agent_problem(app).is_some();
+    let driver = draft.driver;
+    let suggested = if step == 1 && !draft.is_acp() && !draft.identities.contains_key(driver.id) {
+        Some(draft.suggestion(app).0)
     } else {
         None
     };
-    // The third step of a registry agent is its sign-in, which needs the saved instance.
-    let saves = stop.is_none() && step == 2 && draft.is_acp();
-    if saves {
-        save(app, tx, number, false);
-        return;
-    }
     if let Some(draft) = draft_mut(app, number) {
-        draft.tried |= stop.is_some();
-        draft.step = stop.unwrap_or(step);
+        if let Some(name) = suggested {
+            draft.identity_mut().label = TextEdit::new(name);
+        }
+        draft.tried = missing;
+        draft.step = if missing { 0 } else { step };
     }
     tx.animated();
 }
 
-pub fn save(app: &mut App, tx: &mut Tx, number: u64, sign_in: bool) {
+pub fn save(app: &mut App, tx: &mut Tx, number: u64) {
     if let Some(draft) = draft_mut(app, number) {
         draft.tried = true;
     }
@@ -257,14 +288,16 @@ pub fn save(app: &mut App, tx: &mut Tx, number: u64, sign_in: bool) {
     let Some(draft) = app.get::<Adding>().draft.as_ref().filter(|it| it.number == number) else {
         return;
     };
-    let is_wrong = draft.id_problem(app).is_some() || draft.agent_problem(app).is_some();
+    let is_wrong = draft.id_problem(app).is_some()
+        || draft.agent_problem(app).is_some()
+        || draft.name_problem(app).is_some();
     if is_wrong || draft.is_busy() || draft.created.is_some() {
         return;
     }
     let id = draft.id(app);
     let env = draft.env.clone();
-    let signs_in = sign_in || (draft.is_acp() && !draft.is_local());
-    let provider = draft.driver.label;
+    let signs_in = draft.driver.id == "codex" || (draft.is_acp() && !draft.is_local());
+    let provider = draft.identity().label.text.trim().to_owned();
     let unsaved =
         if draft.is_local() { variables::unsaved(app, &draft.variables()) } else { Vec::new() };
     let instance = instance(draft, unsaved);
@@ -277,7 +310,7 @@ pub fn save(app: &mut App, tx: &mut Tx, number: u64, sign_in: bool) {
             draft.saving = false;
         }
         if let Err(why) = result {
-            let title = t!(app, "Could not add provider instance");
+            let title = t!(app, "Could not add {provider}", provider = &provider);
             toast(app, tx, Toast::error(title).description(why));
             return;
         }
@@ -289,10 +322,7 @@ pub fn save(app: &mut App, tx: &mut Tx, number: u64, sign_in: bool) {
             page::sync(app);
             return;
         }
-        let words = "{provider} instance '{instanceId}' was added.";
-        let words = t!(app, words, provider = provider, instanceId = id);
-        let title = t!(app, "Provider instance added");
-        toast(app, tx, Toast::success(title).description(words));
+        toast(app, tx, Toast::success(t!(app, "{provider} added", provider = &provider)));
         if draft_mut(app, number).is_some() {
             close(app, tx, DIALOG);
         }
@@ -351,7 +381,7 @@ mod tests {
             configs: HashMap::new(),
             agent: None,
             manual: false,
-            more: false,
+            advanced: false,
             tried: false,
             saving: false,
             created: None,

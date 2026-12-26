@@ -176,6 +176,7 @@ pub struct Database {
 
 #[derive(Default)]
 pub struct Files {
+    pub quit_deadline: Option<std::time::Instant>,
     pub open: HashMap<FileKey, OpenFile>,
     pub grants: HashMap<EnvironmentId, Grants>,
     pub asking_grants: HashSet<EnvironmentId>,

@@ -54,6 +54,14 @@ pub mod needs {
     pub const MAC: u32 = 1 << 13;
     pub const WINDOWS: u32 = 1 << 14;
     pub const SEVERAL_MACHINES: u32 = 1 << 15;
+    /// A server that can have bots, and one where they are on.
+    pub const BOTS: u32 = 1 << 16;
+    pub const BOTS_ON: u32 = 1 << 17;
+    pub const BROWSER_USE: u32 = 1 << 18;
+    pub const COMPUTER_USE: u32 = 1 << 19;
+    pub const DRIFT: u32 = 1 << 20;
+    /// A server that can save shortcuts only this app has.
+    pub const OWN_KEYS: u32 = 1 << 21;
 }
 
 pub struct Entry {
@@ -103,7 +111,7 @@ impl Entry {
     }
 }
 
-pub fn has_secrets(app: &App) -> bool {
+fn has_secrets(app: &App) -> bool {
     let enabled = |environment: &str| {
         let flags = server::config(app, environment)?.get("featureFlags")?;
         flags.get("secretProviders")?.as_bool()
@@ -111,8 +119,40 @@ pub fn has_secrets(app: &App) -> bool {
     app.environments.keys().any(|environment| enabled(environment) == Some(true))
 }
 
+/// Whether some server lets a page do anything.
+pub fn has_section(app: &App, id: &str) -> bool {
+    match id {
+        "secrets" => has_secrets(app),
+        "pet" => app
+            .environments
+            .keys()
+            .any(|environment| server::settings(app, environment).bots_enabled),
+        "drift" => server::primary_environment(app)
+            .is_some_and(|primary| server::has_setting(app, &primary, "enableAgentComputerUse")),
+        _ => true,
+    }
+}
+
 fn available(app: &App) -> u32 {
     let mut have = needs::LOCAL_BACKEND;
+    for (id, bit) in [("secrets", needs::SECRETS), ("pet", needs::BOTS_ON), ("drift", needs::DRIFT)]
+    {
+        if has_section(app, id) {
+            have |= bit;
+        }
+    }
+    for (key, bit) in [
+        ("botsEnabled", needs::BOTS),
+        ("enableBrowserUse", needs::BROWSER_USE),
+        ("enableAgentComputerUse", needs::COMPUTER_USE),
+    ] {
+        if server::any_has_setting(app, key) {
+            have |= bit;
+        }
+    }
+    if keys::can_change(app, "composer.attach") {
+        have |= needs::OWN_KEYS;
+    }
     if t3_cloud::is_configured(app) {
         have |= needs::CLOUD;
     }
@@ -130,9 +170,6 @@ fn available(app: &App) -> u32 {
     }
     if server::primary_environment(app).is_some() {
         have |= needs::PRIMARY;
-    }
-    if has_secrets(app) {
-        have |= needs::SECRETS;
     }
     for environment in app.environments.keys() {
         if !server::is_loaded(app, environment) {
