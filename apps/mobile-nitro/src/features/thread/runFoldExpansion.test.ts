@@ -3,6 +3,7 @@ import {
   createThreadFeedCache,
   deriveThreadFeedPresentation,
   type ThreadFeedEntry,
+  type ThreadFeedLatestRun,
 } from "@t3tools/client-runtime/work-log/thread-feed";
 import { MessageId, RunId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts/orchestrationV2";
@@ -250,6 +251,31 @@ describe("runFoldExpansion", () => {
     pending[1]!(false);
     await drainPromises();
     expect([...controller.getState().failedAnchorsByRun.keys()]).toEqual([runId]);
+    controller.dispose();
+  });
+
+  it("opens the fold of a run that was just stopped and closes it when the next run starts", () => {
+    const stoppedRunId = RunId.make("run-stopped");
+    const readerRunId = RunId.make("run-reader");
+    const latestRun = (runId: RunId, status: ThreadFeedLatestRun["status"]) => ({
+      runId,
+      status,
+      startedAt: null,
+      completedAt: null,
+    });
+    const controller = createRunFoldExpansionController({
+      loadAnchor: () => Promise.resolve(true),
+      onStateChange: () => {},
+    });
+
+    controller.toggle(readerRunId);
+    controller.syncLatestRun(latestRun(stoppedRunId, "running"), () => false);
+    controller.syncLatestRun(latestRun(stoppedRunId, "interrupted"), () => false);
+    expect([...controller.getState().expandedRuns]).toEqual([readerRunId, stoppedRunId]);
+
+    controller.syncLatestRun(latestRun(RunId.make("run-next"), "running"), () => false);
+    // Only the fold the timeline opened closes; the one the reader opened stays.
+    expect([...controller.getState().expandedRuns]).toEqual([readerRunId]);
     controller.dispose();
   });
 });
