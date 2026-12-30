@@ -1,3 +1,5 @@
+import { parseActiveThreadPath } from "../keyboard/hardwareKeyboardCommands";
+
 function dataFromNotificationResponse(response: unknown): Record<string, unknown> | null {
   if (typeof response !== "object" || response === null) {
     return null;
@@ -77,20 +79,10 @@ function normalizeThreadDeepLink(value: string): string | null {
 export const threadDeepLink = (environmentId: string, threadId: string) =>
   `/threads/${encodeURIComponent(environmentId)}/${encodeURIComponent(threadId)}`;
 
-/**
- * The thread a navigation pathname shows, as `threadDeepLink` spells it. React Navigation leaves
- * characters such as `:` unescaped, and server-made thread ids contain them.
- */
+/** Encoded like the links in alerts; navigation paths leave characters such as `:` plain. */
 export function threadDeepLinkOnScreen(pathname: string): string | null {
-  const match = /^\/threads\/([^/?#]+)\/([^/?#]+)(?:[/?#]|$)/.exec(pathname);
-  if (!match?.[1] || !match[2]) {
-    return null;
-  }
-  try {
-    return threadDeepLink(decodeURIComponent(match[1]), decodeURIComponent(match[2]));
-  } catch {
-    return null;
-  }
+  const thread = parseActiveThreadPath(pathname);
+  return thread && encodeThreadDeepLink(thread);
 }
 
 export function extractAgentNotificationDeepLink(response: unknown): string | null {

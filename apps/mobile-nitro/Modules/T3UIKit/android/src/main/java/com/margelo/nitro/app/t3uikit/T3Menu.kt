@@ -123,14 +123,12 @@ internal class T3Menu private constructor(
   }
 
   private fun show(sections: List<T3MenuSection>) {
+    // Otherwise the keyboard returns to a page's field as the menu closes. A composer keeps it.
+    anchor.rootView.findFocus()?.let(KeyboardInsetHostView::pageAround)?.releaseKeyboard()
     val window = anchor.rootView
-    val insets =
-      ViewCompat.getRootWindowInsets(anchor)
-        ?.getInsets(
-          WindowInsetsCompat.Type.systemBars() or
-            WindowInsetsCompat.Type.displayCutout() or
-            WindowInsetsCompat.Type.ime(),
-        ) ?: Insets.NONE
+    val rootInsets = ViewCompat.getRootWindowInsets(anchor)
+    val bars = WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+    val insets = rootInsets?.getInsets(bars or WindowInsetsCompat.Type.ime()) ?: Insets.NONE
     val edge = dp(8f)
     area.set(
       insets.left + edge,
@@ -166,11 +164,17 @@ internal class T3Menu private constructor(
     val spaceBelow = area.bottom - under
     val spaceAbove = over - area.top
     above = firstHeight > spaceBelow && spaceAbove > spaceBelow
+    // Fits on neither side: it covers its row and uses the whole window, also where a keyboard is.
+    val coversRow = press == null && firstHeight > maxOf(spaceAbove, spaceBelow)
+    if (coversRow) {
+      above = false
+      area.bottom = window.height - (rootInsets?.getInsets(bars)?.bottom ?: 0) - edge
+    }
     rest = if (above) over else under
     var x: Int
     if (press == null) {
       x = if (gravity == Gravity.START) source.left else source.right - cardWidth
-      if (above) area.bottom = over else area.top = under
+      if (above) area.bottom = over else if (!coversRow) area.top = under
     } else {
       x = if (source.left - area.left <= area.right - source.right) source.left else source.right - cardWidth
       // A row can be much wider than its menu.
@@ -604,9 +608,9 @@ internal class T3Menu private constructor(
     private const val NEAR_FINGER_DP = 120f
 
     /**
-     * Opens [sections] under [anchor], or over it when there is more room above. A long press gives
-     * the [press] point in the window: the menu then opens whole and near it, over the anchor when
-     * there is no room beside it, and dims everything but the anchor.
+     * Opens [sections] under [anchor], above it, or over it when neither side has the room. A long
+     * press gives the [press] point in the window: the menu then opens whole and near it, and dims
+     * everything but the anchor.
      */
     fun show(
       anchor: View,

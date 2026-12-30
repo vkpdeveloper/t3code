@@ -31,12 +31,15 @@ export interface SheetStackNavigationOptions extends Omit<StackNavigationOptions
   readonly presentation?: Presentation;
   /** A sheet's heights as fractions of the largest, smallest first; 1 is full height. */
   readonly sheetDetents?: readonly number[];
+  /** On Android, the sheet is only as tall as its page when that is shorter. */
+  readonly sheetFitsContent?: boolean;
 }
 
 interface ModalHostProps extends SharedViewProps {
   readonly modal: ModalScreen;
   readonly presentation: string;
   readonly detents: number[];
+  readonly fitsContent: boolean;
   readonly onDismiss: () => void;
 }
 
@@ -53,6 +56,9 @@ const ModalHost = registerView("ModalScreen", (props) => props.modal, {
   },
   detents: (view, detents) => {
     view.detents = detents;
+  },
+  fitsContent: (view, fitsContent) => {
+    view.fitsContent = fitsContent;
   },
   onDismiss: (view, listener) => {
     view.setOnDismiss(listener);
@@ -94,6 +100,7 @@ export const PresentedOverlayContext = createContext<ReactNode>(null);
 export function PresentedGroup(props: {
   readonly presentation: Presentation | "inspectorSheet";
   readonly detents: readonly number[];
+  readonly fitsContent?: boolean;
   readonly onDismiss: () => void;
   readonly children: ReactNode;
 }) {
@@ -108,6 +115,7 @@ export function PresentedGroup(props: {
       ref={dismissOnUnmount}
       presentation={props.presentation}
       detents={[...props.detents]}
+      fitsContent={props.fitsContent === true}
       onDismiss={props.onDismiss}
       layout={{ position: "absolute", top: 0, left: 0, width: size.width, height: size.height }}
     >

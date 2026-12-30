@@ -1,3 +1,4 @@
+import { setBackgroundUse } from "@t3tools/client-runtime/connection";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
@@ -5,6 +6,7 @@ import {
   type EnvironmentThreadShell,
   threadRuntimeIsActive,
 } from "@t3tools/client-runtime/state/shell";
+import { visibleThreadRefs } from "@t3tools/client-runtime/state/threads";
 import { currentThreadGroup } from "@t3tools/client-runtime/state/thread-groups";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { provideAtomRuntime, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
@@ -39,8 +41,13 @@ import { msg } from "gt-i18n";
 import { connectionAtomRuntime } from "../connection/runtime.ts";
 import { OutboxPairings } from "../connection/storage.ts";
 import { m as mNow } from "../i18n/messages.ts";
+import { readDocumentFileMovedFromCache } from "../platform/documentFile.ts";
 import { randomUUID, t3Platform } from "../platform/native.ts";
-import { discardAttachmentFiles, SavedDraftAttachment } from "./attachmentCache.ts";
+import {
+  discardAttachmentFiles,
+  keepAttachmentFiles,
+  SavedDraftAttachment,
+} from "./attachmentCache.ts";
 import { environmentBots } from "./bots.ts";
 import {
   restoreDraftAttachments,
@@ -69,7 +76,7 @@ import { clearWhenEnvironmentRemoved } from "../connection/environmentOwnedData.
  * apps/mobile's thread outbox, for new threads and for the messages of a bot's chat: each is saved
  * here first and sent once its environment is connected and this session may operate it, so what
  * was typed offline goes out when the machine is back. apps/mobile keeps one file per message with
- * Expo's file system; the trial keeps one file beside its caches, as it does its preferences.
+ * Expo's file system; the trial keeps one documents file, which the OS never purges.
  */
 const OUTBOX_FILE = "thread-outbox.json";
 
@@ -195,13 +202,27 @@ const sendableChatsAtom = Atom.make((get) => {
   );
 });
 
-/** The chats the outbox is sending now; the list shows them as launching threads. */
-export const launchingChatsAtom = Atom.make((get) => {
+/** Failed sends per chat or message. Not reactive: write it before the atom change that shows it. */
+const attempts = new Map<MessageId, number>();
+
+/** The chats the outbox may send now, first sends and retries alike, hidden threads included. */
+const dispatchableChatsAtom = Atom.make((get) => {
   const retrying = get(retryingAtom);
   return get(sendableChatsAtom).filter(
     (chat) => retrying[chat.messageId] !== true && get(environmentReadyAtom(chat.environmentId)),
   );
-}).pipe(Atom.withLabel("nitro:thread-outbox:sending"));
+}).pipe(Atom.withLabel("nitro:thread-outbox:dispatchable"));
+
+/**
+ * The chats on their first send; the list shows them as launching threads. A retry stays in its
+ * Unsent row, so the rows below do not move on every attempt.
+ */
+export const launchingChatsAtom = Atom.make((get) =>
+  visibleThreadRefs(
+    get(dispatchableChatsAtom),
+    get(environmentThreadShells.hiddenThreadKeysAtom),
+  ).filter((chat) => !attempts.has(chat.messageId)),
+).pipe(Atom.withLabel("nitro:thread-outbox:sending"));
 
 const messageAction = (get: Atom.AtomContext, { environmentId, threadId }: QueuedMessage) =>
   resolveThreadOutboxDeliveryAction({
@@ -241,10 +262,10 @@ const strandedMessagesAtom = Atom.make((get): ReadonlyMap<MessageId, ThreadId | 
 
 export type PendingTask = QueuedNewChat & { readonly key: string };
 
-/** apps/mobile's "Unsent" rows: queued chats not being sent, newest first. */
+/** apps/mobile's "Unsent" rows: queued chats waiting or being retried, newest first. */
 export const pendingTasksAtom = Atom.make((get): ReadonlyArray<PendingTask> => {
   const sending = new Set(get(launchingChatsAtom).map((chat) => chat.messageId));
-  return get(threadOutboxAtom)
+  return visibleThreadRefs(get(threadOutboxAtom), get(environmentThreadShells.hiddenThreadKeysAtom))
     .filter((chat) => !sending.has(chat.messageId))
     .map((chat) => ({ ...chat, key: `pending-task:${chat.messageId}` }))
     .toSorted((left, right) => right.createdAt.localeCompare(left.createdAt));
@@ -311,6 +332,7 @@ const chatThreadKey = (chat: Pick<QueuedNewChat, "environmentId" | "threadId">) 
   scopedThreadKey({ environmentId: chat.environmentId, threadId: chat.threadId });
 
 function publishOutbox(chats: ReadonlyArray<QueuedNewChat>) {
+  void keepAttachmentFiles(chats.flatMap((chat) => chat.attachments));
   // Keys first: setting the outbox can drain and deliver synchronously, publishing a newer list.
   appAtomRegistry.set(undeliveredThreadKeysAtom, new Set(chats.map(chatThreadKey)));
   appAtomRegistry.set(threadOutboxAtom, chats);
@@ -318,11 +340,16 @@ function publishOutbox(chats: ReadonlyArray<QueuedNewChat>) {
 
 const readMessages = () => appAtomRegistry.get(queuedMessagesAtom);
 
+function publishMessages(messages: ReadonlyArray<QueuedMessage>) {
+  void keepAttachmentFiles(messages.flatMap((message) => message.attachments));
+  appAtomRegistry.set(queuedMessagesAtom, messages);
+}
+
 async function writeOutbox(
   chats: ReadonlyArray<QueuedNewChat>,
   messages: ReadonlyArray<QueuedMessage> = readMessages(),
 ): Promise<void> {
-  await t3Platform().writeCacheFile(OUTBOX_FILE, encodeFile({ chats, messages }));
+  await t3Platform().writeDocumentFile(OUTBOX_FILE, encodeFile({ chats, messages }));
   if (pendingDiskCleanup) {
     discardAttachmentFiles(pendingDiskCleanup);
     pendingDiskCleanup = undefined;
@@ -361,12 +388,10 @@ function settleMessages(matches: (message: QueuedMessage) => boolean, failure?: 
       (pendingDiskCleanup ??= []).push(...message.attachments);
       return [];
     });
-    appAtomRegistry.set(queuedMessagesAtom, messages);
+    publishMessages(messages);
     await writeOutbox(readOutbox(), messages).catch(() => undefined);
   });
 }
-
-const attempts = new Map<MessageId, number>();
 const inFlight = new Set<MessageId>();
 
 /**
@@ -705,7 +730,7 @@ function followClearedChats(stranded: ReadonlyMap<MessageId, ThreadId | null>) {
       }
       return [];
     });
-    appAtomRegistry.set(queuedMessagesAtom, messages);
+    publishMessages(messages);
     await writeOutbox(readOutbox(), messages).catch(() => undefined);
   });
 }
@@ -737,56 +762,60 @@ function readPairings() {
  * resolves false and is retried by the next send, so the saved file is never overwritten unread.
  */
 export function startThreadOutbox(): Promise<boolean> {
-  started ??= t3Platform()
-    .readCacheFile(OUTBOX_FILE)
-    .then(
-      async (raw) => {
-        const saved = raw === undefined ? Option.none() : decodeFile(raw);
-        // One unreadable chat drops only itself.
-        const chats = Option.isSome(saved) ? saved.value.chats.filter(isQueuedNewChat) : [];
-        const messages = Option.isSome(saved)
-          ? (saved.value.messages ?? []).filter(isQueuedMessage)
-          : [];
-        if (chats.length > 0 || messages.length > 0) {
-          const pairings = await readPairings();
-          if (pairings === null) {
-            started = undefined;
-            return false;
-          }
-          const outbox = readOutbox();
-          const ids = new Set(outbox.map((chat) => chat.messageId));
-          const restored = [...outbox];
-          for (const chat of chats) {
-            if (pairings.get(chat.environmentId) !== (chat.pairingId ?? null)) {
-              (pendingDiskCleanup ??= []).push(...chat.attachments);
-            } else if (!ids.has(chat.messageId)) restored.push(chat);
-          }
-          const restoredMessages = messages.filter((message) => {
-            const paired = pairings.get(message.environmentId) === (message.pairingId ?? null);
-            if (!paired) (pendingDiskCleanup ??= []).push(...message.attachments);
-            return paired;
-          });
-          if (pendingDiskCleanup) {
-            await writeOutbox(restored, restoredMessages).catch(() => undefined);
-          }
-          if (restored.length > outbox.length) publishOutbox(restored);
-          appAtomRegistry.set(queuedMessagesAtom, restoredMessages);
+  started ??= readDocumentFileMovedFromCache(t3Platform(), OUTBOX_FILE).then(
+    async (raw) => {
+      const saved = raw === undefined ? Option.none() : decodeFile(raw);
+      // One unreadable chat drops only itself.
+      const chats = Option.isSome(saved) ? saved.value.chats.filter(isQueuedNewChat) : [];
+      const messages = Option.isSome(saved)
+        ? (saved.value.messages ?? []).filter(isQueuedMessage)
+        : [];
+      if (chats.length > 0 || messages.length > 0) {
+        const pairings = await readPairings();
+        if (pairings === null) {
+          started = undefined;
+          return false;
         }
-        appAtomRegistry.subscribe(
-          unsentAtom,
-          (unsent) => appAtomRegistry.set(unsentAttachmentsAtom, unsent),
-          { immediate: true },
-        );
-        appAtomRegistry.subscribe(launchingChatsAtom, drain, { immediate: true });
-        appAtomRegistry.subscribe(sendableMessagesAtom, drainMessages, { immediate: true });
-        appAtomRegistry.subscribe(strandedMessagesAtom, followClearedChats, { immediate: true });
-        return true;
-      },
-      () => {
-        started = undefined;
-        return false;
-      },
-    );
+        const outbox = readOutbox();
+        const ids = new Set(outbox.map((chat) => chat.messageId));
+        const restored = [...outbox];
+        for (const chat of chats) {
+          if (pairings.get(chat.environmentId) !== (chat.pairingId ?? null)) {
+            (pendingDiskCleanup ??= []).push(...chat.attachments);
+          } else if (!ids.has(chat.messageId)) restored.push(chat);
+        }
+        const restoredMessages = messages.filter((message) => {
+          const paired = pairings.get(message.environmentId) === (message.pairingId ?? null);
+          if (!paired) (pendingDiskCleanup ??= []).push(...message.attachments);
+          return paired;
+        });
+        if (pendingDiskCleanup) {
+          await writeOutbox(restored, restoredMessages).catch(() => undefined);
+        }
+        if (restored.length > outbox.length) publishOutbox(restored);
+        publishMessages(restoredMessages);
+      }
+      appAtomRegistry.subscribe(
+        unsentAtom,
+        (unsent) => {
+          appAtomRegistry.set(unsentAttachmentsAtom, unsent);
+          setBackgroundUse(
+            "messages",
+            unsent.map(({ environmentId }) => environmentId),
+          );
+        },
+        { immediate: true },
+      );
+      appAtomRegistry.subscribe(dispatchableChatsAtom, drain, { immediate: true });
+      appAtomRegistry.subscribe(sendableMessagesAtom, drainMessages, { immediate: true });
+      appAtomRegistry.subscribe(strandedMessagesAtom, followClearedChats, { immediate: true });
+      return true;
+    },
+    () => {
+      started = undefined;
+      return false;
+    },
+  );
   return started;
 }
 
@@ -880,7 +909,7 @@ export async function enqueueMessage(input: {
     const next = [...readMessages(), { ...message, pairingId }];
     return {
       write: () => writeOutbox(readOutbox(), next),
-      publish: () => appAtomRegistry.set(queuedMessagesAtom, next),
+      publish: () => publishMessages(next),
     };
   });
 }
@@ -937,7 +966,7 @@ export function retryQueuedMessage(messageId: MessageId): Promise<void> {
       const { failure: _failure, ...retry } = message;
       return { ...retry, commandId: CommandId.make(randomUUID()) };
     });
-    appAtomRegistry.set(queuedMessagesAtom, messages);
+    publishMessages(messages);
     await writeOutbox(readOutbox(), messages).catch(() => undefined);
   });
 }
@@ -954,7 +983,7 @@ export function takeQueuedMessage(messageId: MessageId): Promise<QueuedMessage |
     if (message === undefined) return null;
     const next = current.filter((entry) => entry !== message);
     attempts.delete(messageId);
-    appAtomRegistry.set(queuedMessagesAtom, next);
+    publishMessages(next);
     await writeOutbox(readOutbox(), next).catch(() => undefined);
     return message;
   });

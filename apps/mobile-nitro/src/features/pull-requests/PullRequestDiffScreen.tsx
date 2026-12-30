@@ -17,6 +17,7 @@ import { type StackNavigationProp, useNavigation, useRoute } from "nitro-ui-navi
 import { Platform } from "nitro-ui-core";
 import { View, Text } from "nitro-ui-renderer";
 import { m as mNow, useLocale, useMessages } from "../../i18n/messages.ts";
+import { usePullRefresh } from "../../lib/usePullRefresh.ts";
 import {
   SplitInspector,
   type SplitInspectorConfig,
@@ -77,13 +78,20 @@ export function PullRequestDiffScreen() {
   const wordWrap = wordWrapOverride ?? defaultWordWrap;
   const setWordWrap = (update: (current: boolean) => boolean) =>
     setWordWrapOverride((current) => update(current ?? defaultWordWrap));
-  const [folds, setFolds] = useState<FileDiffFoldChoices>(new Map());
+  const [folds, setFolds] = useState<FileDiffFoldChoices>(() => new Map());
   const [selectedRowId, setSelectedRowId] = useState<string | null>(null);
+  // The file the diff was opened at stays open, even if its Viewed mark loads late, until marked here.
+  const [markedTargetId, setMarkedTargetId] = useState<string | null>(null);
   // The head the shown diff was read at; line comments anchor to it, as in apps/mobile.
   const scopeKey = pullRequestReviewKey(params);
   const [diffHead, setDiffHead] = useState({ scopeKey, sha: detail?.headSha ?? null });
-  if (diffHead.scopeKey !== scopeKey || (diffHead.sha === null && detail?.headSha))
+  if (diffHead.scopeKey !== scopeKey) {
     setDiffHead({ scopeKey, sha: detail?.headSha ?? null });
+    setFolds(new Map());
+    setMarkedTargetId(null);
+  } else if (diffHead.sha === null && detail?.headSha) {
+    setDiffHead({ scopeKey, sha: detail.headSha });
+  }
   const staleDiff = Boolean(diffHead.sha && detail?.headSha && diffHead.sha !== detail.headSha);
   const parsed = filter.parsed;
   const baseData = useMemo(
@@ -111,28 +119,29 @@ export function PullRequestDiffScreen() {
   const canCommentOnDiff =
     permissions.canInlineComment && !staleDiff && !diff.pending && diff.error === null;
 
-  const reload = () => {
+  const reload = async () => {
     if (resetOnReload) navigation.setParams(resetOnReload);
     // The host keeps each file's revision for a while and would answer a changed file as viewed.
-    void runAtomCommand(
+    await runAtomCommand(
       appAtomRegistry,
       pullRequests.invalidate,
       { environmentId: pullRequest.environmentId, input: { reference: pullRequest.input } },
       { reportFailure: false },
-    ).finally(() => {
-      diff.refresh();
-      appAtomRegistry.refresh(pullRequests.activity(pullRequest));
-      // Set with the diff refresh, not before it: until then the old rows are still on screen and
-      // must stay marked stale so a tap cannot anchor a comment to them under the new head.
-      const head = AsyncResult.getOrElse(
-        appAtomRegistry.get(pullRequests.detail(pullRequest)),
-        () => null,
-      )?.headSha;
-      setDiffHead({ scopeKey, sha: head ?? null });
-      setSelectedRowId(null);
-      setFolds(new Map());
-    });
+    );
+    const refreshed = diff.refresh();
+    appAtomRegistry.refresh(pullRequests.activity(pullRequest));
+    // Set with the diff refresh, not before it: until then the old rows are still on screen and
+    // must stay marked stale so a tap cannot anchor a comment to them under the new head.
+    const head = AsyncResult.getOrElse(
+      appAtomRegistry.get(pullRequests.detail(pullRequest)),
+      () => null,
+    )?.headSha;
+    setDiffHead({ scopeKey, sha: head ?? null });
+    setSelectedRowId(null);
+    setFolds(new Map());
+    await refreshed;
   };
+  const pull = usePullRefresh(reload);
   const selectedRow = data.rows.find((row) => row.id === selectedRowId);
   const selectedFile = data.files.find((file) => file.id === selectedRow?.fileId);
   const commentOnLine = (rowId: string) => {
@@ -180,6 +189,7 @@ export function PullRequestDiffScreen() {
 
   const targetPath = params.path || null;
   const target = targetPath ? data.files.find((file) => file.path === targetPath) : undefined;
+  const heldOpenId = target?.id === markedTargetId ? null : target?.id;
   const needsTargetPage = targetPath !== null && target === undefined;
   const { loadMore } = diff;
   // The opened file may sit on a later page. With no file shown (every loaded file is a hidden
@@ -189,13 +199,14 @@ export function PullRequestDiffScreen() {
     if (needsNextPage) loadMore();
   }, [loadMore, needsNextPage]);
   const viewedIds = data.files.filter((file) => viewed.isViewed(file.path)).map((file) => file.id);
+  const startsFolded = useAtomValue(preferencesAtom, (p) => p.diffFilesCollapsed);
   const collapsedIds = data.files
     .filter((file) =>
       isFileDiffCollapsed(
         file.id,
         null,
         folds,
-        file.id !== target?.id && viewedIds.includes(file.id),
+        file.id !== heldOpenId && (startsFolded || viewedIds.includes(file.id)),
       ),
     )
     .map((file) => file.id);
@@ -204,12 +215,16 @@ export function PullRequestDiffScreen() {
     [data.rows, target?.id, params.focus],
   );
   // Android counts only the rows it draws, iOS every row.
-  const countedRows =
-    Platform.OS === "android"
-      ? data.rows.filter((row) => row.kind === "file" || !collapsedIds.includes(row.fileId ?? ""))
-      : data.rows;
-  const focusIndex =
-    focusedRowIds.length === 0 ? -1 : countedRows.findIndex((row) => row.id === focusedRowIds[0]);
+  const focusIndex = (() => {
+    const firstFocusedRowId = focusedRowIds[0];
+    if (firstFocusedRowId === undefined) return -1;
+    if (Platform.OS !== "android")
+      return data.rows.findIndex((row) => row.id === firstFocusedRowId);
+    const collapsed = new Set(collapsedIds);
+    return data.rows
+      .filter((row) => row.kind === "file" || !collapsed.has(row.fileId ?? ""))
+      .findIndex((row) => row.id === firstFocusedRowId);
+  })();
   // Native scrolls to its first row again whenever rows or folds change, so it is dropped once the
   // reader scrolls away from where it was shown, or picks, folds or marks a file.
   const [focusShown, setFocusShown] = useState(false);
@@ -398,7 +413,7 @@ export function PullRequestDiffScreen() {
               : []),
             { id: "files", title: m(msg("Jump to file")), systemImage: "list.bullet" },
           ],
-          onSelect: (id) => (id === "reload" ? reload() : jumpToFile()),
+          onSelect: (id) => (id === "reload" ? void reload() : jumpToFile()),
         }}
         filters={{
           items: [
@@ -480,10 +495,14 @@ export function PullRequestDiffScreen() {
             ? {
                 onToggleViewedFile: (fileId: string) => {
                   const file = data.files.find((entry) => entry.id === fileId);
-                  if (file === undefined) return;
+                  if (file === undefined || !viewed.canToggle) return;
                   if (focusIndex >= 0) setFocusShown(true);
-                  // Marking a file viewed closes it, as on the host.
-                  setFolds((current) => withFileDiffFold(current, fileId, undefined));
+                  // Marking a file viewed closes it, as on the host, and unmarking opens it again.
+                  const opens = startsFolded && viewedIds.includes(fileId);
+                  setFolds((current) =>
+                    withFileDiffFold(current, fileId, opens ? false : undefined),
+                  );
+                  if (fileId === target?.id) setMarkedTargetId(fileId);
                   void viewed.toggle(file.path);
                 },
               }
@@ -494,7 +513,8 @@ export function PullRequestDiffScreen() {
             if (gesture === "tap") commentOnLine(rowId);
           }}
           onToggleComment={openComment}
-          onPullToRefresh={reload}
+          refreshing={pull.refreshing}
+          onPullToRefresh={pull.onRefresh}
         />
       )}
     </View>

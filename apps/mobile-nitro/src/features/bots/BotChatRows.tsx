@@ -415,7 +415,7 @@ export const BotReplyRow = memo(function BotReplyRow(props: { readonly row: BotM
   const { row } = props;
   const { entry } = row;
   const { entry: bot, onReply } = useBotChat();
-  const { threadRef, onUseArtifactTemplate } = useTimelineActions();
+  const { threadRef } = useTimelineActions();
   const theme = useTheme();
   const active = useBotScreenActive();
   const message = entry.type === "message" ? entry.message : null;
@@ -485,7 +485,6 @@ export const BotReplyRow = memo(function BotReplyRow(props: { readonly row: BotM
                 streaming={message?.streaming === true}
                 mediaSizes={message?.mediaSizes}
                 reply={message?.projectedItem}
-                onUseTemplate={onUseArtifactTemplate}
               />
             ) : null}
             {attachments.map((attachment) =>

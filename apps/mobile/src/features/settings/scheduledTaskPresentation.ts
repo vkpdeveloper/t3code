@@ -1,7 +1,10 @@
 import { formatScheduledTaskInterval } from "@t3tools/client-runtime/scheduled-task-interval";
 import { scheduleTimeZoneLabel } from "@t3tools/client-runtime/scheduled-task-time-zone";
 import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
-import type { ScheduledTask } from "@t3tools/contracts/scheduledTask";
+import {
+  type ScheduledTask,
+  scheduledTaskEffectiveIntervalMs,
+} from "@t3tools/contracts/scheduledTask";
 import { mSource, msg, plural, part, select } from "gt-react-native";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -104,7 +107,10 @@ export function describeSchedule(
     );
   }
   if (task.schedule.type === "interval")
-    return formatScheduledTaskInterval(task.schedule.everyMs, resolve);
+    return formatScheduledTaskInterval(
+      scheduledTaskEffectiveIntervalMs(task.schedule.everyMs),
+      resolve,
+    );
   const days = task.schedule.weekdays?.length
     ? repeatLabel(task.schedule.weekdays, resolve, locale)
     : resolve(msg("Every day"));

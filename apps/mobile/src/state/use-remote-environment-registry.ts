@@ -199,7 +199,7 @@ export function useRemoteConnections() {
     updates: { readonly displayUrl: string },
   ) => controller.updateEnvironment(environmentId, updates);
 
-  const onRemoveEnvironmentPress = (environmentId: EnvironmentId) => {
+  const onRemoveEnvironmentPress = (environmentId: EnvironmentId, onRemoved?: () => void) => {
     const environment = connectedEnvironments.find(
       (candidate) => candidate.environmentId === environmentId,
     );
@@ -210,7 +210,9 @@ export function useRemoteConnections() {
       text: m(msg("Remove")),
       style: "destructive",
       onPress: () => {
-        void controller.removeEnvironment(environmentId);
+        void controller.removeEnvironment(environmentId).then((result) => {
+          if (result._tag === "Success") onRemoved?.();
+        });
       },
     } as const;
     if (environment.isRelayManaged) {

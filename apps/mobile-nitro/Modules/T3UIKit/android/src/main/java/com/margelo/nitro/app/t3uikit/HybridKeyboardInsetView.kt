@@ -19,8 +19,11 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsAnimationCompat
 import androidx.core.view.WindowInsetsCompat
@@ -34,6 +37,7 @@ import com.margelo.nitro.renderer.NativeView
 import com.margelo.nitro.renderer.NitroViewGroup
 import com.margelo.nitro.renderer.ViewOperations
 import com.margelo.nitro.renderer.ViewState
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -145,13 +149,14 @@ private class TappedRow(private val row: View, private val below: View) {
     get() = row.parent !== rows || below.parent !== rows || below.top - row.top > distance
 }
 
-private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) {
+internal class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) {
   private val density = context.resources.displayMetrics.density
   private val scrollToEndSizePx = (END_BUTTON_DP * density).roundToInt()
   private val scrollToEndThresholdPx = (320 * density).roundToInt()
   private val scrollToEndMarginPx = (12 * density).roundToInt()
   // The list counts itself at its end within the same distance.
   private val endSlopPx = (24 * density).roundToInt()
+  private val releaseDragPx = 16 * density
   private val scrollToEndButton = makeScrollToEndButton(context)
   private var scrollToEndShown = false
   var onEndButtonShown: ((Boolean) -> Unit)? = null
@@ -175,6 +180,7 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
   private val touchSlopPx = ViewConfiguration.get(context).scaledTouchSlop
   private var downX = 0f
   private var downY = 0f
+  private var mayRelease = false
   private var tappedRow: TappedRow? = null
   private val settleTapLater = Runnable { settleTap() }
 
@@ -266,15 +272,30 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
       rows?.canScrollVertically(-1) == true
   }
 
+  // Watched here rather than intercepted, so rows, the list and a sheet still get every touch.
   override fun dispatchTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
         settleTap()
         downX = event.x
         downY = event.y
+        mayRelease = imeWindowPx > navWindowPx && isPage && !scrollsText(downX, downY)
       }
-      MotionEvent.ACTION_UP ->
-        if (hypot(event.x - downX, event.y - downY) <= touchSlopPx) holdTappedRow(event.y)
+      MotionEvent.ACTION_MOVE -> {
+        val dragged = abs(event.y - downY)
+        if (mayRelease && dragged > releaseDragPx && dragged > abs(event.x - downX)) {
+          mayRelease = false
+          releaseKeyboard()
+        }
+      }
+      MotionEvent.ACTION_UP -> {
+        if (hypot(event.x - downX, event.y - downY) <= touchSlopPx) {
+          holdTappedRow(event.y)
+          if (mayRelease && isEmptyAt(downX, downY)) releaseKeyboard()
+        }
+        mayRelease = false
+      }
+      MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> mayRelease = false
     }
     return super.dispatchTouchEvent(event)
   }
@@ -356,7 +377,9 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
       if (child === scrollToEndButton) continue
       val isBar =
         child !is HybridListView.ListViewShell && child.visibility != View.GONE && child.height > 0 &&
-          child.height < height - (48 * density).roundToInt()
+          child.height < height - (48 * density).roundToInt() &&
+          // A child floating nearer the top covers none of the list's end.
+          height - child.bottom < child.top
       return if (isBar) child else null
     }
     return null
@@ -410,6 +433,49 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
       }
     }
     rows?.addOnLayoutChangeListener(holdEndAfterLayout)
+  }
+
+  /** A page that only scrolls, unlike a chat or a screen whose composer rides on the keyboard. */
+  private val isPage: Boolean
+    get() = !anchorsToEnd && findBottomBar() == null
+
+  fun releaseKeyboard() {
+    val focus = rootView.findFocus()?.takeIf { it.onCheckIsTextEditor() } ?: return
+    focus.clearFocus()
+    ContextCompat.getSystemService(context, InputMethodManager::class.java)
+      ?.hideSoftInputFromWindow(windowToken, 0)
+  }
+
+  private fun scrollsText(x: Float, y: Float): Boolean =
+    viewsAt(x, y).any { it is EditText && (it.canScrollVertically(1) || it.canScrollVertically(-1)) }
+
+  private fun isEmptyAt(x: Float, y: Float): Boolean =
+    viewsAt(x, y).none { it.isClickable || it is EditText }
+
+  /** The views under a point, outermost first. */
+  private fun viewsAt(x: Float, y: Float): List<View> {
+    val found = ArrayList<View>()
+    var group: ViewGroup? = this
+    var localX = x
+    var localY = y
+    while (group != null) {
+      val parent = group
+      group = null
+      for (index in parent.childCount - 1 downTo 0) {
+        val child = parent.getChildAt(index)
+        val childX = localX + parent.scrollX - child.x
+        val childY = localY + parent.scrollY - child.y
+        if (child.visibility != View.VISIBLE || childX < 0 || childY < 0 || childX >= child.width || childY >= child.height) {
+          continue
+        }
+        found += child
+        localX = childX
+        localY = childY
+        group = child as? ViewGroup
+        break
+      }
+    }
+    return found
   }
 
   /**
@@ -531,5 +597,14 @@ private class KeyboardInsetHostView(context: Context) : NitroViewGroup(context) 
     }
     applyInsetsToChildren()
     holdEnd(bindsRows = false)
+  }
+
+  companion object {
+    /** The page a view is on, or null on a screen with a composer. */
+    fun pageAround(view: View): KeyboardInsetHostView? =
+      generateSequence(view.parent) { it.parent }
+        .filterIsInstance<KeyboardInsetHostView>()
+        .firstOrNull()
+        ?.takeIf { it.isPage }
   }
 }

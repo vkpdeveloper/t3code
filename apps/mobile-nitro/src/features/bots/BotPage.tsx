@@ -20,7 +20,7 @@ import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem } from "../../ui/typography.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
-import { reconnectEnvironment } from "../settings/EnvironmentRows.tsx";
+import { reconnectEnvironment } from "../settings/environmentActions.ts";
 import { useMachineLabel } from "./botPresence.ts";
 import { useRouteBot } from "./botRoutes.ts";
 

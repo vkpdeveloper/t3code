@@ -9,6 +9,7 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
   <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <uses-permission android:name="android.permission.RUN_USER_INITIATED_JOBS" />
 
   <!-- Google Play treats hardware implied by a permission as required unless it is marked optional,
        and then hides the app on devices without it. -->
@@ -24,6 +25,7 @@
     android:usesCleartextTraffic="true">
     <activity
       android:name=".MainActivity"
+      android:configChanges="keyboard|keyboardHidden|navigation"
       android:enableOnBackInvokedCallback="true"
       android:exported="true"
       android:launchMode="singleTask"
@@ -83,6 +85,11 @@
         android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
         android:value="Keeps a user-enabled connection to the user's own T3 Code servers open so agent notifications arrive without a push service." />
     </service>
+
+    <service
+      android:name="com.t3tools.media.BackgroundDownloadJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
 
     <receiver
       android:name=".SubscriptionUsageWidgetProvider"

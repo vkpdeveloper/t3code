@@ -20,6 +20,7 @@ import { Icon } from "../../../ui/Icon.tsx";
 import { NavigationBar } from "../../../ui/NavigationBar.tsx";
 import { ScrollPage } from "../../../ui/ScrollPage.tsx";
 import { TextInput } from "../../../ui/TextInput.tsx";
+import { useDiffCountColors } from "../../review/useDiffColors.ts";
 import { useTheme } from "../../../ui/theme.ts";
 import { dismissKeyboard } from "../../../ui/uikit.ts";
 import { CardGroup } from "../../pull-requests/PullRequestUI.tsx";
@@ -40,6 +41,7 @@ const retainedDraftsAtom = Atom.make<ReadonlyMap<string, RetainedCommitDraft>>(n
 /** apps/mobile's GitCommitSheet: a message, the files to include, and commit or a new branch. */
 export function GitCommitScreen() {
   const theme = useTheme();
+  const diffColors = useDiffCountColors();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const params = useRoute().params as DetailRoutes["GitCommit"];
@@ -302,10 +304,10 @@ export function GitCommitScreen() {
                     }
                     trailing={
                       <View layout={{ flexDirection: "row", gap: 6 }}>
-                        <Text fontSize={12} color={theme.done}>
+                        <Text fontSize={12} color={diffColors.added}>
                           {`+${formatDiffCount(file.insertions)}`}
                         </Text>
-                        <Text fontSize={12} color={theme.danger}>
+                        <Text fontSize={12} color={diffColors.removed}>
                           {`−${formatDiffCount(file.deletions)}`}
                         </Text>
                       </View>

@@ -794,6 +794,7 @@ const make = Effect.gen(function* () {
           page: own.page,
           cdp: own.cdp,
           renderScale: "display" as const,
+          zoomFactor: 1,
           backgroundTab: true,
           consoleEntries: [],
           networkEntries: [],

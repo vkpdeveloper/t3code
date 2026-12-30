@@ -122,24 +122,17 @@ export function Host() {
   };
 
   if (presented?.kind === "alert") {
-    const buttons = presented.request.buttons;
+    const { buttons, options } = presented.request;
     const actions: AlertButton[] = presented.request.choiceList
       ? [...(buttons ?? []), { text: m(msg("Cancel")), style: "cancel" }]
       : buttons?.length
         ? buttons.slice(0, 3)
         : [{}];
-    const runAction = (action: AlertButton) => {
-      dismiss(presented.id);
-      action.onPress?.();
-    };
-    // Back answers an alert the way its only button or its cancel button would, unless the
-    // caller chose `cancelable`; then Back dismisses as React Native's Alert does.
+    // Back answers an alert the way its cancel button or its only button would. A caller that
+    // chose `cancelable` gets a plain dismissal instead of an answer from the only button.
     const backAction =
-      presented.request.options?.cancelable === undefined
-        ? actions.length === 1
-          ? actions[0]
-          : actions.find((action) => action.style === "cancel")
-        : undefined;
+      actions.find((action) => action.style === "cancel") ??
+      (options?.cancelable === undefined && actions.length === 1 ? actions[0] : undefined);
     return (
       <DialogPresentation
         key={presented.id}
@@ -152,9 +145,17 @@ export function Host() {
           index === actions.length - 1 ? { ...action, text: action.text || m(msg("OK")) } : action,
         )}
         choiceList={presented.request.choiceList === true}
-        dismissable={presented.request.options?.cancelable ?? backAction !== undefined}
-        onAlertAction={runAction}
-        onCancel={backAction ? () => runAction(backAction) : handleCancel}
+        closesOnBack={options?.cancelable ?? backAction !== undefined}
+        closesOnOutsideTap={options?.cancelable ?? false}
+        onAlertAction={(action) => {
+          dismiss(presented.id);
+          action.onPress?.();
+        }}
+        onCancel={() => {
+          if (!dismiss(presented.id)) return;
+          if (options?.onDismiss) options.onDismiss();
+          else backAction?.onPress?.();
+        }}
         onConfirm={handleConfirm}
       />
     );
@@ -214,8 +215,8 @@ function DialogPresentation(props: DialogPresentationProps) {
       <AlertDialog
         onDismissRequest={props.onCancel}
         properties={{
-          dismissOnBackPress: props.dismissable ?? true,
-          dismissOnClickOutside: props.dismissable ?? true,
+          dismissOnBackPress: props.closesOnBack ?? true,
+          dismissOnClickOutside: props.closesOnOutsideTap ?? true,
         }}
         tonalElevation={0}
         colors={{
@@ -301,7 +302,8 @@ interface DialogPresentationProps {
   readonly choiceList?: boolean;
   readonly alertActions?: readonly AlertButton[];
   readonly onAlertAction?: (action: AlertButton) => void;
-  readonly dismissable?: boolean;
+  readonly closesOnBack?: boolean;
+  readonly closesOnOutsideTap?: boolean;
   readonly request: Pick<
     ConfirmDialogRequest,
     "title" | "message" | "cancelText" | "confirmText" | "destructive"

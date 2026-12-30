@@ -7,6 +7,7 @@ import {
   executeAtomQuery,
   runAtomCommand,
 } from "@t3tools/client-runtime/state/runtime";
+import { visibleLinkedThreads } from "@t3tools/client-runtime/state/threads";
 import { workflowRunsAboutIssue } from "@t3tools/client-runtime/workflows";
 import type {
   IssueActor,
@@ -47,12 +48,13 @@ import {
   issues,
 } from "../../state/forge.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { environmentProjects } from "../../state/threads.ts";
+import { environmentProjects, environmentThreadShells } from "../../state/threads.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { KeyboardInset } from "../../ui/KeyboardInset.tsx";
 import { MenuOverlay } from "../../ui/MenuButton.tsx";
 import { type MenuItem, NavigationBar } from "../../ui/NavigationBar.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
+import { RelativeTimeText } from "../../ui/RelativeTimeText.tsx";
 import { RemoteImage } from "../../ui/RemoteImage.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { useTheme } from "../../ui/theme.ts";
@@ -60,12 +62,7 @@ import { confirm, copyText, shareUrl } from "../../ui/uikit.ts";
 import { ForgeChangeRequest, ForgeMarkdown } from "../forge/ForgeMarkdown.tsx";
 import { LabelPills, ListMessage, skeletonColor, TextButton } from "../forge/ForgeUI.tsx";
 import { ReactionPills } from "../forge/ReactionPills.tsx";
-import {
-  closedAgo,
-  formatCompactRelativeTime,
-  formatRelativeTimeSentence,
-  openedAgo,
-} from "@t3tools/client-runtime/relative-time";
+import { closedAgo, openedAgo } from "@t3tools/client-runtime/relative-time";
 import { pullRequestStatus, toneColor } from "../pull-requests/pullRequestPresentation.ts";
 import {
   type IssueParams,
@@ -88,7 +85,6 @@ type Rows = {
     readonly detail: IssueDetail;
     readonly access: IssueAccess | null;
     readonly busy: boolean;
-    readonly nowMs: number;
   };
   error: { readonly message: string };
   loading: Record<string, never>;
@@ -105,9 +101,8 @@ type Rows = {
     readonly canReact: boolean;
     readonly canWrite: boolean;
     readonly canReply: boolean;
-    readonly nowMs: number;
   };
-  event: { readonly event: IssueEvent; readonly sentence: string; readonly nowMs: number };
+  event: { readonly event: IssueEvent; readonly sentence: string };
   message: { readonly icon: string; readonly title: string; readonly detail: string };
 };
 
@@ -231,10 +226,6 @@ function Identity(props: Rows["identity"]) {
   const navigation = useNavigation<StackNavigationProp<DetailRoutes>>();
   const { params } = useIssueContext();
   const { detail, access } = props;
-  const { nowMs } = props;
-  const age = detail.closedAt
-    ? formatRelativeTimeSentence(detail.closedAt, closedAgo, m, nowMs)
-    : formatRelativeTimeSentence(detail.createdAt, openedAgo, m, nowMs);
   return (
     <View layout={{ gap: 12, paddingBottom: 20 }}>
       <StateControl state={detail.state} states={access?.states ?? []} busy={props.busy} />
@@ -259,11 +250,14 @@ function Identity(props: Rows["identity"]) {
         >
           {detail.author?.login ?? m(msg("Unknown author"))}
         </Text>
-        {age ? (
-          <Text fontSize={11} color={theme.secondary} numberOfLines={1} iosRenderer="label">
-            {age}
-          </Text>
-        ) : null}
+        <RelativeTimeText
+          timestamp={detail.closedAt ?? detail.createdAt}
+          sentence={detail.closedAt ? closedAgo : openedAgo}
+          fontSize={11}
+          color={theme.secondary}
+          numberOfLines={1}
+          iosRenderer="label"
+        />
       </View>
       {detail.labels.length > 0 || access?.labels === true ? (
         <View layout={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
@@ -519,9 +513,19 @@ function LinkedThreads(props: Rows["linkedThreads"]) {
       },
     }),
   );
+  const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
+  const hidingAnywhere = useAtomValue(environmentThreadShells.anyEnvironmentHidingAtom);
+  const loadedThreadRefs = useAtomValue(
+    environmentThreadShells.environmentThreadRefsAtom(environmentId),
+  );
   const projects = useAtomValue(environmentProjects.projectsAtom);
-  // The trial hides no thread tags, so every linked thread is shown.
-  const threads = AsyncResult.getOrElse(relations, () => null)?.threads ?? [];
+  const threads = visibleLinkedThreads(
+    AsyncResult.getOrElse(relations, () => null)?.threads ?? [],
+    environmentId,
+    loadedThreadRefs,
+    hiddenKeys,
+    hidingAnywhere,
+  );
   if (threads.length === 0) return null;
   return (
     <View layout={{ gap: 8, paddingBottom: 20 }}>
@@ -617,7 +621,6 @@ function CommentContent(props: {
   readonly canWrite: boolean;
   /** False on a reply, which is answered under its parent. */
   readonly canReply: boolean;
-  readonly nowMs: number;
 }) {
   const m = useMessages();
   const theme = useTheme();
@@ -649,11 +652,6 @@ function CommentContent(props: {
     else if (id === "edit") commentActions.onEdit(comment);
     else if (id === "delete") commentActions.onDelete(comment);
   };
-  const timestamp = `${formatCompactRelativeTime(comment.createdAt, m, props.nowMs)}${
-    comment.editedAt !== undefined
-      ? ` · ${m(msg({ context: "a comment was rewritten" })`edited`)}`
-      : ""
-  }`;
   return (
     <View layout={{ gap: 12 }}>
       <View layout={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 24 }}>
@@ -674,9 +672,20 @@ function CommentContent(props: {
           </Text>
         ) : null}
         <View layout={{ flex: 1 }} />
-        <Text fontSize={11} color={theme.tertiary} numberOfLines={1} iosRenderer="label">
-          {timestamp}
-        </Text>
+        <View layout={{ flexDirection: "row" }}>
+          <RelativeTimeText
+            timestamp={comment.createdAt}
+            fontSize={11}
+            color={theme.tertiary}
+            numberOfLines={1}
+            iosRenderer="label"
+          />
+          {comment.editedAt !== undefined ? (
+            <Text fontSize={11} color={theme.tertiary} numberOfLines={1} iosRenderer="label">
+              {` · ${m(msg({ context: "a comment was rewritten" })`edited`)}`}
+            </Text>
+          ) : null}
+        </View>
         {actions.length > 0 ? (
           <View layout={{ width: 24, height: 24, alignItems: "center", justifyContent: "center" }}>
             <Icon name="ellipsis" size={14} color={theme.iconMuted} />
@@ -718,7 +727,6 @@ function CommentRow(props: Rows["comment"]) {
           canReact={props.canReact}
           canWrite={props.canWrite}
           canReply={props.canReply && comment.parentId === undefined}
-          nowMs={props.nowMs}
         />
         {replies.length > 0 ? (
           <View layout={{ flexDirection: "row", gap: 12 }}>
@@ -731,7 +739,6 @@ function CommentRow(props: Rows["comment"]) {
                   canReact={props.canReact}
                   canWrite={props.canWrite}
                   canReply={false}
-                  nowMs={props.nowMs}
                 />
               ))}
             </View>
@@ -793,9 +800,7 @@ function EventRow(props: Rows["event"]) {
       {source === undefined ? null : (
         <Icon name="arrow.up.right" size={10} color={theme.primaryText} />
       )}
-      <Text fontSize={11} color={theme.tertiary}>
-        {formatCompactRelativeTime(event.createdAt, m, props.nowMs)}
-      </Text>
+      <RelativeTimeText timestamp={event.createdAt} fontSize={11} color={theme.tertiary} />
     </View>
   );
   return source === undefined ? (
@@ -807,12 +812,7 @@ function EventRow(props: Rows["event"]) {
 
 const renderers: ListRenderers<Rows> = {
   identity: ({ item }) => (
-    <Identity
-      detail={item.data.detail}
-      access={item.data.access}
-      busy={item.data.busy}
-      nowMs={item.data.nowMs}
-    />
+    <Identity detail={item.data.detail} access={item.data.access} busy={item.data.busy} />
   ),
   error: ({ item }) => <ErrorRow message={item.data.message} />,
   loading: () => <IssueSkeleton />,
@@ -826,9 +826,7 @@ const renderers: ListRenderers<Rows> = {
   older: ({ item }) => <OlderRow loading={item.data.loading} disabled={item.data.disabled} />,
   empty: ({ item }) => <EmptyRow unavailable={item.data.unavailable} />,
   comment: ({ item }) => <CommentRow {...item.data} />,
-  event: ({ item }) => (
-    <EventRow event={item.data.event} sentence={item.data.sentence} nowMs={item.data.nowMs} />
-  ),
+  event: ({ item }) => <EventRow event={item.data.event} sentence={item.data.sentence} />,
   message: ({ item }) => (
     <ListMessage icon={item.data.icon} title={item.data.title} detail={item.data.detail} />
   ),
@@ -843,7 +841,6 @@ function IssueDetailsInspectorPane(props: {
   readonly detail: IssueDetail;
   readonly access: IssueAccess | null;
   readonly busy: boolean;
-  readonly nowMs: number;
   readonly params: IssueParams;
   readonly moveTo: (state: string) => void;
   readonly loadOlder: () => void;
@@ -868,7 +865,7 @@ function IssueDetailsInspectorPane(props: {
           }}
         />
         <ScrollPage gap={16} paddingTop={12} paddingBottom={24} paddingHorizontal={16}>
-          <Identity detail={detail} access={props.access} busy={props.busy} nowMs={props.nowMs} />
+          <Identity detail={detail} access={props.access} busy={props.busy} />
           {detail.linkedPullRequests.length > 0 ? <LinkedPullRequests detail={detail} /> : null}
           <LinkedThreads detail={detail} />
         </ScrollPage>
@@ -989,7 +986,6 @@ function IssueRoute(props: { readonly params: IssueParams }) {
 
   // The native List owns its rows outside React.
   useEffect(() => {
-    const nowMs = Date.now();
     if (detail === null) {
       rows.replaceData([
         detailError && !detailResult.waiting
@@ -1011,7 +1007,7 @@ function IssueRoute(props: { readonly params: IssueParams }) {
       {
         type: "identity",
         key: "identity",
-        data: { detail, access, busy: busy === "state", nowMs },
+        data: { detail, access, busy: busy === "state" },
       },
       ...(shownError === null
         ? []
@@ -1063,13 +1059,12 @@ function IssueRoute(props: { readonly params: IssueParams }) {
                 canReact,
                 canWrite: canComment,
                 canReply,
-                nowMs,
               },
             }
           : {
               type: "event" as const,
               key: `event:${entry.event.id}`,
-              data: { event: entry.event, sentence: entry.sentence, nowMs },
+              data: { event: entry.event, sentence: entry.sentence },
             },
       ),
     ]);
@@ -1189,7 +1184,6 @@ function IssueRoute(props: { readonly params: IssueParams }) {
                   detail={detail}
                   access={access}
                   busy={busy === "state"}
-                  nowMs={Date.now()}
                   params={params}
                   moveTo={moveTo}
                   loadOlder={loadOlder}

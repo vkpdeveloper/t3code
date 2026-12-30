@@ -4,7 +4,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as Option from "effect/Option";
 import { useMessages } from "gt-react-native";
 import { useMemo } from "react";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { visibleThreadRefs } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { keepSameMap, keepSameSet } from "../lib/collectionEquality";
 import {
@@ -71,8 +71,9 @@ export function usePendingNewTasks(): ReadonlyArray<PendingNewTask> {
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
   const sendGate = useAtomValue(threadOutboxSendGateAtom);
   // A delivered creation can stay queued after its thread is live and hidden.
-  const queuedMessages = flattenQueuedThreadMessages(queuedMessagesByThreadKey).filter(
-    (message) => !hiddenKeys.has(threadKey(message)),
+  const queuedMessages = visibleThreadRefs(
+    flattenQueuedThreadMessages(queuedMessagesByThreadKey),
+    hiddenKeys,
   );
   return buildPendingNewTasks(
     {

@@ -55,7 +55,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.FragmentActivity
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.bottomsheet.BottomSheetDragHandleView
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
@@ -79,6 +78,8 @@ import com.margelo.nitro.renderer.HybridViewControllerSpec
 import com.margelo.nitro.renderer.ListScrollActivity
 import com.margelo.nitro.renderer.TextInputColors
 import com.margelo.nitro.renderer.TextInputTheme
+import com.t3tools.media.beginBackgroundDownload
+import com.t3tools.media.endBackgroundDownload
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -135,6 +136,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     content: HybridViewControllerSpec,
     title: String,
     searchPlaceholder: String,
+    fitsContent: Boolean,
     onSearchTextChanged: Callback<(text: String) -> Unit>,
     onDismiss: Callback<() -> Unit>,
     onConfirm: Callback<() -> Unit>?,
@@ -163,50 +165,15 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         )
       }
 
-      val handle = BottomSheetDragHandleView(activity)
-      root.addView(
-        handle,
-        LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply {
-          gravity = Gravity.CENTER_HORIZONTAL
-          // The handle keeps its 48dp touch target, but the title sits just under its pill.
-          bottomMargin = -dp(AndroidNavigationChrome.SHEET_HANDLE_OVERLAP_DP)
-        },
-      )
-
-      val header = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(16), 0, dp(12), dp(8))
-        visibility = if (title.isEmpty()) View.GONE else View.VISIBLE
-      }
-      val titleView = TextView(activity).apply {
-        text = title
-        setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge)
-        typeface = T3MenuStyle.resolve(activity).typeface(activity, medium = true)
-        setTextColor(palette.headerFg)
-      }
-      header.addView(
-        titleView,
-        LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-      )
-      if (onConfirm != null) {
-        header.addView(
-          confirmButton(activity) {
-            onConfirm.callAndForget()
-            dialog.dismiss()
-          },
-          LinearLayout.LayoutParams(dp(40), dp(40)),
-        )
+      val confirm = onConfirm?.let { listener ->
+        confirmButton(activity) {
+          listener.callAndForget()
+          dialog.dismiss()
+        }
       }
       root.addView(
-        header,
-        LinearLayout.LayoutParams(
-          ViewGroup.LayoutParams.MATCH_PARENT,
-          ViewGroup.LayoutParams.WRAP_CONTENT,
-        ),
+        AndroidNavigationChrome.sheetHeader(activity, title, confirm) { dialog.cancel() },
+        AndroidNavigationChrome.sheetHeaderLayout(activity),
       )
 
       if (searchPlaceholder.isNotEmpty()) {
@@ -317,13 +284,14 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       dialog.setOnShowListener {
         val sheet = dialog.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
         if (sheet != null) {
-          val maxHeight = (activity.window.decorView.height * 0.85).toInt()
+          val maxHeight = AndroidNavigationChrome.fullSheetHeight(activity)
           sheet.layoutParams.height = maxHeight
           sheet.requestLayout()
           dialog.behavior.peekHeight = maxHeight
           dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
-          dialog.behavior.skipCollapsed = true
+          AndroidNavigationChrome.easeSheetDismissal(sheet, dialog.behavior)
           AndroidNavigationChrome.styleSheetSurface(sheet)
+          if (fitsContent) SheetContentFit(sheet, dialog.behavior, maxHeight, maxHeight)
         }
       }
       dialog.setOnDismissListener {
@@ -583,6 +551,8 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
               if (cont.isActive) cont.resume(0.0)
             }
           } else if (buttons.size <= 3) {
+            val cancels = buttons.any { it.style == "cancel" }
+            val lastAction = buttons.indexOfLast { it.style != "cancel" }
             buttons.forEachIndexed { index, button ->
               val listener = android.content.DialogInterface.OnClickListener { _, _ ->
                 resolved = true
@@ -592,8 +562,9 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
               val which = when {
                 button.style == "cancel" ->
                   if (buttons.size == 3) DialogInterface.BUTTON_NEUTRAL else DialogInterface.BUTTON_NEGATIVE
-                index == buttons.lastIndex -> DialogInterface.BUTTON_POSITIVE
-                buttons.any { it.style == "cancel" } -> DialogInterface.BUTTON_NEGATIVE
+                index == lastAction -> DialogInterface.BUTTON_POSITIVE
+                // Buttons sharing a slot replace each other, so every action takes one of its own.
+                cancels || index == 1 -> DialogInterface.BUTTON_NEGATIVE
                 else -> DialogInterface.BUTTON_NEUTRAL
               }
               when (which) {
@@ -601,8 +572,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
                 DialogInterface.BUTTON_POSITIVE -> builder.setPositiveButton(button.title, listener)
                 else -> builder.setNeutralButton(button.title, listener)
               }
-              // Buttons sharing a slot replace each other, so the last one decides its color.
-              if (button.style == "destructive") destructive.add(which) else destructive.remove(which)
+              if (button.style == "destructive") destructive.add(which)
             }
           } else {
             val labels = buttons.map { it.title }.toTypedArray()
@@ -752,6 +722,9 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         val target =
           resolver.insert(collection, values)
             ?: error("Could not create the $kind.")
+        // Before the connection opens: Android only accepts the job while the app is on screen.
+        val download =
+          if (kind == "video" && url.startsWith("http")) beginBackgroundDownload(context, safeName) else 0
         runCatching {
           val parsed = Uri.parse(url)
           if (parsed.scheme == "http" || parsed.scheme == "https") {
@@ -785,7 +758,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
             null,
             null,
           )
-        }.onFailure {
+        }.also { endBackgroundDownload(context, download) }.onFailure {
           resolver.delete(target, null, null)
           throw it
         }
@@ -847,6 +820,16 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
         }
       }
     }
+
+  // Android has no color picker of its own, so ColorRow opens a sheet of swatches instead.
+  override fun pickColor(
+    title: String,
+    color: String,
+    onChange: Callback<(color: String) -> Unit>,
+    onClose: Callback<() -> Unit>,
+  ) {
+    onClose.callAndForget()
+  }
 
   override fun promptSecrets(
     title: String,
@@ -1434,9 +1417,6 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
     }
   }
 
-  // Animators run at scale 0 when the user removes animations.
-  override fun isReduceMotionEnabled(): Boolean = !ValueAnimator.areAnimatorsEnabled()
-
   override fun isHitchRecording(): Boolean = AndroidHitchMonitor.isEnabled(AndroidHost.context)
 
   override fun setHitchRecording(enabled: Boolean) {
@@ -1468,11 +1448,28 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
           if (url.startsWith("file://")) retriever.setDataSource(android.net.Uri.parse(url).path)
           else retriever.setDataSource(url, HashMap())
           val edge = maxEdge.toInt()
+          val metadata = { key: Int -> retriever.extractMetadata(key)?.toIntOrNull() ?: 0 }
+          val codedWidth = metadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+          val codedHeight = metadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+          val rotation = metadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
+          val turned = rotation == 90 || rotation == 270
+          val videoWidth = if (turned) codedHeight else codedWidth
+          val videoHeight = if (turned) codedWidth else codedHeight
+          // The platform enlarges a small frame to fill the box it is given, and the poster's size
+          // is read as the video's, so the box is never larger than the video itself.
+          val fit =
+            if (videoWidth > 0 && videoHeight > 0) {
+              minOf(1.0, edge.toDouble() / maxOf(videoWidth, videoHeight))
+            } else {
+              0.0
+            }
+          val boxWidth = if (fit > 0.0) maxOf(1, (videoWidth * fit).toInt()) else edge
+          val boxHeight = if (fit > 0.0) maxOf(1, (videoHeight * fit).toInt()) else edge
           // A scaled decode keeps a 4K frame from costing tens of MB per poster.
           val frame =
             (if (android.os.Build.VERSION.SDK_INT >= 27) {
               retriever.getScaledFrameAtTime(
-                0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, edge, edge)
+                0, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, boxWidth, boxHeight)
             } else {
               retriever.getFrameAtTime(0)
             }) ?: error("The video has no frame to show.")
@@ -1511,6 +1508,8 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       edit.setSelection(start.toInt().coerceIn(0, len), end.toInt().coerceIn(0, len))
     }
   }
+
+  override fun reducesMotion(): Boolean = !ValueAnimator.areAnimatorsEnabled()
 
   override fun isListScrolling(): Boolean = ListScrollActivity.isScrolling
 
@@ -1784,6 +1783,7 @@ class HybridT3UIKit : HybridT3UIKitSpec(), ActivityAttachment {
       if ((event.isCtrlPressed || event.isMetaPressed) && event.isAltPressed && !event.isShiftPressed) {
         return when (event.keyCode) {
           KeyEvent.KEYCODE_I -> "toggleInspector"
+          KeyEvent.KEYCODE_O -> "arrangeThreads"
           else -> null
         }
       }

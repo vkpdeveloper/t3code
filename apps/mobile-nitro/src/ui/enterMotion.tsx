@@ -1,7 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { AnimationCurve, View, type ViewProps, type ViewRef } from "nitro-ui-renderer";
 
-import { isReduceMotionEnabled } from "./uikit.ts";
+import { reducesMotion } from "./uikit.ts";
 
 /** A one-shot entrance, in seconds and points. It starts from these values and ends at rest. */
 export interface EnterMotion {
@@ -46,7 +46,7 @@ export function EnterView(
     const view = viewRef.current;
     if (view === null) return;
     const entering = motionRef.current();
-    if (entering === null || isReduceMotionEnabled()) {
+    if (entering === null || reducesMotion()) {
       rest(view);
       return;
     }

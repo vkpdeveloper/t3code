@@ -14,6 +14,7 @@ import type { SettingsRoutes } from "../../routes.ts";
 import { cloudAccountAtom, cloudAccountLoadedAtom } from "../../state/cloud.ts";
 import { openAppLink } from "../../navigation/rootNavigation.ts";
 import {
+  connectExpectedPairingUrl,
   connectPairingUrl,
   environmentCatalog,
   environmentPresentations,
@@ -69,7 +70,8 @@ export function AddEnvironmentScreen() {
   const [cameraGranted, setCameraGranted] = useState(() => cameraPermission() === "granted");
   const signedIn = useAtomValue(cloudAccountAtom) !== null;
   const loaded = useAtomValue(cloudAccountLoadedAtom);
-  const showSignIn = !signedIn && params?.mode !== "direct";
+  const routeFor = params?.routeFor;
+  const showSignIn = !signedIn && params?.mode !== "direct" && routeFor === undefined;
   const signInFirst = showSignIn && !linkedPairingUrl;
   // Wait for a tap when sign-in comes first, and park the camera after a good scan.
   const [scannerPaused, setScannerPaused] = useState(signInFirst);
@@ -89,12 +91,23 @@ export function AddEnvironmentScreen() {
     }
   }
 
-  const onHostChange = (value: string) => {
-    // Split a pasted link only: refilling remounts the fields, which would end typing mid-link.
-    const pasted = value.length - host.length > 1;
+  // A pasted pairing link fills both fields, whichever one it lands in. Split a pasted link only:
+  // refilling remounts the fields, which would end typing mid-link.
+  const fillFromPastedLink = (value: string, previous: string): boolean => {
+    if (value.length - previous.length <= 1) return false;
     const pairing = parsePairingUrl(value);
-    if (pasted && pairing.code) fill(pairing);
-    else setHost(value);
+    if (!pairing.code) return false;
+    fill(pairing);
+    return true;
+  };
+
+  const onHostChange = (value: string) => {
+    if (!fillFromPastedLink(value, host)) setHost(value);
+    setError(null);
+  };
+
+  const onCodeChange = (value: string) => {
+    if (!fillFromPastedLink(value, code)) setCode(value);
     setError(null);
   };
 
@@ -139,19 +152,25 @@ export function AddEnvironmentScreen() {
       appAtomRegistry.get(environmentCatalog.catalogValueAtom).entries.size === 0;
     setConnecting(true);
     setError(null);
-    void runAtomCommand(appAtomRegistry, connectPairingUrl, buildPairingUrl(host, code)).then(
-      (result) => {
-        if (!mountedRef.current) return;
-        setConnecting(false);
-        if (result._tag !== "Success") {
-          setError(pairingError(host, result.cause));
-          return;
-        }
-        if (!navigation.isFocused()) return;
-        navigation.goBack();
-        if (firstEnvironment) openAppLink({ kind: "chats" });
-      },
-    );
+    const pairingUrl = buildPairingUrl(host, code);
+    const paired =
+      routeFor === undefined
+        ? runAtomCommand(appAtomRegistry, connectPairingUrl, pairingUrl)
+        : runAtomCommand(appAtomRegistry, connectExpectedPairingUrl, {
+            pairingUrl,
+            expectedEnvironmentId: routeFor,
+          });
+    void paired.then((result) => {
+      if (!mountedRef.current) return;
+      setConnecting(false);
+      if (result._tag !== "Success") {
+        setError(pairingError(host, result.cause));
+        return;
+      }
+      if (!navigation.isFocused()) return;
+      navigation.goBack();
+      if (firstEnvironment) openAppLink({ kind: "chats" });
+    });
   };
 
   const cameraActive = cameraGranted && !scannerPaused;
@@ -286,10 +305,7 @@ export function AddEnvironmentScreen() {
               label={m(msg({ context: "pairing code field" })`Code`)}
               placeholder={m(msg("Pairing code"))}
               defaultValue={code}
-              onChange={(value) => {
-                setCode(value);
-                setError(null);
-              }}
+              onChange={onCodeChange}
             />
           </View>
           <Text
@@ -310,7 +326,7 @@ export function AddEnvironmentScreen() {
             <Button
               fullWidth
               tone={signInFirst ? "secondary" : "primary"}
-              label={m(msg("Connect"))}
+              label={routeFor === undefined ? m(msg("Connect")) : m(msg("Add route"))}
               loading={connecting}
               disabled={host.trim() === ""}
               onPress={submit}
@@ -318,7 +334,7 @@ export function AddEnvironmentScreen() {
           </View>
         </View>
 
-        {signedIn ? <T3ConnectSection key="connect" /> : null}
+        {signedIn && routeFor === undefined ? <T3ConnectSection key="connect" /> : null}
         {!signInFirst ? signIn : null}
       </ScrollPage>
     </View>
@@ -337,7 +353,7 @@ function T3ConnectSection() {
       <Text fontSize={14} fontWeight="medium" color={theme.secondary} layout={{ paddingLeft: 16 }}>
         {m(msg("Or use the managed relay"))}
       </Text>
-      <CloudEnvironmentRows connected={cloud} showHeader={false} />
+      <CloudEnvironmentRows connected={cloud} />
     </View>
   );
 }

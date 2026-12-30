@@ -786,7 +786,6 @@ function NewTaskFlowState(
     }
     const localSelection = resolveNewTaskLocalWorkspaceSelection({
       branches: availableBranches,
-      projectCwd: selectedProject.workspaceRoot,
     });
     updateComposerDraftSettings(selectedProjectDraftKey, {
       workspaceSelection: {

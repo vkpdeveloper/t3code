@@ -38,6 +38,7 @@ import { ImageGalleryView } from "../../ui/ImageGalleryView.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { TextInput } from "../../ui/TextInput.tsx";
+import { useListBottomPadding, useUnadjustedBottomInset } from "../../ui/bottomInsets.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { shareFile, shareUrl } from "../../ui/uikit.ts";
 import { ListMessage } from "../forge/ForgeUI.tsx";
@@ -71,7 +72,12 @@ interface ZipArchive {
 }
 
 type ArchiveState =
-  | { readonly status: "loading"; readonly receivedBytes: number; readonly timeLeft: string | null }
+  | {
+      readonly status: "loading";
+      readonly receivedBytes: number;
+      readonly totalBytes?: number;
+      readonly timeLeft: string | null;
+    }
   | { readonly status: "locked"; readonly bytes: ArrayBuffer; readonly incorrect: boolean }
   | { readonly status: "ready"; readonly archive: ZipArchive }
   | {
@@ -173,6 +179,7 @@ function ZipArchiveSession(props: {
   const m = useMessages();
   const locale = useFormattingLocale();
   const sizeBytes = props.sizeBytes ?? 0;
+  const listBottomPadding = useListBottomPadding(28);
   const [state, setState] = useState<ArchiveState>({
     status: "loading",
     receivedBytes: 0,
@@ -212,6 +219,7 @@ function ZipArchiveSession(props: {
           response,
           new Error(`The ZIP download failed with ${response.status}.`),
         );
+      const totalBytes = knownSize ?? 0;
       let buffer: ArrayBuffer;
       if (response.body && typeof response.body.getReader === "function") {
         const reader = response.body.getReader();
@@ -227,10 +235,11 @@ function ZipArchiveSession(props: {
             setState({
               status: "loading",
               receivedBytes: received,
+              totalBytes,
               timeLeft: zipDownloadTimeLeft(
                 {
                   receivedBytes: received,
-                  totalBytes: sizeBytes,
+                  totalBytes,
                   elapsedMs: Date.now() - startedAt,
                 },
                 mNow,
@@ -290,7 +299,8 @@ function ZipArchiveSession(props: {
   }
 
   if (state.status === "loading") {
-    const fraction = sizeBytes > 0 ? Math.min(1, state.receivedBytes / sizeBytes) : 0;
+    const totalBytes = state.totalBytes ?? sizeBytes;
+    const fraction = totalBytes > 0 ? Math.min(1, state.receivedBytes / totalBytes) : 0;
     return (
       <View
         layout={{
@@ -305,12 +315,12 @@ function ZipArchiveSession(props: {
         <ActivityIndicator />
         <Text fontSize={15} fontWeight="medium" color={theme.foreground}>
           {state.receivedBytes > 0
-            ? sizeBytes > 0
-              ? `${formatAttachmentSize(state.receivedBytes, m, locale)} / ${formatAttachmentSize(sizeBytes, m, locale)}`
+            ? totalBytes > 0
+              ? `${formatAttachmentSize(state.receivedBytes, m, locale)} / ${formatAttachmentSize(totalBytes, m, locale)}`
               : formatAttachmentSize(state.receivedBytes, m, locale)
             : m(msg("Opening ZIP..."))}
         </Text>
-        {sizeBytes > 0 && state.receivedBytes > 0 ? (
+        {totalBytes > 0 && state.receivedBytes > 0 ? (
           <View
             layout={{
               width: "100%",
@@ -409,7 +419,7 @@ function ZipArchiveSession(props: {
     });
 
   return (
-    <ScrollPage lazy paddingBottom={28}>
+    <ScrollPage lazy paddingBottom={listBottomPadding}>
       <View
         key="search"
         layout={{ paddingLeft: 16, paddingRight: 16, paddingTop: 12, paddingBottom: 8 }}
@@ -535,6 +545,8 @@ function ZipEntryPreview(props: {
   const theme = useTheme();
   const m = useMessages();
   const locale = useFormattingLocale();
+  const markdownBottomPadding = useListBottomPadding(16);
+  const imageBottomInset = useUnadjustedBottomInset();
   const [rendered, setRendered] = useState(true);
   const kind = filePreviewKind({ name: entry.name, mimeType: entry.mimeType });
   const isSvg = /\.svg$/i.test(entry.name) || entry.mimeType === "image/svg+xml";
@@ -614,10 +626,12 @@ function ZipEntryPreview(props: {
           )}
         />
       ) : kind === "image" && !isSvg ? (
-        <ImageGalleryView
-          urls={[`data:${entry.mimeType};base64,${bytesToBase64(entry.bytes)}`]}
-          layout={{ flex: 1 }}
-        />
+        <View layout={{ flex: 1, paddingBottom: imageBottomInset }}>
+          <ImageGalleryView
+            urls={[`data:${entry.mimeType};base64,${bytesToBase64(entry.bytes)}`]}
+            layout={{ flex: 1 }}
+          />
+        </View>
       ) : decoded !== null ? (
         isSvg && rendered ? (
           <SvgFilePreview svg={decoded.text} />
@@ -625,7 +639,14 @@ function ZipEntryPreview(props: {
           <DelimitedFilePreview table={table} />
         ) : kind === "markdown" && rendered ? (
           <ScrollView layout={{ flex: 1 }}>
-            <ScrollViewContent layout={{ padding: 16 }}>
+            <ScrollViewContent
+              layout={{
+                paddingTop: 16,
+                paddingBottom: markdownBottomPadding,
+                paddingLeft: 16,
+                paddingRight: 16,
+              }}
+            >
               <Markdown text={decoded.text} />
             </ScrollViewContent>
           </ScrollView>

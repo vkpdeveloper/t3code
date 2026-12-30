@@ -92,14 +92,24 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsAccessClient: msg("Client"),
   SettingsAccessPermissions: msg("Your permissions"),
   SettingsPairingLink: msg("New pairing link"),
+  SettingsLinkEnvironment: msg("Link an environment"),
+  SettingsLinkedEnvironments: msg("Linked environments"),
+  SettingsEnvironmentRoute: msg({ context: "a way to reach a machine" })`Route`,
+  SettingsEnvironmentDiagnosis: msg("What went wrong"),
+  SettingsPullRequestRouting: msg("Pull request routing"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
+  SettingsSourceControlHost: msg({
+    context: "settings page of one source control provider",
+  })`Provider`,
   SettingsSourceControlProvider: msg({
     context: "settings page of one source control provider",
   })`Provider`,
+  SettingsIssueTrackerOverview: msg("Issue tracker"),
   SettingsIssueTracker: msg("Issue tracker"),
   SettingsEnvironmentAgentBehavior: msg("Threads"),
   SettingsWorktrees: msg("Worktrees"),
+  SettingsDiffs: msg("Diffs"),
   SettingsLabs: msg("Labs"),
   SettingsProviderAccounts: msg("Providers"),
   SettingsProviderEnvironments: msg("Account"),
@@ -216,6 +226,46 @@ const SETTINGS_SCREENS = {
     screen: SettingsPairingLinkRouteScreen,
     options: settingsPage(),
   }),
+  SettingsLinkEnvironment: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsLinkEnvironmentRouteScreen") as typeof import("./features/settings/SettingsLinkEnvironmentRouteScreen")
+      ).SettingsLinkEnvironmentRouteScreen;
+    },
+    options: settingsPage(),
+  }),
+  SettingsLinkedEnvironments: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsEnvironmentSubpages") as typeof import("./features/settings/SettingsEnvironmentSubpages")
+      ).SettingsLinkedEnvironmentsRouteScreen;
+    },
+    options: settingsPage(),
+  }),
+  SettingsEnvironmentRoute: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsConnectionRouteScreen") as typeof import("./features/settings/SettingsConnectionRouteScreen")
+      ).SettingsConnectionRouteScreen;
+    },
+    options: settingsPage(),
+  }),
+  SettingsEnvironmentDiagnosis: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsEnvironmentSubpages") as typeof import("./features/settings/SettingsEnvironmentSubpages")
+      ).SettingsEnvironmentDiagnosisRouteScreen;
+    },
+    options: settingsPage(),
+  }),
+  SettingsPullRequestRouting: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsEnvironmentSubpages") as typeof import("./features/settings/SettingsEnvironmentSubpages")
+      ).SettingsPullRequestRoutingRouteScreen;
+    },
+    options: settingsPage(),
+  }),
   // Old links to New threads and Agent behavior open Threads, which absorbed them.
   SettingsEnvironmentNewThreads: createNativeStackScreen({
     get screen() {
@@ -235,11 +285,27 @@ const SETTINGS_SCREENS = {
     linking: "settings/source-control",
     options: settingsPage(),
   }),
+  SettingsSourceControlHost: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsSourceControlDetailRouteScreens") as typeof import("./features/settings/SettingsSourceControlDetailRouteScreens")
+      ).SettingsSourceControlHostRouteScreen;
+    },
+    options: settingsPage(),
+  }),
   SettingsSourceControlProvider: createNativeStackScreen({
     get screen() {
       return (
         require("./features/settings/SettingsSourceControlDetailRouteScreens") as typeof import("./features/settings/SettingsSourceControlDetailRouteScreens")
       ).SettingsSourceControlProviderRouteScreen;
+    },
+    options: settingsPage(),
+  }),
+  SettingsIssueTrackerOverview: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsSourceControlDetailRouteScreens") as typeof import("./features/settings/SettingsSourceControlDetailRouteScreens")
+      ).SettingsIssueTrackerOverviewRouteScreen;
     },
     options: settingsPage(),
   }),
@@ -267,6 +333,15 @@ const SETTINGS_SCREENS = {
       ).SettingsWorktreesRouteScreen;
     },
     linking: "settings/worktrees",
+    options: settingsPage(),
+  }),
+  SettingsDiffs: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsDiffsRouteScreen") as typeof import("./features/settings/SettingsDiffsRouteScreen")
+      ).SettingsDiffsRouteScreen;
+    },
+    linking: "settings/diffs",
     options: settingsPage(),
   }),
   SettingsLabs: createNativeStackScreen({
@@ -553,6 +628,22 @@ const SETTINGS_SCREENS = {
       ).ScheduledTaskThreadPickerRouteScreen;
     },
     options: settingsPage(),
+  }),
+  SettingsModelPicker: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/SettingsModelPickerRouteScreen") as typeof import("./features/settings/SettingsModelPickerRouteScreen")
+      ).SettingsModelPickerRouteScreen;
+    },
+    options: THREAD_SETTINGS_ROUTE,
+  }),
+  SettingsModel: createNativeStackScreen({
+    get screen() {
+      return (
+        require("./features/settings/ModelSetting") as typeof import("./features/settings/ModelSetting")
+      ).SettingsModelRouteScreen;
+    },
+    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsScheduledTaskModel: createNativeStackScreen({
     get screen() {

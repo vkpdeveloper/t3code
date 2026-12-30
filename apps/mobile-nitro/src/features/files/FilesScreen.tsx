@@ -23,6 +23,7 @@ import { useMessages } from "../../i18n/messages.ts";
 import { useInspectorPane } from "../../navigation/splitView.ts";
 import { useFilesystemReadAccess } from "../../state/filesystem.ts";
 import { formatQueryError } from "../../state/forge.ts";
+import { usePullRefresh } from "../../lib/usePullRefresh.ts";
 import { useOptionalAtomValue } from "../../state/optionalAtom.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
@@ -428,8 +429,6 @@ function ThreadFilesBrowser(props: {
       }),
   );
 
-  const [pulled, setPulled] = useState(false);
-  if (pulled && rootResult?.waiting !== true && searchResult?.waiting !== true) setPulled(false);
   const refresh = () => {
     if (rootAtom !== null) appAtomRegistry.refresh(rootAtom);
     if (searchAtom !== null) appAtomRegistry.refresh(searchAtom);
@@ -438,6 +437,8 @@ function ThreadFilesBrowser(props: {
 
   const handlers: FileTreeHandlers = {
     onToggleDirectory: (path, expand) => {
+      // Results always show folders open, so a toggle would only show after the search.
+      if (search !== "") return;
       if (expand) loadDirectory(path);
       setTreeState((current) => {
         const next = new Set(current.expandedPaths);
@@ -582,6 +583,15 @@ function ThreadFilesBrowser(props: {
     props.selectedPath,
   ]);
 
+  const pull = usePullRefresh(async () => {
+    for (const dir of expandedPaths) loadDirectory(dir, true);
+    const options = { refresh: true, reportFailure: false, reportDefect: false };
+    await Promise.all([
+      rootAtom === null ? null : executeAtomQuery(appAtomRegistry, rootAtom, options),
+      searchAtom === null ? null : executeAtomQuery(appAtomRegistry, searchAtom, options),
+    ]);
+  });
+
   const title =
     props.initialDirectory !== "" && inspectorPane === null
       ? fileBasename(props.initialDirectory)
@@ -599,7 +609,12 @@ function ThreadFilesBrowser(props: {
       >
         <NavigationBar
           title={{ text: title, subtitle }}
-          search={{ placeholder: m(msg("Search files")), onChange: setQuery, debounceMs: 200 }}
+          search={{
+            placeholder: m(msg("Search files")),
+            onChange: setQuery,
+            debounceMs: 200,
+            clearsAtOnce: true,
+          }}
         />
         <List
           dataSource={rows}
@@ -612,13 +627,7 @@ function ThreadFilesBrowser(props: {
             // Android screens draw under the navigation bar; iOS lists inset themselves.
             bottom: listBottomPadding,
           }}
-          refreshControl={{
-            refreshing: pulled,
-            onRefresh: () => {
-              refresh();
-              setPulled(true);
-            },
-          }}
+          refreshControl={pull}
           layout={{ flex: 1 }}
         />
       </View>

@@ -167,6 +167,10 @@ private class ContextMenuHostView(context: Context) : NitroViewGroup(context) {
     return true
   }
 
+  // Android sends the move, release or cancel that stops the timer only to a view that took the press.
+  override fun onTouchEvent(event: MotionEvent): Boolean =
+    super.onTouchEvent(event) || event.actionMasked == MotionEvent.ACTION_DOWN
+
   override fun onDetachedFromWindow() {
     stopWaiting()
     super.onDetachedFromWindow()

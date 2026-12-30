@@ -10,12 +10,12 @@ export interface AppBarAction {
   readonly loading?: boolean;
   readonly selected?: boolean;
   readonly tintColor?: ColorValue;
-  /** Android overflow menu: the row's second line. */
+  /** Overflow menu: the row's second line. */
   readonly subtitle?: string;
   readonly destructive?: boolean;
   /** Android: scales the toolbar glyph, for one that overshoots its neighbours' bounds. */
   readonly iconScale?: number;
-  /** Always in the overflow menu, never a toolbar button; iOS gathers them under one More button. */
+  /** Always in the overflow menu, never a toolbar button. */
   readonly overflowOnly?: boolean;
   /** iOS: false shares one glass capsule with neighbouring items. Defaults to true. */
   readonly separateBackground?: boolean;

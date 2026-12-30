@@ -62,7 +62,7 @@ export function BotModelPicker({
       isComposerOwned={false}
       disabled={disabled}
       triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-      {...(ariaLabel === undefined ? {} : { triggerAriaLabel: ariaLabel })}
+      {...(ariaLabel === undefined ? {} : { settingLabel: ariaLabel })}
       onInstanceModelChange={(nextInstanceId, nextModel) =>
         onChange(createModelSelection(nextInstanceId, nextModel))
       }

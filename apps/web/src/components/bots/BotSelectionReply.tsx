@@ -12,6 +12,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -45,7 +46,7 @@ import { setSendOrigin } from "./botChatMotion";
 
 interface ReplyTarget {
   readonly citation: AssistantCitation;
-  readonly anchor: AssistantCitationSourceAnchor;
+  readonly anchor: AssistantCitationSourceAnchor & { readonly range: Range };
   readonly itemId: TurnItemId;
   readonly author: "user" | undefined;
   /** A passage the user selected; otherwise the whole message, quoted by its opening. */
@@ -88,6 +89,7 @@ export function BotSelectionReply({
   const [passage, setPassage] = useState<ReplyTarget | null>(null);
   const [text, setText] = useState("");
   const [painted, setPainted] = useState(false);
+  const anchorName = `--bot-reply-${useId()}`;
   const popoverRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const actionsRef = useRef<ReturnType<typeof observeSelectionActions> | null>(null);
@@ -338,10 +340,11 @@ export function BotSelectionReply({
     if (passage === null || !painted) return;
     return observeAssistantCitationCommentSource({
       anchor: passage.anchor,
+      anchorName,
       citation: passage.citation,
       onUnavailable,
     });
-  }, [painted, passage]);
+  }, [anchorName, painted, passage]);
 
   if (passage === null) return null;
   const canSend = text.trim() !== "" && !speech.preparing;

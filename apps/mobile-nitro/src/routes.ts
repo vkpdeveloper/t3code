@@ -1,6 +1,7 @@
 import type { GuideDiffFocus } from "@t3tools/client-runtime/review-guide-tour";
 import type { ScheduledTaskTemplate } from "@t3tools/client-runtime/scheduled-task-templates";
 import type { IssueCandidatesTarget } from "@t3tools/client-runtime/state/issues";
+import type { TextSettingKey } from "@t3tools/client-runtime/settings-text";
 import type { GitRepositoryRouteParams } from "@t3tools/client-runtime/state/thread-git-target";
 import type { DefaultBranchConfirmableAction } from "@t3tools/client-runtime/state/vcs";
 import type { AssetResource } from "@t3tools/contracts/assets";
@@ -386,6 +387,8 @@ export type DetailRoutes = AddProjectRoutes &
 
 export type ServerSettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
+export type WritingInstructions = "sourceControlWritingStyle" | "reviewGuideInstructions";
+
 /** The scheduled task editor and its pickers: in Settings, and over a bot's Routines. */
 export type TaskEditorRoutes = {
   ScheduledTask: {
@@ -409,8 +412,20 @@ export type SettingsRoutes = TaskEditorRoutes & {
   /** One client, by its row's key; `everywhere` shows it past the Settings filter. */
   AccessClient: { readonly clientKey: string; readonly everywhere?: boolean };
   PairingLink: { readonly environmentId: EnvironmentId };
+  LinkEnvironment: { readonly environmentId: EnvironmentId };
+  LinkedEnvironments: { readonly environmentId: EnvironmentId };
+  EnvironmentRoute: { readonly environmentId: EnvironmentId; readonly routeId: string };
+  EnvironmentDiagnosis: { readonly environmentId: EnvironmentId };
+  PullRequestRouting: undefined;
   /** `pairingUrl` (from a pairing link) fills in the address and code. */
-  AddEnvironment: { readonly pairingUrl?: string; readonly mode?: "direct" } | undefined;
+  AddEnvironment:
+    | {
+        readonly pairingUrl?: string;
+        readonly mode?: "direct";
+        /** The saved environment this adds a route to; any other machine is refused. */
+        readonly routeFor?: EnvironmentId;
+      }
+    | undefined;
   Notifications: undefined;
   General: undefined;
   Language: undefined;
@@ -468,10 +483,32 @@ export type SettingsRoutes = TaskEditorRoutes & {
   AddProviderVariable: { readonly variableId: number };
   AddProviderSignIn: undefined;
   ServerSettings: { readonly page: ServerSettingsPage };
+  Diffs: undefined;
+  /** A long text of the Source control page, for everything the Settings filter selects. */
+  WritingInstructions: { readonly setting: WritingInstructions };
+  /** A text setting's form; `draft` is the unsaved text it opens with again, for the same targets. */
+  TextSetting: {
+    readonly setting: TextSettingKey;
+    readonly draft?: {
+      readonly text: string;
+      readonly opened: { readonly keys: ReadonlyArray<string>; readonly saved: string | null };
+      readonly tried: boolean;
+    };
+  };
+  /** One forge for every environment the Settings filter selects. */
+  SourceControlHost: { readonly kind: SourceControlProviderKind };
   SourceControlProvider: {
     readonly environmentId: EnvironmentId;
     readonly kind: SourceControlProviderKind;
   };
+  /** One of a forge's tokens or fields, over its page. Null adds a token. */
+  SourceControlCredential: {
+    readonly environmentId: EnvironmentId;
+    readonly kind: SourceControlProviderKind;
+    readonly credentialId: string | null;
+  };
+  /** One tracker for every environment the Settings filter selects. */
+  IssueTrackerOverview: { readonly tracker: string; readonly name: string };
   IssueTracker: {
     readonly environmentId: EnvironmentId;
     readonly tracker: string;
@@ -484,6 +521,8 @@ export type SettingsRoutes = TaskEditorRoutes & {
   /** The MCP server form, on the draft `startMcpServerEditor` made. */
   McpServer: undefined;
   McpServerVariable: { readonly variableId: number };
+  /** Edits an added theme, or creates one. */
+  ThemeEditor: { readonly themeId: string | null };
   HomeWidgets: undefined;
   Projects: undefined;
   Project: { readonly groupKey: string };

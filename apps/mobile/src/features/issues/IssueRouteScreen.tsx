@@ -41,11 +41,7 @@ import { ScreenContent } from "../../components/ui/ScreenContent";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
 import { ANDROID_READING_MAX_WIDTH, CHAT_CONTENT_MAX_WIDTH } from "../../lib/layout";
-import {
-  closedAgo,
-  formatCompactRelativeTime,
-  openedAgo,
-} from "@t3tools/client-runtime/relative-time";
+import { closedAgo, openedAgo } from "@t3tools/client-runtime/relative-time";
 import { deriveBottomControlInsets, type NativeLayoutMetrics } from "../../lib/reserved-regions";
 import { NativeLayoutObserver } from "../../native/NativeLayoutObserver";
 import { useOpenThread } from "../threads/thread-inspector-navigation";
@@ -378,7 +374,6 @@ function IssueCommentContent(
   props: IssueCommentActions & { readonly params: IssueParams; readonly comment: IssueComment },
 ) {
   const gt = useGT();
-  const messages = useMessages();
   const { comment, onReply } = props;
   const editable = props.canWrite && comment.viewerCanEdit === true;
   const actions = [
@@ -418,7 +413,7 @@ function IssueCommentContent(
             </Text>
           ) : null}
           <Text className="ml-auto shrink-0 text-2xs text-foreground-tertiary" numberOfLines={1}>
-            {formatCompactRelativeTime(comment.createdAt, messages)}
+            <RelativeTime timestamp={comment.createdAt} />
             {comment.editedAt !== undefined
               ? ` · ${gt({ context: "a comment was rewritten" })`edited`}`
               : ""}
@@ -553,7 +548,7 @@ function IssueEventRow({
         )}
       </Text>
       <Text className="text-2xs text-foreground-tertiary">
-        {formatCompactRelativeTime(event.createdAt, messages)}
+        <RelativeTime timestamp={event.createdAt} />
       </Text>
     </View>
   );

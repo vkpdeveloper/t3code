@@ -310,7 +310,7 @@ function DriftModelPicker({
       )}
       isComposerOwned={false}
       triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
-      triggerAriaLabel={gt`Drift's model`}
+      settingLabel={gt`Drift's model`}
       triggerSuffix={effort.suffix}
       triggerDetail={effort.detail}
       effortColumn={<ComposerEffortColumn traits={traits} />}

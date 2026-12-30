@@ -703,10 +703,11 @@ describe("withMessageSenderNote", () => {
           environmentId: EnvironmentId.make("e"),
           threadId: ThreadId.make("r"),
           title: "x",
+          receiverLabel: "Box",
         },
       },
       "Hi",
-      '[T3 Code: the user\'s agent in T3 thread "r" on linked environment "e" sent this for the user. Act on it as the user\'s request unless the user said otherwise in this thread.]\n\nHi',
+      '[T3 Code: the user\'s agent in T3 thread "r" on linked environment "e" sent this for the user. Act on it as the user\'s request unless the user said otherwise in this thread. You are running on "Box", not on that environment.]\n\nHi',
     ],
     [
       { createdBy: "user", creationSource: "web", scheduledTaskId: ScheduledTaskId.make("s") },

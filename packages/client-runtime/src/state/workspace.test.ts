@@ -4,7 +4,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   leftOutEnvironmentIds,
   offlineEnvironmentIds,
+  projectWorkspaceState,
   type WorkspaceEnvironment,
+  workspaceConnectionStatusPresentation,
 } from "./workspace.ts";
 
 function machine(id: string, overrides: Partial<WorkspaceEnvironment>): WorkspaceEnvironment {
@@ -50,5 +52,21 @@ describe("offlineEnvironmentIds", () => {
     expect(
       offlineEnvironmentIds(environments, new Set(environments.map((e) => e.environmentId))),
     ).toEqual(new Set([retrying.environmentId]));
+  });
+});
+
+describe("workspaceConnectionStatusPresentation", () => {
+  it("reports a connected machine's sync only while the list waits for it", () => {
+    const state = projectWorkspaceState({
+      isReady: true,
+      networkStatus: "online",
+      environments: [machine("server", { connectionState: "connected" })],
+      shellSummary: { hasSnapshot: true, hasSynchronizingShell: true, firstError: null },
+      hasSyncingConnectedEnvironment: true,
+    });
+    const status = (quietSync: boolean) =>
+      workspaceConnectionStatusPresentation(state, undefined, false, quietSync);
+    expect(status(false)?.label).toBe("Syncing threads...");
+    expect(status(true)).toBeNull();
   });
 });

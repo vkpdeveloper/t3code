@@ -29,7 +29,7 @@ import { useSafeArea } from "../../ui/safeArea.ts";
 import { TextInput } from "../../ui/TextInput.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { rem, useTextRoles } from "../../ui/typography.ts";
-import { alert, dismissKeyboard, impactHaptic, isReduceMotionEnabled } from "../../ui/uikit.ts";
+import { alert, dismissKeyboard, impactHaptic, reducesMotion } from "../../ui/uikit.ts";
 import { mergeSharedText } from "../sharing/incomingShareModel.ts";
 import { queueComposerDraft } from "../thread/Composer.tsx";
 import {
@@ -331,7 +331,7 @@ function SwipeAway(props: { readonly onDismiss: () => void; readonly children: R
       const parent = view.parent ?? view;
       const { x } = recognizer.translation(parent);
       const settle = (to: number) => {
-        if (isReduceMotionEnabled()) return view.setTranslation(to, 0, 0);
+        if (reducesMotion()) return view.setTranslation(to, 0, 0);
         view
           .animate(SWIPE_SECONDS, AnimationCurve.EaseOut, () => view.setTranslation(to, 0, 0))
           .startAnimation();

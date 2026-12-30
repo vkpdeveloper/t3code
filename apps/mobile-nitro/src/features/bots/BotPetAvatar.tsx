@@ -9,7 +9,7 @@ import { useLayoutEffect, useRef } from "react";
 import { AnimationCurve, Image, View, type ViewRef } from "nitro-ui-renderer";
 
 import { useTheme } from "../../ui/theme.ts";
-import { isReduceMotionEnabled } from "../../ui/uikit.ts";
+import { reducesMotion } from "../../ui/uikit.ts";
 import type { BotPetSprite } from "./petSprites.ts";
 import { onPetTick } from "./petTicker.ts";
 
@@ -126,7 +126,7 @@ export function BotPetAvatar(props: {
           : BOT_PET_ONE_SHOT_STATES.has(state)
             ? "once"
             : "still";
-  const playback = wanted !== "still" && isReduceMotionEnabled() ? "still" : wanted;
+  const playback = wanted !== "still" && reducesMotion() ? "still" : wanted;
   const fit = pet.fit;
   // Whole points for the drawn cell keep every frame edge on a pixel boundary.
   const cell = Math.round(size * fit.cell);
@@ -195,7 +195,7 @@ export function BotPetAvatar(props: {
           />
         </View>
       </View>
-      {props.confetti === true && !isReduceMotionEnabled() ? <PetConfetti size={size} /> : null}
+      {props.confetti === true && !reducesMotion() ? <PetConfetti size={size} /> : null}
     </View>
   );
 }

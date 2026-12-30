@@ -9,7 +9,6 @@ import {
   linkListState,
   runLinkBatch,
 } from "@t3tools/client-runtime/link-batch";
-import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AuthAccessWriteScope, type AuthMcpClientAccess } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -23,7 +22,6 @@ import { useMemo, useRef, useState } from "react";
 import { renderRoot, Text, View, ViewController } from "nitro-ui-renderer";
 
 import { m as mNow, useMessages } from "../../i18n/messages.ts";
-import { environmentPresentations } from "../../state/environments.ts";
 import {
   mintPairingCodeOn,
   peerLinkEnvironment,
@@ -31,7 +29,6 @@ import {
 } from "../../state/peerLinks.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
 import { environmentSession, sessionHasScope } from "../../state/server.ts";
-import { environmentServerConfigsAtom } from "../../state/threadList.ts";
 import { Button } from "../../ui/Button.tsx";
 import { GroupedSection } from "../../ui/Grouped.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -44,32 +41,6 @@ import { LINK_ACCESS_CHOICES } from "../thread/LinkRequestCard.tsx";
 const NO_MACHINES: ReadonlySet<EnvironmentId> = new Set();
 const NO_OUTCOMES: ReadonlyMap<EnvironmentId, LinkBatchOutcome> = new Map();
 
-/** Offers a batch link from `environmentId` once this app has two other machines saved. */
-export function LinkSeveralEnvironmentsAction(props: {
-  readonly environmentId: EnvironmentId;
-  readonly environmentLabel: string;
-}) {
-  const m = useMessages();
-  const canLink = useAtomValue(peerLinkEnvironment.link.permissionAtom(props.environmentId));
-  const offers = useAtomValue(environmentServerConfigsAtom, (configs) =>
-    offersLinkedEnvironments(configs.get(props.environmentId)),
-  );
-  const otherMachines = useAtomValue(
-    environmentPresentations.presentationsAtom,
-    (presentations) => presentations.size - 1,
-  );
-  if (!canLink || !offers || otherMachines < 2) return null;
-  return (
-    <View layout={{ paddingTop: 12 }}>
-      <Button
-        label={m(msg`Link several machines to ${{ environment: props.environmentLabel }}…`)}
-        onPress={() => openLinkSeveralSheet(props.environmentId)}
-        fullWidth
-      />
-    </View>
-  );
-}
-
 // One native sheet, reused; `session` keys each opening so it starts with fresh choices.
 const sheetTargetAtom = Atom.make<{
   readonly environmentId: EnvironmentId;
@@ -80,7 +51,7 @@ let native: T3UIKit | undefined;
 let sessions = 0;
 const uikit = () => (native ??= new T3UIKit());
 
-function openLinkSeveralSheet(environmentId: EnvironmentId) {
+export function openLinkSeveralSheet(environmentId: EnvironmentId) {
   const session = ++sessions;
   appAtomRegistry.set(sheetTargetAtom, { environmentId, session });
   if (sheet === undefined) {
@@ -96,6 +67,7 @@ function openLinkSeveralSheet(environmentId: EnvironmentId) {
     sheet,
     mNow(msg("Link several environments")),
     "",
+    true,
     () => {},
     () => {
       if (appAtomRegistry.get(sheetTargetAtom)?.session === session) {
