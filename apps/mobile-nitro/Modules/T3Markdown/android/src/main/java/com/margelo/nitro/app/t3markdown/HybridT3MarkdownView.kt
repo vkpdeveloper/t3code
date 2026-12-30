@@ -241,6 +241,7 @@ private constructor(
     if (markdown.isEmpty() || container.shownStyle === parseStyle(styleJson)) return
     applyRenderedMarkdown(false)
     nativeState.invalidateLayout()
+    onLayoutInvalidatedListener?.callAndForget()
   }
 
   override fun onActivityDetached() {}
@@ -372,21 +373,6 @@ private constructor(
     onLayoutInvalidatedListener?.callAndForget()
     onTaskListItemPressListener?.callAndForget(index.toDouble(), toggled.checked, toggled.text)
   }
-
-  private var shownFontScale = container.resources.configuration.fontScale
-
-  // The system text size changes by recreating the Activity, which keeps this view and its measured size.
-  override fun onActivityAttached(activity: FragmentActivity) {
-    val scale = container.resources.configuration.fontScale
-    if (scale == shownFontScale) return
-    shownFontScale = scale
-    if (markdown.isEmpty()) return
-    applyRenderedMarkdown(false)
-    nativeState.invalidateLayout()
-    onLayoutInvalidatedListener?.callAndForget()
-  }
-
-  override fun onActivityDetached() = Unit
 
   init {
     nativeState.bind(this)
