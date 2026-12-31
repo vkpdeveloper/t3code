@@ -3467,6 +3467,17 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     return branch !== undefined ? branch : yield* readCurrentBranch(operation, cwd);
   });
 
+  // Undefined leaves the answer to Git, which also reports why it cannot give one.
+  const currentBranchFromMetadata = Effect.fn("GitVcsDriver.currentBranchFromMetadata")(
+    function* (cwd: string) {
+      const repository = yield* resolveCheckoutRepositoryPaths(cwd);
+      return repository === null
+        ? undefined
+        : yield* readCurrentBranchFromMetadata(cwd, repository);
+    },
+    Effect.orElseSucceed(() => undefined),
+  );
+
   const resolveReviewRepository = Effect.fn("resolveReviewRepository")(function* (
     cwd: string,
     needsCurrentBranch: boolean,
@@ -13217,6 +13228,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       return yield* readCurrentBranch("GitVcsDriver.readCurrentBranch", cwd);
     }),
     statusDetails,
+    currentBranchFromMetadata,
     readNonDefaultBranch,
     statusDetailsLocal,
     statusDetailsRemote,
