@@ -1,3 +1,4 @@
+import { groupUpdates } from "@t3tools/client-runtime/state/grouped-updates";
 import { useAtomValue } from "@effect/atom-react";
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts/auth";
 import * as Atom from "effect/reactivity/Atom";
@@ -63,13 +64,14 @@ export const threadOutboxSendGateAtom = Atom.make((get): ThreadOutboxSendGate =>
     ? previous
     : next;
 }).pipe(Atom.withLabel("mobile:pending-new-tasks:send-gate"));
+const shownSendGateAtom = groupUpdates(threadOutboxSendGateAtom);
 
 export function usePendingNewTasks(): ReadonlyArray<PendingNewTask> {
   const resolve = useMessages();
   const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const drafts = useAtomValue(listedNewTaskDraftsAtom);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
-  const sendGate = useAtomValue(threadOutboxSendGateAtom);
+  const sendGate = useAtomValue(shownSendGateAtom);
   // A delivered creation can stay queued after its thread is live and hidden.
   const queuedMessages = visibleThreadRefs(
     flattenQueuedThreadMessages(queuedMessagesByThreadKey),
@@ -93,7 +95,7 @@ export function useLaunchingThreads(
   const queuedMessagesByThreadKey = useThreadOutboxMessages();
   const outcomes = useAtomValue(pendingThreadCreationOutcomesAtom);
   const hiddenThreadKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
-  const sendGate = useAtomValue(threadOutboxSendGateAtom);
+  const sendGate = useAtomValue(shownSendGateAtom);
   return useMemo(() => {
     const launches = [
       ...flattenQueuedThreadMessages(queuedMessagesByThreadKey).filter((message) =>

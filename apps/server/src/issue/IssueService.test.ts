@@ -351,6 +351,40 @@ describe("IssueService", () => {
         host: "gitea.test",
       });
 
+      // GitLab's project host drops the port, which every comment call still needs.
+      const gitlab = IssueTrackerKind.make("gitlab");
+      const commentHosts: string[] = [];
+      const recordHost = ({ host }: { readonly host: string }) =>
+        Effect.sync(() => void commentHosts.push(host));
+      const portedGitLab = yield* makeService({
+        projects: [
+          project({
+            id: "lab",
+            repository: "acme/web",
+            provider: "gitlab",
+            host: "gitlab.test:8443",
+          }),
+        ],
+        trackers: [
+          fakeTracker({
+            kind: gitlab,
+            comment: recordHost,
+            updateComment: recordHost,
+            deleteComment: recordHost,
+          }),
+        ],
+      });
+      const labIssue = {
+        projectId: "lab" as ProjectId,
+        tracker: gitlab,
+        scope: "acme/web",
+        key: "3",
+      };
+      yield* portedGitLab.comment({ ...labIssue, body: "new" });
+      yield* portedGitLab.updateComment({ ...labIssue, commentId: "1", body: "edited" });
+      yield* portedGitLab.deleteComment({ ...labIssue, commentId: "1" });
+      expect(commentHosts).toEqual(["gitlab.test:8443", "gitlab.test:8443", "gitlab.test:8443"]);
+
       // A GitHub Enterprise Server's hostname need not say "github"; its project vouches for it.
       const enterprise = yield* makeService({
         projects: [project({ id: "ghes", repository: "acme/web", host: "code.acme.test" })],

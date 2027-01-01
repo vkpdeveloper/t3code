@@ -197,7 +197,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsEnvironmentsRouteScreen") as typeof import("./features/settings/SettingsEnvironmentsRouteScreen")
       ).SettingsEnvironmentsRouteScreen;
     },
-    linking: "settings/environments",
+    linking: { path: "settings/environments", alias: ["settings/connections"] },
     options: settingsPage(),
   }),
   SettingsEnvironmentDetail: createNativeStackScreen({
@@ -350,7 +350,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/ThreadSettingsSections") as typeof import("./features/settings/ThreadSettingsSections")
       ).SettingsLabsRouteScreen;
     },
-    linking: "settings/labs",
+    linking: { path: "settings/labs", alias: ["settings/beta"] },
     options: settingsPage(),
   }),
   SettingsProviderAccounts: createNativeStackScreen({
@@ -359,7 +359,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsProviderAccountsRouteScreen") as typeof import("./features/settings/SettingsProviderAccountsRouteScreen")
       ).SettingsProviderAccountsRouteScreen;
     },
-    linking: "settings/provider-accounts",
+    linking: { path: "settings/provider-accounts", alias: ["settings/providers"] },
     options: settingsPage(),
   }),
   SettingsProviderEnvironments: createNativeStackScreen({
@@ -408,7 +408,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsServerControlsRouteScreen") as typeof import("./features/settings/SettingsServerControlsRouteScreen")
       ).SettingsEnvironmentMaintenanceRouteScreen;
     },
-    linking: "settings/maintenance",
+    linking: { path: "settings/maintenance", alias: ["settings/storage"] },
     options: settingsPage(),
   }),
   SettingsNotifications: createNativeStackScreen({
@@ -426,7 +426,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsServerControlsRouteScreen") as typeof import("./features/settings/SettingsServerControlsRouteScreen")
       ).SettingsThreadsRouteScreen;
     },
-    linking: "settings/thread-preferences",
+    linking: { path: "settings/thread-preferences", alias: ["settings/threads"] },
     options: settingsPage(),
   }),
   SettingsAbout: createNativeStackScreen({
@@ -453,7 +453,7 @@ const SETTINGS_SCREENS = {
         require("./features/archive/ArchivedThreadsRouteScreen") as typeof import("./features/archive/ArchivedThreadsRouteScreen")
       ).ArchivedThreadsRouteScreen;
     },
-    linking: "settings/archive",
+    linking: { path: "settings/archive", alias: ["settings/archived"] },
     options: settingsPage(),
   }),
   SettingsNavigation: createNativeStackScreen({
@@ -498,7 +498,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsProjectGroupingRouteScreen") as typeof import("./features/settings/SettingsProjectGroupingRouteScreen")
       ).SettingsProjectGroupingRouteScreen;
     },
-    linking: "settings/organization",
+    linking: { path: "settings/organization", alias: ["settings/general"] },
     options: settingsPage(),
   }),
   SettingsLanguage: createNativeStackScreen({
@@ -516,7 +516,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsProjectOverviewRouteScreen") as typeof import("./features/settings/SettingsProjectOverviewRouteScreen")
       ).SettingsProjectOverviewRouteScreen;
     },
-    linking: "settings/project",
+    linking: { path: "settings/project", alias: ["settings/projects"] },
     options: settingsPage(),
   }),
   SettingsKeyboard: createNativeStackScreen({
@@ -525,7 +525,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsKeyboardRouteScreen") as typeof import("./features/settings/SettingsKeyboardRouteScreen")
       ).SettingsKeyboardRouteScreen;
     },
-    linking: "settings/keyboard",
+    linking: { path: "settings/keyboard", alias: ["settings/keybindings"] },
     options: settingsPage(),
   }),
   SettingsVoice: createNativeStackScreen({
@@ -568,7 +568,7 @@ const SETTINGS_SCREENS = {
         require("./features/settings/SettingsFollowUpRouteScreen") as typeof import("./features/settings/SettingsFollowUpRouteScreen")
       ).SettingsFollowUpRouteScreen;
     },
-    linking: "settings/follow-ups",
+    linking: { path: "settings/follow-ups", alias: ["settings/chat"] },
     options: settingsPage(),
   }),
   SettingsTools: createNativeStackScreen({

@@ -25,7 +25,12 @@ import {
 } from "nitro-ui-renderer";
 
 /** How a route appears: pushed (`card`, the default), or presented over the routes before it. */
-export type Presentation = "card" | "formSheet" | "pageSheet" | "fullScreenModal";
+export type Presentation =
+  | "card"
+  | "formSheet"
+  | "pageSheet"
+  | "fullScreenModal"
+  | "inspectorSheet";
 
 export interface SheetStackNavigationOptions extends Omit<StackNavigationOptions, "presentation"> {
   readonly presentation?: Presentation;
@@ -98,7 +103,7 @@ export function GroupStack(props: {
 export const PresentedOverlayContext = createContext<ReactNode>(null);
 
 export function PresentedGroup(props: {
-  readonly presentation: Presentation | "inspectorSheet";
+  readonly presentation: Presentation;
   readonly detents: readonly number[];
   readonly fitsContent?: boolean;
   readonly onDismiss: () => void;

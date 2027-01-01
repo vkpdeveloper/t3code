@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { isAtomCommandInterrupted, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import {
   addableTaskFolderRepositories,
@@ -18,7 +17,7 @@ import type { EnvironmentId, ProjectId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { TaskFolder } from "@t3tools/contracts/workspaceFolders";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
-import { msg, plural, part } from "gt-i18n";
+import { msg } from "gt-i18n";
 import { memo, useState } from "react";
 import { Text, View } from "nitro-ui-renderer";
 
@@ -42,16 +41,7 @@ function repositoryRowDescription(
   if (summary === null) return error ?? resolve(msg("Checking status"));
   if (!summary.isRepository) return resolve(msg("Not a Git repository"));
   const branch = summary.branch ?? resolve(msg("Detached HEAD"));
-  if (summary.changedFiles === 0) return resolve(msg`${{ branch }} · Clean`);
-  return resolve(
-    msg`${{ branch }} · ${plural(
-      { count: summary.changedFiles },
-      {
-        one: part`${{ count: summary.changedFiles }} file`,
-        other: part`${{ count: summary.changedFiles }} files`,
-      },
-    )} · +${{ insertions: formatDiffCount(summary.insertions) }} −${{ deletions: formatDiffCount(summary.deletions) }}`,
-  );
+  return summary.changedFiles === 0 ? resolve(msg`${{ branch }} · Clean`) : branch;
 }
 
 function Footnote(props: { readonly text: string }) {

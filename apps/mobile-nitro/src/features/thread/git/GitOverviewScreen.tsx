@@ -132,7 +132,7 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
   const openRepository = (section: ThreadRepositorySection) => {
     const params = {
       ...threadRef,
-      ...gitRepositoryRouteParams({ key: section.cwd, cwd: section.cwd, name: section.name }),
+      ...gitRepositoryRouteParams(section),
     };
     // A sheet swaps in place, so closing the repository or running an action lands on the thread.
     if (inspector === undefined) navigation.replace("GitOverview", params);
@@ -296,11 +296,7 @@ export function GitOverviewScreen(props?: { readonly inspector?: GitOverviewInsp
             <GroupedRow
               icon="text.bubble"
               title={m(msg("Review changes"))}
-              subtitle={
-                trackedRepositoryCount > 0
-                  ? m(msg("Inspect turn diffs"))
-                  : m(msg("Inspect changes, uncommitted edits, and turn diffs"))
-              }
+              subtitle={m(msg("Inspect changes, uncommitted edits, and turn diffs"))}
               disabled={busy || !(isRepo || trackedRepositoryCount > 0)}
               chevron
               onPress={() => {

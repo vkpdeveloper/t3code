@@ -31,7 +31,7 @@ index 4c3bc016daca018a1334bf42996254249bb66b15..bb84803da30bc9e4744554422ae39e07
       * Returns a stable item type used for pooling and size estimation.
       */
 diff --git a/react-native.js b/react-native.js
-index 785118ab1ac204e831ea6167331a6e8dbc34ed98..5466f39dad000c8df8d40770906c52e29ff2b870 100644
+index 785118ab1ac204e831ea6167331a6e8dbc34ed98..9512a4848c4b0162a6673be1ea33509448506413 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -749,7 +749,7 @@ function getItemSize(ctx, key, index, data, useAverageSize, preferCachedSize, no
@@ -135,7 +135,21 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..5466f39dad000c8df8d40770906c52e2
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -8288,7 +8317,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -7804,6 +7833,13 @@ var ScrollAdjustHandler = class {
+     if (PlatformAdjustBreaksScroll && (scrollingTo == null ? void 0 : scrollingTo.animated) && !scrollingTo.isInitialScroll) {
+       this.pendingAdjust += add;
+       set$(this.ctx, "scrollAdjustPending", this.pendingAdjust);
++    } else if (PlatformAdjustBreaksScroll && scrollingTo && scrollingTo.index !== void 0 && !scrollingTo.isInitialScroll && !scrollingTo.isScrollToEnd) {
++      // T3 patch: Android can apply an adjustment after a scroll that already includes it, counting the
++      // same growth twice. An instant jump only issues absolute scrolls, which land right in any order.
++      this.ctx.state.scheduledWork.frame(
++        () => scrollToFallbackOffset(this.ctx, getCurrentTargetOffset(this.ctx, scrollingTo)),
++        "checkFinishedScrollRetryFrame"
++      );
+     } else {
+       this.appliedAdjust += add;
+       if (Platform.OS === "web") this.webAdjustSignal = this.appliedAdjust;
+@@ -8288,7 +8324,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -147,7 +161,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..5466f39dad000c8df8d40770906c52e2
        elementAtIndex: (index) => {
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
-@@ -8667,6 +8699,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8667,6 +8706,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      estimatedItemSize = 100,
      estimatedListSize,
      extraData,
@@ -155,7 +169,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..5466f39dad000c8df8d40770906c52e2
      getFixedItemSize,
      getItemType,
      horizontal,
-@@ -8967,6 +9000,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8967,6 +9007,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      dataVersion,
      drawDistance,
      estimatedItemSize,
@@ -164,7 +178,7 @@ index 785118ab1ac204e831ea6167331a6e8dbc34ed98..5466f39dad000c8df8d40770906c52e2
      getItemType: useWrapIfItem(getItemType),
      hasExternalScroll,
 diff --git a/react-native.mjs b/react-native.mjs
-index 8aae009e1fcd890150e5f216c488ef8ee1747940..5caeeca8f703ad83d43fcf07dba6d379e4aa0ff0 100644
+index 8aae009e1fcd890150e5f216c488ef8ee1747940..c8c25b501843b0ca913c8bcc8824f94c2c95fada 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -728,7 +728,7 @@ function getItemSize(ctx, key, index, data, useAverageSize, preferCachedSize, no
@@ -268,7 +282,21 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..5caeeca8f703ad83d43fcf07dba6d379
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -8267,7 +8296,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -7783,6 +7812,13 @@ var ScrollAdjustHandler = class {
+     if (PlatformAdjustBreaksScroll && (scrollingTo == null ? void 0 : scrollingTo.animated) && !scrollingTo.isInitialScroll) {
+       this.pendingAdjust += add;
+       set$(this.ctx, "scrollAdjustPending", this.pendingAdjust);
++    } else if (PlatformAdjustBreaksScroll && scrollingTo && scrollingTo.index !== void 0 && !scrollingTo.isInitialScroll && !scrollingTo.isScrollToEnd) {
++      // T3 patch: Android can apply an adjustment after a scroll that already includes it, counting the
++      // same growth twice. An instant jump only issues absolute scrolls, which land right in any order.
++      this.ctx.state.scheduledWork.frame(
++        () => scrollToFallbackOffset(this.ctx, getCurrentTargetOffset(this.ctx, scrollingTo)),
++        "checkFinishedScrollRetryFrame"
++      );
+     } else {
+       this.appliedAdjust += add;
+       if (Platform.OS === "web") this.webAdjustSignal = this.appliedAdjust;
+@@ -8267,7 +8303,10 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        contentLength: getContentSize(ctx),
        data: state.props.data,
        dataKey: state.props.dataKey,
@@ -280,7 +308,7 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..5caeeca8f703ad83d43fcf07dba6d379
        elementAtIndex: (index) => {
          var _a3;
          return (_a3 = ctx.viewRefs.get(findContainerId(ctx, getId(state, index)))) == null ? void 0 : _a3.current;
-@@ -8646,6 +8678,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8646,6 +8685,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      estimatedItemSize = 100,
      estimatedListSize,
      extraData,
@@ -288,7 +316,7 @@ index 8aae009e1fcd890150e5f216c488ef8ee1747940..5caeeca8f703ad83d43fcf07dba6d379
      getFixedItemSize,
      getItemType,
      horizontal,
-@@ -8946,6 +8979,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
+@@ -8946,6 +8986,7 @@ var LegendListInner = typedForwardRef(function LegendListInner2(props, forwarded
      dataVersion,
      drawDistance,
      estimatedItemSize,

@@ -410,7 +410,7 @@ function MasterPet({ bots }: { readonly bots: ReadonlyArray<EnvironmentBot> }) {
       });
       return;
     }
-    if (!voice.available || voice.setup.open) {
+    if (!voice.available || voice.destinationDisconnected || voice.setup.open) {
       setVoiceError(m(msg("Set up voice input in Settings first.")));
       await navigate({ to: "/settings/voice" });
       void window.desktopBridge?.revealWindow();

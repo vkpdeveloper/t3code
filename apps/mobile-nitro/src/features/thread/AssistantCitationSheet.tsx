@@ -203,8 +203,8 @@ function FileQuoteLine({
     <MaskedView
       maskElement={label}
       layout={{ flexDirection: "row", overflow: "hidden" }}
-      // Android draws a view without a background straight to its children, skipping the mask.
-      style={{ background: "#00000001" }}
+      // Android applies the mask only to a view that has a background.
+      style={{ background: "#00000000" }}
     >
       {colors}
     </MaskedView>

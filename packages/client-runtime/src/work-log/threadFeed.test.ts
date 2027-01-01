@@ -42,6 +42,7 @@ import {
   messageFoldRunId,
   threadFeedEntryMatchesSource,
   type ThreadFeedCache,
+  type ThreadFeedDisplay,
   type ThreadFeedEntry,
   type ThreadFeedLatestRun,
 } from "./threadFeed.ts";
@@ -2024,23 +2025,34 @@ describe("buildThreadFeed", () => {
       result: null,
     });
     const startedAt = "2026-06-20T00:00:01.000Z";
-    const presented = deriveThreadFeedPresentation(
-      buildThreadFeed([
-        projected(userMessage(), 0),
-        projected(followUp("follow-up-1", 2, "running"), 1),
-        projected(followUp("follow-up-2", 3, "pending"), 2),
-      ]),
-      { runId, status: "running" as const, startedAt, completedAt: null },
-      new Set(),
-      new Set(),
-      startedAt,
-      false,
-      undefined,
-      { hasSubagents: true, toolCallVisibility: "showAll", revealedMessageId: null },
-    );
-    expect(presented.find((entry) => entry.type === "run-fold")).toMatchObject({
-      agents: { active: 1 },
-    });
+    const feed = buildThreadFeed([
+      projected(userMessage(), 0),
+      projected(followUp("follow-up-1", 2, "running"), 1),
+      projected(followUp("follow-up-2", 3, "pending"), 2),
+    ]);
+    const cache = createThreadFeedCache();
+    const present = (counts: Pick<ThreadFeedDisplay, "activeAgentCount" | "workflowAgents">) =>
+      deriveThreadFeedPresentation(
+        feed,
+        { runId, status: "running" as const, startedAt, completedAt: null },
+        new Set(),
+        new Set(),
+        startedAt,
+        false,
+        cache,
+        { hasSubagents: true, toolCallVisibility: "showAll", revealedMessageId: null, ...counts },
+      );
+    const fold = (rows: ReadonlyArray<ThreadFeedEntry>) =>
+      rows.find((entry) => entry.type === "run-fold");
+    expect(fold(present({}))).toMatchObject({ agents: { active: 1 } });
+
+    // The counts change without the feed, and an unchanged one keeps the same rows.
+    const counted = present({ activeAgentCount: 2 });
+    expect(fold(counted)).toMatchObject({ threadActiveAgents: 2 });
+    expect(present({ activeAgentCount: 2 })).toBe(counted);
+    expect(fold(present({ activeAgentCount: 3 }))).toMatchObject({ threadActiveAgents: 3 });
+    const workflowAgents = new Map([["follow-up-1", { live: 4, total: 5 }]]);
+    expect(fold(present({ workflowAgents }))).toMatchObject({ agents: { active: 4, total: 6 } });
   });
 
   // regression: #40551 a finished status after the children is the parent parking, not new work

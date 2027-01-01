@@ -135,8 +135,8 @@ import {
 import type { Preferences } from "../../state/preferences.logic.ts";
 import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
 import {
-  environmentOperateScopesAtom,
   offlineEnvironmentIdsAtom,
+  shownEnvironmentOperateScopesAtom,
   threadGroupEnvironmentIdsAtom,
   threadShellSyncAtom,
   threadListEnvironmentsAtom,
@@ -168,6 +168,7 @@ import {
   NavigationBar,
   useSearchField,
 } from "../../ui/NavigationBar.tsx";
+import { useTouchStart } from "../../ui/Pressable.tsx";
 import { useTheme } from "../../ui/theme.ts";
 import { MIN_TOUCH_TARGET } from "../../ui/touchTarget.ts";
 import { impactHaptic, isListScrolling, onScrollIdle, waitForScrollIdle } from "../../ui/uikit.ts";
@@ -727,7 +728,7 @@ function ChatsContent() {
   const workspaceState = useAtomValue(workspaceStateAtom);
   const environments = useAtomValueWhileVisible(workspaceConnections.environmentsAtom, focused);
   const listEnvironments = useAtomValueWhileVisible(threadListEnvironmentsAtom, focused);
-  const operateScopes = useAtomValueWhileVisible(environmentOperateScopesAtom, focused);
+  const operateScopes = useAtomValueWhileVisible(shownEnvironmentOperateScopesAtom, focused);
   const threadGroupEnvironmentIds = useAtomValueWhileVisible(
     threadGroupEnvironmentIdsAtom,
     focused,
@@ -966,6 +967,7 @@ function ChatsContent() {
     projectTitleByKey: searchProjectTitleByKey,
     environmentLabelById: searchEnvironmentLabelById,
   });
+  const touchRecognizers = useTouchStart(threadSearch.holdOrder);
 
   const [settledVisibleCount, setSettledVisibleCount] = useState(THREAD_LIST_SETTLED_INITIAL_COUNT);
   const [selection, setSelection] = useState<ThreadSelectionState>(IDLE_THREAD_SELECTION);
@@ -1978,7 +1980,11 @@ function ChatsContent() {
   };
 
   return (
-    <View layout={{ flex: 1 }} style={{ background: inSidebar ? theme.drawer : theme.screen }}>
+    <View
+      gestureRecognizers={touchRecognizers}
+      layout={{ flex: 1 }}
+      style={{ background: inSidebar ? theme.drawer : theme.screen }}
+    >
       <InboxObserver searching={searching} />
       <NavigationBar
         title={{

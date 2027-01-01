@@ -427,7 +427,7 @@ it.layer(makeTestLayer())("work a link starts", (it) => {
       assert.isDefined(first);
       assert.equal(
         withMessageSenderNote(first!, first!.text),
-        `[T3 Code: the user's agent in T3 thread "thread:laptop-parent" on linked environment "environment-laptop" sent this for the user. Act on it as the user's request unless the user said otherwise in this thread. You are running on the machine it was sent to, not on that environment.]\n\nDo the work.`,
+        `[T3 Code: the user's agent in T3 thread "thread:laptop-parent" on another environment "environment-laptop" sent this for the user. Act on it as the user's request unless the user said otherwise in this thread. You are running on the machine it was sent to, not on that environment.]\n\nDo the work.`,
       );
     }),
   );

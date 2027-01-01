@@ -1042,6 +1042,8 @@ internal class MarkdownContainerView(context: Context) : ViewGroup(context) {
     view.setLinkTextColor(style.linkColor)
     view.highlightColor = withAlpha(style.linkColor, 0x55)
     view.setTextIsSelectable(true)
+    // A scroll to reveal the focused run would move the text under a still finger, which reads as a drag.
+    view.revealOnFocusHint = false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       view.textSelectHandleLeft?.mutate()?.let { it.setTint(style.linkColor); view.setTextSelectHandleLeft(it) }
       view.textSelectHandleRight?.mutate()?.let { it.setTint(style.linkColor); view.setTextSelectHandleRight(it) }

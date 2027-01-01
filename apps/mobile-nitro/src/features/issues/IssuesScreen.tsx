@@ -156,6 +156,7 @@ function IssueRow(props: Rows["issue"]) {
           issueKey: entry.key,
           title: entry.displayKey,
           url: entry.url,
+          initialSummary: entry,
         })
       }
     />

@@ -2441,6 +2441,23 @@ describe("streaming v2 row projection", () => {
       );
       expect(previous.rows).toEqual(deriveMessagesTimelineRows(previous.input));
     };
+    const history = projection.rows[0];
+    const tool = initial.visibleTurnItems[4]!;
+    const id = TurnItemId.make("next-tool");
+    const appended = {
+      ...tool,
+      position: 6,
+      sourceItemId: id,
+      item: { ...tool.item, id, ordinal: 8 },
+    };
+    timelineInput = { ...timelineInput, visibleTurnItems: [...initial.visibleTurnItems, appended] };
+    check();
+    expect(projection.rows[0]).toBe(history);
+    const late = { ...appended, item: { ...appended.item, runId: initial.historyRunId } };
+    timelineInput = { ...timelineInput, visibleTurnItems: [...initial.visibleTurnItems, late] };
+    check();
+    timelineInput = initial.timelineInput;
+    check();
     timelineInput = {
       ...timelineInput,
       visibleTurnItems: timelineInput.visibleTurnItems.map((row) =>
@@ -2535,6 +2552,93 @@ describe("streaming v2 row projection", () => {
         status: "stale" as const,
       })),
     });
+  });
+
+  it("updates a finished turn when its agent count or the fold setting changes", () => {
+    const { time } = fixture();
+    const message = (id: string, role: "user" | "assistant", run: string, second: number) => ({
+      kind: "message" as const,
+      id,
+      createdAt: time(second),
+      message: {
+        id: MessageId.make(id),
+        role,
+        text: id,
+        runId: RunId.make(run),
+        createdAt: time(second),
+        updatedAt: time(second),
+        streaming: false,
+      },
+    });
+    const work = (id: string, run: string, second: number, source?: "monitor"): TimelineEntry => ({
+      kind: "work",
+      id,
+      createdAt: time(second),
+      entry: {
+        id,
+        runId: RunId.make(run),
+        createdAt: time(second),
+        label: id,
+        tone: "info",
+        ...(source && {
+          itemType: "notification",
+          projectedItem: { item: { type: "notification", source: { kind: source } } } as never,
+        }),
+      },
+    });
+    const workflow = {
+      id: "workflow",
+      type: "subagent",
+      runId: "first",
+      subagentId: "workflow",
+      status: "running",
+    };
+    const entries: TimelineEntry[] = [
+      message("prompt", "user", "first", 0),
+      work("launch", "first", 1),
+      {
+        kind: "event",
+        id: workflow.id,
+        createdAt: time(1),
+        projectedItem: { item: workflow } as never,
+      },
+      message("launched", "assistant", "first", 2),
+      work("notice-a", "wake-a", 3, "monitor"),
+      message("update-a", "assistant", "wake-a", 4),
+      work("notice-b", "wake-b", 5, "monitor"),
+      message("update-b", "assistant", "wake-b", 6),
+      message("next", "user", "live", 10),
+      work("tool", "live", 11),
+    ];
+    const input: Parameters<typeof deriveMessagesTimelineRows>[0] = {
+      timelineEntries: entries,
+      latestRun: {
+        runId: RunId.make("live"),
+        status: "running",
+        startedAt: time(10),
+        completedAt: null,
+      },
+      isWorking: true,
+      activeTurnStartedAt: time(10),
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+      workflowAgents: new Map([["workflow", { live: 4, total: 5 }]]),
+    };
+    for (const change of [
+      { workflowAgents: new Map([["workflow", { live: 2, total: 5 }]]) },
+      { foldBackgroundUpdates: true },
+    ]) {
+      const previous = deriveMessagesTimelineRowsWithState(input);
+      const next = { ...input, ...change, timelineEntries: [...entries, work("more", "live", 12)] };
+      const rows = deriveMessagesTimelineRows(next);
+      const finished = (all: typeof rows) =>
+        all.slice(
+          0,
+          all.findIndex((row) => row.id === "next"),
+        );
+      expect(finished(rows)).not.toEqual(finished(previous.rows));
+      expect(deriveMessagesTimelineRowsWithState(next, previous).rows).toEqual(rows);
+    }
   });
 
   it.each(["reasoning"] as const)(
